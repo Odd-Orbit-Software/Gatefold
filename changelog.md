@@ -21,6 +21,10 @@
 - `scripts/check.sh` (format, clippy, tests), `scripts/build-pi.sh` and
   `scripts/aarch64-zig-cc` (cross-compile for the Pi with Zig).
 - `THIRD-PARTY-NOTICES.md` with the Pimoroni MIT notice.
+- `PanelWorker`: the thread that owns the panel. It has one slot for the next
+  frame, a start time for each request, a same-content check and a report
+  for each request. It uses only `std` threads.
+- `docs/design/panel.md` and `docs/usage/panel-test.md`.
 - Warm and cold refresh times in the panel profile, and
   `PanelProfile::expected_refresh`. A refresh within 20 s after the previous
   refresh uses the warm time. `gatefold panel info` shows the two times. The
@@ -28,7 +32,8 @@
 
 ### Checks
 
-- Desktop: `sh scripts/check.sh` passes (11 tests).
+- Desktop: `sh scripts/check.sh` passes (18 tests). The six worker tests
+  passed 20 times in sequence.
 - Pi (2026-12-19, Pi Zero 2 W, Inky Impression 13.3", `display_variant` 21):
   - `gatefold panel info` reads the EEPROM correctly.
   - `gatefold panel test --pattern bands --speed fast` shows the six colour

@@ -8,6 +8,7 @@
 //! - [`eeprom`]: reads the Inky HAT EEPROM to select a profile.
 //! - [`El133uf1`]: the driver for the Inky Impression 13.3" (Spectra 6).
 //! - [`Simulator`]: writes a PNG instead of driving hardware.
+//! - [`PanelWorker`]: the thread that owns the panel, with one frame slot.
 //!
 //! The EL133UF1 sequence is adapted from Pimoroni's `inky` library
 //! (MIT License, Copyright (c) 2018 Pimoroni Ltd.).
@@ -19,6 +20,7 @@ pub mod frame;
 pub mod hal;
 pub mod profile;
 pub mod simulator;
+pub mod worker;
 
 use std::time::Duration;
 
@@ -27,6 +29,7 @@ pub use el133uf1::El133uf1;
 pub use frame::IndexedFrame;
 pub use profile::PanelProfile;
 pub use simulator::Simulator;
+pub use worker::{PanelWorker, ShowRequest};
 
 /// Refresh speed. The EL133UF1 sets it with the PLL register (0x30).
 ///
