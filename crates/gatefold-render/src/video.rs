@@ -365,37 +365,20 @@ fn one_sheet(d: &mut Draw, v: &Video) {
     let year = clean(&v.year);
     let run = runtime(v);
     let rating = clean(&v.rating).map(|r| caps(&r));
-    let what: Vec<&str> = [
-        year.as_ref().map(|_| "YEAR"),
-        run.as_ref().map(|_| "RUNTIME"),
-        rating.as_ref().map(|_| "RATED"),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
 
     if d.portrait {
         // Beside the frame: the billing, stacked. Under it: the title.
+        // The values read on their own: "2023", "52 MIN", and the rating
+        // box carries its own word.
         let mut base = 300.0;
         let big = display(110.0);
-        for (val, word) in [(&year, "YEAR"), (&run, "RUNTIME")] {
-            if let Some(val) = val {
-                d.line(
-                    l,
-                    word,
-                    col_x,
-                    col_w,
-                    base - 120.0 + l.cap_height(),
-                    Align::Left,
-                    fg,
-                );
-                let (s, t) = fit_line(big, val, col_w as f32, 48.0);
-                d.line(s, &t, col_x, col_w, base + 20.0, Align::Left, fg);
-                base += 220.0;
-            }
+        for val in [&year, &run].into_iter().flatten() {
+            let (s, t) = fit_line(big, val, col_w as f32, 48.0);
+            d.line(s, &t, col_x, col_w, base, Align::Left, fg);
+            base += 160.0;
         }
         if let Some(r) = &rating {
-            rating_box(d, r, col_x, (base - 100.0) as i32, 150, fg, ground);
+            rating_box(d, r, col_x, (base - 90.0) as i32, 150, fg, ground);
         }
         let x = 60;
         let w = d.w() - 120;
@@ -464,10 +447,6 @@ fn one_sheet(d: &mut Draw, v: &Video) {
                 ground,
             );
         }
-        if !what.is_empty() {
-            let (s, t) = fit_line(l, &what.join(" · "), col_w as f32, 28.0);
-            d.line(s, &t, col_x, col_w, 980.0, Align::Left, fg);
-        }
         d.canvas.fill(Rect::new(col_x, 1040, col_w as u32, 2), fg);
         let (vs, vt) = fit_line(l, &caps(&v.service), col_w as f32, 28.0);
         d.line(vs, &vt, col_x, col_w, 1110.0, Align::Left, fg);
@@ -496,13 +475,20 @@ fn has_episode_line(v: &Video) -> bool {
     season_episode(v).is_some() || episode_title(v).is_some()
 }
 
-/// The rating in a solid box of `fg`, with the text in `ground`.
+/// The rating in a solid box of `fg`, with the text in `ground`: the word
+/// RATED at the top and the rating under it, so the box labels itself.
 fn rating_box(d: &mut Draw, r: &str, x: i32, y: i32, side: i32, fg: Colour, ground: Colour) {
-    let (s, t) = fit_line(display(side as f32 * 0.8), r, side as f32 - 16.0, 36.0);
-    let w = (shape(s, &t).width as i32 + 32).max(side);
+    let word = Style::new(Font::Bold, 28.0).tracked(0.12);
+    let top = 14.0 + word.cap_height();
+    let room = side as f32 - top - 28.0;
+    let (s, t) = fit_line(display(room * 1.25), r, side as f32 * 1.6, 36.0);
+    let w = (shape(s, &t).width as i32 + 32)
+        .max(shape(word, "RATED").width as i32 + 28)
+        .max(side);
     let b = Rect::new(x, y, w as u32, side as u32);
     d.canvas.fill(b, fg);
-    let base = y as f32 + (side as f32 + s.cap_height()) / 2.0;
+    d.line(word, "RATED", x, w, y as f32 + top, Align::Centre, ground);
+    let base = (y + side) as f32 - 16.0;
     d.line(s, &t, x, w, base, Align::Centre, ground);
 }
 

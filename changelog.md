@@ -27,6 +27,11 @@
   - Desktop checks: the workspace tests and clippy pass. Previews of every
     layout in both orientations, with normal data, long titles, a pause and
     no art. Three finish reviews (music, spoken word, film and TV).
+- Lobby one-sheet: the label line "YEAR · RUNTIME · RATED" is removed.
+  The values read on their own ("2023", "52 MIN"). The rating box shows
+  the word RATED above the rating.
+  - Desktop checks: previews of a film and a paused episode, in both
+    orientations.
 - Rental tape, portrait: a new layout from a design round of three. The
   owner selected "Rental counter". The box is at the top left with the
   headline beside it, and the tape comes out from behind the box. A
