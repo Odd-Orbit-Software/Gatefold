@@ -20,6 +20,7 @@ pub mod nowplaying;
 pub mod spoken;
 pub mod text;
 pub mod tone;
+pub mod video;
 
 use gatefold_panel::{IndexedFrame, PanelProfile};
 use image::RgbImage;

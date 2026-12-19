@@ -109,7 +109,7 @@ pub struct MediaItem {
     pub art: Option<ArtRef>,
 }
 
-/// The credits of an audiobook or a podcast episode, where the service
+/// The credits of an audiobook, a podcast episode, a film or a TV episode, where the service
 /// gives them. Gatefold does not guess a missing value.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -123,7 +123,10 @@ pub struct Credits {
     /// The position in the series, as the service writes it: "2", "2.5".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<String>,
-    /// The number of a podcast episode.
+    /// The season of a TV episode: "2".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub season: Option<String>,
+    /// The number of a podcast or TV episode.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub episode: Option<String>,
     /// The release date of a podcast episode: YYYY-MM-DD.
@@ -132,6 +135,12 @@ pub struct Credits {
     /// The publisher or the author of a podcast.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publisher: Option<String>,
+    /// The production year of a film or an episode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year: Option<String>,
+    /// The age rating, as the server gives it: "15", "PG-13", "TV-MA".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<String>,
 }
 
 impl Credits {

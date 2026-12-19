@@ -161,6 +161,7 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `now_playing.anticipate` | `true`, `false`: start the refresh of the next track before the current track ends | `true` |
 | `now_playing.audiobook` | `listing`, `shelf`: the layout for audiobooks | `listing` |
 | `now_playing.podcast` | `ticket`, `listing`: the layout for podcast episodes | `ticket` |
+| `now_playing.video` | `pick`, `one-sheet`, `rental`: the layout for films and TV episodes | `pick` |
 
 A change to `fit`, `border` or `dither` processes all photos again.
 

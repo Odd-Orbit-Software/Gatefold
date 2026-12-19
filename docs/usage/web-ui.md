@@ -152,8 +152,8 @@ Each layout has a landscape version and a portrait version.
 - Each music refresh uses the music speed (default 78).
 - The frame shows only the service name, for example "Navidrome". It never
   shows the account name.
-- In this release, films and TV have no layouts. For them, the frame
-  continues to show photos.
+- Audiobooks, podcasts, films and TV have their own layouts. Read the
+  sections below.
 
 ### Audiobooks and podcasts
 
@@ -174,6 +174,23 @@ Audiobooks and podcast episodes have their own layouts. Select them in
 - A pause shows the word PAUSED.
 - Gatefold does not start the refresh of the next item early for
   audiobooks and podcasts.
+
+### Films and TV
+
+Films and TV episodes have their own layouts. Select one in
+**Settings → Film and TV layout**. Each layout shows the full poster. For a
+TV episode, the poster is the poster of the series.
+
+| Layout | What it shows |
+|---|---|
+| **Pick of the day** | A TV-guide page. The show or the film is the headline. A box in one ink from the poster shows the series and the episode, with the episode title. A ruled row shows the year, the runtime and the rating. This is the default. |
+| **Lobby one-sheet** | The poster in a black frame, on a ground of one ink from the poster. NOW SHOWING, the title and a billing block with the year, the runtime and the rating are beside it. |
+| **Rental tape** | The poster is the sleeve of a rental tape. The cassette comes out of the sleeve. Its label shows the episode or the film. Stickers show the rating and the episode number. |
+
+- The frame shows only the values that Jellyfin or Plex gives.
+- The frame does not show the time when the film ends. A pause would make
+  that time wrong, and a correction would cost one more refresh.
+- A pause shows the word PAUSED.
 
 ## Refresh speed
 

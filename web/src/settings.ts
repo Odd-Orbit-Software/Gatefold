@@ -1,6 +1,6 @@
 // Settings: frame, slideshow, refresh speed, layout, colour, password.
 
-import { api, type AudiobookLayout, type DitherMode, type Layout, type Orientation, type PodcastLayout, type Settings, type Speed } from './api';
+import { api, type AudiobookLayout, type DitherMode, type Layout, type Orientation, type PodcastLayout, type Settings, type VideoLayout, type Speed } from './api';
 import { data, setSettings, stopLive } from './data';
 import { h, replace, svg, type Child } from './dom';
 import { DITHER, SPEEDS, intervalText, plural } from './format';
@@ -70,6 +70,27 @@ const PODCAST_LAYOUTS: { value: PodcastLayout; name: string; desc: string; art: 
     name: 'Listing',
     desc: 'The same listing as for audiobooks: the show and the episode number, a large title, the publisher and the date.',
     art: LISTING_ART('#2747b3'),
+  },
+];
+
+const VIDEO_LAYOUTS: { value: VideoLayout; name: string; desc: string; art: string }[] = [
+  {
+    value: 'pick',
+    name: 'Pick of the day',
+    desc: 'A TV-guide page. The show or film is the headline, the episode is in a box of one ink from the poster, then year, runtime and rating.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="50" y="3" width="27" height="54" fill="#2c7a41"/><rect x="3" y="3" width="44" height="1.5" fill="#141414"/><rect x="3" y="9" width="40" height="8" fill="#141414"/><rect x="3" y="19" width="24" height="8" fill="#141414"/><rect x="3" y="31" width="44" height="12" fill="#e6c02a" stroke="#141414" stroke-width="0.8"/><rect x="6" y="35" width="28" height="4" fill="#141414"/><rect x="3" y="47" width="44" height="1" fill="#141414"/><rect x="3" y="50" width="10" height="5" fill="#141414"/><rect x="18" y="50" width="12" height="5" fill="#141414"/><rect x="35" y="50" width="6" height="5" fill="#141414"/></svg>`,
+  },
+  {
+    value: 'one-sheet',
+    name: 'Lobby one-sheet',
+    desc: 'The framed poster on one ink from the poster, with NOW SHOWING, the title and a billing block.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#c3312d"/><rect x="3" y="3" width="36" height="54" fill="#141414"/><rect x="5" y="5" width="32" height="50" fill="#2747b3"/><rect x="43" y="5" width="34" height="1" fill="#fff"/><rect x="43" y="10" width="30" height="8" fill="#fff"/><rect x="43" y="20" width="24" height="8" fill="#fff"/><rect x="43" y="40" width="10" height="6" fill="#fff"/><rect x="56" y="40" width="10" height="6" fill="#fff"/><rect x="70" y="39" width="7" height="7" fill="#fff"/></svg>`,
+  },
+  {
+    value: 'rental',
+    name: 'Rental tape',
+    desc: 'The poster is the sleeve of a rental tape. The cassette comes out of it, with the episode or the film on its label.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect y="53" width="80" height="7" fill="#141414"/><rect x="28" y="18" width="48" height="26" fill="#141414"/><rect x="38" y="20" width="36" height="7" fill="#fff"/><rect x="45" y="32" width="22" height="9" fill="#fff"/><circle cx="50" cy="36.5" r="3" fill="#141414"/><circle cx="62" cy="36.5" r="2" fill="#141414"/><rect x="3" y="6" width="32" height="46" fill="#141414"/><rect x="4.5" y="7.5" width="29" height="43" fill="#2c7a41"/><circle cx="29" cy="12" r="4" fill="#fff"/><circle cx="28" cy="21" r="4" fill="#c3312d"/></svg>`,
   },
 ];
 
@@ -300,6 +321,9 @@ export function settingsScreen(): Screen {
       field('Podcasts', layoutChoice('layout-podcast', 'Podcast layout', PODCAST_LAYOUTS, s.now_playing.podcast, v => void save({ now_playing: { podcast: v } }, spoken))),
     );
 
+    const video = group('Film and TV layout', 'What the frame shows for films and TV episodes.');
+    video.body.append(layoutChoice('layout-video', 'Film and TV layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video)));
+
     // Colour
     const colour = group('Photo colour', 'The panel has six inks. This method mixes them into the colours of your photos.');
     colour.body.append(
@@ -319,7 +343,7 @@ export function settingsScreen(): Screen {
       h('p', { class: 'help small mute' }, 'You can also set the method for one photo, on its page.'),
     );
 
-    replace(live, frame.el, show.el, speed.el, layout.el, spoken.el, colour.el);
+    replace(live, frame.el, show.el, speed.el, layout.el, spoken.el, video.el, colour.el);
   }
 
   function renderFixed(): void {

@@ -221,6 +221,8 @@ pub struct NowPlayingConfig {
     pub audiobook: AudiobookLayout,
     /// The layout for podcast episodes.
     pub podcast: PodcastLayout,
+    /// The layout for films and TV episodes.
+    pub video: VideoLayout,
 }
 
 impl Default for NowPlayingConfig {
@@ -229,6 +231,7 @@ impl Default for NowPlayingConfig {
             anticipate: true,
             audiobook: AudiobookLayout::default(),
             podcast: PodcastLayout::default(),
+            video: VideoLayout::default(),
         }
     }
 }
@@ -247,6 +250,15 @@ pub enum PodcastLayout {
     #[default]
     Ticket,
     Listing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum VideoLayout {
+    #[default]
+    Pick,
+    OneSheet,
+    Rental,
 }
 
 impl Settings {

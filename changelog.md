@@ -4,6 +4,21 @@
 
 ### Added
 
+- Layouts for films and TV episodes, in landscape and portrait
+  (`gatefold-render/src/video.rs`): Pick of the day (default), Lobby
+  one-sheet and Rental tape. The owner selected three of four structures
+  from an impeccable round.
+  - New setting `now_playing.video`, with a group in Settings.
+  - `credits` has new fields `season`, `year` and `rating`. Jellyfin gives
+    them from `ParentIndexNumber`, `IndexNumber`, `ProductionYear` and
+    `OfficialRating`. Plex gives them from `parentIndex`, `index`, `year`
+    and `contentRating`.
+  - There is no "ends at" time, because a pause makes it wrong.
+  - Desktop checks: the workspace tests (two new tests), clippy and the web
+    build pass. Previews of the three layouts for a film and an episode, in
+    both orientations, with long titles, missing values and no art. There
+    was no end-to-end check with a video on a server.
+
 - Refresh speeds for audiobooks and podcasts (`refresh.spoken`) and for
   films and TV (`refresh.video`). The default for both is `normal` (33⅓),
   because these items play for a long time. The music speed keeps its

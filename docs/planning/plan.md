@@ -411,7 +411,8 @@ The panel test is next.
   the current services. Status: the service is done (2026-12-19). The
   layouts are done (2026-12-19): Listing and Off the shelf for audiobooks,
   Admit One and Listing for podcasts, in `gatefold-render/src/spoken.rs`.
-  Film and TV are next.
+  The film and TV layouts are done (2026-12-19): Pick of the day, Lobby
+  one-sheet and Rental tape, in `gatefold-render/src/video.rs`.
 - Each of these layouts has a landscape and a portrait version.
 - The design of these layouts comes after the music panel test.
 

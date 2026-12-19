@@ -141,11 +141,12 @@ export interface Settings {
   refresh: { photos: Speed; now_playing: Speed; spoken: Speed; video: Speed };
   layout: Layout;
   dither: DitherMode;
-  now_playing: { anticipate: boolean; audiobook: AudiobookLayout; podcast: PodcastLayout };
+  now_playing: { anticipate: boolean; audiobook: AudiobookLayout; podcast: PodcastLayout; video: VideoLayout };
 }
 
 export type AudiobookLayout = 'listing' | 'shelf';
 export type PodcastLayout = 'ticket' | 'listing';
+export type VideoLayout = 'pick' | 'one-sheet' | 'rental';
 
 export class ApiError extends Error {
   constructor(

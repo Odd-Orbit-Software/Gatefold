@@ -8,9 +8,10 @@ use gatefold_panel::{IndexedFrame, PanelProfile};
 use gatefold_providers::{MediaItem, MediaKind};
 use gatefold_render::nowplaying::{self, ArtTone, Scene, Track};
 use gatefold_render::spoken::{self, Spoken};
+use gatefold_render::video::{self, Video};
 
 use crate::accounts::NowPlaying;
-use crate::store::{AudiobookLayout, Layout, PodcastLayout, Settings};
+use crate::store::{AudiobookLayout, Layout, PodcastLayout, Settings, VideoLayout};
 
 /// After the refresh time, this much more time for the art and the drawing
 /// before an anticipated refresh.
@@ -24,9 +25,11 @@ fn is_music(item: &MediaItem) -> bool {
     matches!(item.kind, MediaKind::Track | MediaKind::Other)
 }
 
-/// Music, audiobooks and podcasts have scenes. Films and TV do not yet.
+/// Every kind of item has a scene.
 fn has_scene(item: &MediaItem) -> bool {
-    is_music(item) || matches!(item.kind, MediaKind::Audiobook | MediaKind::PodcastEpisode)
+    is_music(item)
+        || item.kind.is_video()
+        || matches!(item.kind, MediaKind::Audiobook | MediaKind::PodcastEpisode)
 }
 
 /// The layout of the scene for this item, as a word for the key.
@@ -34,6 +37,7 @@ fn layout_of(item: &MediaItem, settings: &Settings) -> String {
     match item.kind {
         MediaKind::Audiobook => format!("{:?}", settings.now_playing.audiobook),
         MediaKind::PodcastEpisode => format!("{:?}", settings.now_playing.podcast),
+        MediaKind::Movie | MediaKind::TvEpisode => format!("{:?}", settings.now_playing.video),
         _ => format!("{:?}", settings.layout),
     }
 }
@@ -53,8 +57,7 @@ fn item_key(account: &str, item: &MediaItem, paused: bool, settings: &Settings) 
 /// orientation. Up next is not part of the key: a change to up next alone
 /// never causes a refresh (plan §5.3).
 ///
-/// Music, audiobooks and podcasts have layouts. For films and TV, the
-/// result is `None`, so the panel keeps the photos until their layouts come.
+/// Music, audiobooks, podcasts, films and TV all have layouts.
 ///
 /// With anticipation on, the result also has the key of the next track and
 /// the time to start its refresh: the refresh time of the panel, plus a
@@ -157,6 +160,33 @@ pub fn render(
         MediaKind::PodcastEpisode => Some(spoken::Kind::Podcast),
         _ => None,
     };
+    if np.item.kind.is_video() {
+        let i = &np.item;
+        let c = &i.credits;
+        let v = Video {
+            kind: if i.kind == MediaKind::Movie {
+                video::Kind::Film
+            } else {
+                video::Kind::Episode
+            },
+            title: i.title.clone(),
+            show: i.subtitle.clone(),
+            season: c.season.clone(),
+            episode: c.episode.clone(),
+            year: c.year.clone(),
+            rating: c.rating.clone(),
+            runtime_min: i.duration_ms.map(|ms| ((ms + 30_000) / 60_000) as u32),
+            art,
+            service: np.provider_name.to_string(),
+            paused: np.paused,
+        };
+        let layout = match settings.now_playing.video {
+            VideoLayout::Pick => video::Layout::Pick,
+            VideoLayout::OneSheet => video::Layout::OneSheet,
+            VideoLayout::Rental => video::Layout::Rental,
+        };
+        return Ok(video::render(&v, layout, profile, orientation, tone));
+    }
     if let Some(kind) = kind {
         let i = &np.item;
         let c = &i.credits;

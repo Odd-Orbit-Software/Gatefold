@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
-    ArtRef, Field, Input, LinkStep, Linked, MediaItem, MediaKind, Playback, ProviderError,
+    ArtRef, Credits, Field, Input, LinkStep, Linked, MediaItem, MediaKind, Playback, ProviderError,
     ProviderKind, Result, StepResult, check_status, field, normalise_server_url, random_hex,
     ticks_ms,
 };
@@ -191,7 +191,18 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
         subtitle,
         context,
         duration_ms: ticks_ms(i.get("RunTimeTicks").and_then(Value::as_i64)),
-        credits: Default::default(),
+        credits: if kind.is_video() {
+            let n = |k: &str| i.get(k).and_then(Value::as_u64).map(|v| v.to_string());
+            Credits {
+                season: n("ParentIndexNumber").filter(|_| kind == MediaKind::TvEpisode),
+                episode: n("IndexNumber").filter(|_| kind == MediaKind::TvEpisode),
+                year: n("ProductionYear"),
+                rating: s(i, "OfficialRating"),
+                ..Default::default()
+            }
+        } else {
+            Default::default()
+        },
         art: art(i),
     })
 }
@@ -376,6 +387,7 @@ mod tests {
              "PlayState": {"IsPaused": true, "PositionTicks": 600_000_000},
              "NowPlayingItem": {"Id": "ep", "Type": "Episode", "Name": "Pilot", "SeriesName": "Show",
                "SeriesId": "ser", "SeriesPrimaryImageTag": "t", "ParentIndexNumber": 1, "IndexNumber": 2,
+               "ProductionYear": 2023, "OfficialRating": "12",
                "RunTimeTicks": 30_000_000_000i64}}
         ]);
         let (
@@ -396,6 +408,10 @@ mod tests {
         assert_eq!(item.context.as_deref(), Some("S1 · E2"));
         assert_eq!(item.art, Some(ArtRef("/Items/ser/Images/Primary".into())));
         assert_eq!(item.duration_ms, Some(3_000_000));
+        assert_eq!(item.credits.season.as_deref(), Some("1"));
+        assert_eq!(item.credits.episode.as_deref(), Some("2"));
+        assert_eq!(item.credits.year.as_deref(), Some("2023"));
+        assert_eq!(item.credits.rating.as_deref(), Some("12"));
     }
 
     #[test]

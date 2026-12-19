@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    ArtRef, Choice, Input, LinkStep, Linked, MediaItem, MediaKind, Playback, ProviderError,
-    ProviderKind, Result, StepResult, check_status, random_hex,
+    ArtRef, Choice, Credits, Input, LinkStep, Linked, MediaItem, MediaKind, Playback,
+    ProviderError, ProviderKind, Result, StepResult, check_status, random_hex,
 };
 
 const PLEX_TV: &str = "https://plex.tv";
@@ -142,7 +142,18 @@ pub(crate) fn media_item(m: &Value) -> Option<MediaItem> {
         subtitle,
         context,
         duration_ms: m.get("duration").and_then(Value::as_u64),
-        credits: Default::default(),
+        credits: if kind.is_video() {
+            let tv = kind == MediaKind::TvEpisode;
+            Credits {
+                season: s(m, "parentIndex").filter(|_| tv),
+                episode: s(m, "index").filter(|_| tv),
+                year: s(m, "year"),
+                rating: s(m, "contentRating"),
+                ..Default::default()
+            }
+        } else {
+            Default::default()
+        },
         art: art.map(ArtRef),
     })
 }

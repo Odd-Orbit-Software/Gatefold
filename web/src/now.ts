@@ -1,6 +1,6 @@
 // Now: what is on the frame, the live state in words, and the next photo.
 
-import { api, type MediaKind, type State } from './api';
+import { api, type State } from './api';
 import { data, everySecond } from './data';
 import { h, replace, svg } from './dom';
 import { agoText, catNo, clockText, plural, secondsText, speedInfo, untilText } from './format';
@@ -28,11 +28,6 @@ const STATUS: Record<Phase, { mark: 'ok' | 'busy' | 'error' | 'off'; words: stri
 };
 
 /** For kinds that have no panel layout yet: a note that says so. */
-function laterNote(kind: MediaKind): HTMLElement | null {
-  const what = kind === 'movie' || kind === 'tv_episode' ? 'films and TV' : null;
-  return what ? h('span', { class: 'small mute' }, `The frame shows photos until the layouts for ${what} come.`) : null;
-}
-
 export function nowScreen(): Screen {
   const img = h('img', { alt: '', decoding: 'async' });
   const frameEmpty = h('div', { class: 'empty' });
@@ -181,7 +176,6 @@ export function nowScreen(): Screen {
               h('p', { class: 'status-line small' }, mark(np.paused ? 'busy' : 'ok'), np.paused ? `Paused on ${np.provider_name}` : `Playing on ${np.provider_name}`),
               h('strong', null, np.item.title),
               np.item.subtitle ? h('span', null, np.item.subtitle) : null,
-              laterNote(np.item.kind),
             ),
           ),
         );
