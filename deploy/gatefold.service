@@ -12,9 +12,8 @@ Type=simple
 User=gatefold
 Group=gatefold
 SupplementaryGroups=spi i2c gpio
-# No password yet: listen on this Pi only. Use an SSH tunnel from another
-# computer (docs/usage/serve.md). The web UI step adds the owner password.
-ExecStart=/usr/local/bin/gatefold serve --data /var/lib/gatefold --listen 127.0.0.1:8080
+# The web UI asks for the owner password. Read docs/usage/serve.md.
+ExecStart=/usr/local/bin/gatefold serve --data /var/lib/gatefold --listen 0.0.0.0:8080
 Environment=RUST_LOG=info
 StateDirectory=gatefold
 StateDirectoryMode=0700

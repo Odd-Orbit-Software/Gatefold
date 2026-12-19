@@ -4,10 +4,9 @@
 later step. This guide tells you how to install the service on the Pi and how
 to use the API.
 
-> **Security:** the API has no password yet. The service listens on the Pi
-> only (`127.0.0.1:8080`). To use the API from another computer, use an SSH
-> tunnel (step 3). Do not change `--listen` to a network address until the
-> owner password is available.
+> **Security:** the service listens on the local network (`0.0.0.0:8080`).
+> The web UI and the API need the owner password. The connection is plain
+> HTTP, so use Gatefold on a network that you trust only.
 
 ## 1. Install on the Pi
 
@@ -40,7 +39,7 @@ binary. Read [panel-test.md](panel-test.md), step 1.
    journalctl -u gatefold -f
    ```
 
-   The log shows the detected panel and `listening on http://127.0.0.1:8080`.
+   The log shows the detected panel and `listening on http://0.0.0.0:8080`.
 
 To update, run the same steps with the new binary. The service waits for a
 refresh in progress before it stops. This can take up to 65 s.
@@ -60,17 +59,31 @@ Gatefold keeps all data in `/var/lib/gatefold`:
 When the panel profile or its palette changes, Gatefold processes the photos
 again at the next start.
 
-## 3. Use the API from another computer
+## 3. Set the owner password
 
-Open an SSH tunnel:
+Before the first login, Gatefold writes a six-digit setup code to its log:
 
 ```sh
-ssh -N -L 8080:127.0.0.1:8080 gatefold.local
+journalctl -u gatefold | grep "setup code"
 ```
 
-Then use `http://127.0.0.1:8080` on your computer.
+1. Open `http://gatefold.local:8080` on your phone or computer.
+2. Enter the setup code and a password with 8 or more characters.
+
+The setup code changes at each start until a password is set. To change the
+password later, use Settings in the web UI.
 
 ## 4. API examples
+
+The examples use `curl` on the Pi. First, log in and keep the session
+cookie in a file:
+
+```sh
+curl -c jar -H 'content-type: application/json' \
+    -d '{"password": "your password"}' http://127.0.0.1:8080/api/v1/auth/login
+```
+
+Then add `-b jar` to each command below.
 
 Upload photos (JPEG, PNG or WebP, 50 MB at most for each file):
 
@@ -124,7 +137,7 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `GET /api/v1/photos` | All photos, in upload order |
 | `POST /api/v1/photos` | Upload (`multipart/form-data`, fields named `file`) |
 | `GET /api/v1/photos/{id}` | One photo |
-| `PATCH /api/v1/photos/{id}` | `enabled`, `name`, `focus` |
+| `PATCH /api/v1/photos/{id}` | `enabled`, `name`, `focus`, `dither` |
 | `DELETE /api/v1/photos/{id}` | Delete a photo |
 | `GET /api/v1/photos/{id}/thumb.png` | Preview. Add `?orientation=portrait` for the other orientation |
 | `GET /api/v1/preview/current.png` | The frame on the panel, in the palette colours |
@@ -142,9 +155,15 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `refresh.photos` | `normal`, `medium`, `fast` | `normal` |
 | `refresh.now_playing` | `normal`, `medium`, `fast` | `fast` |
 | `layout` | `tour-bill`, `centre-label`, `riso-print`, `standard` | `tour-bill` |
-| `dither` | `pimoroni`, `gatefold` | `pimoroni` |
+| `dither` | `auto`, `pimoroni`, `gatefold` | `auto` |
 
 A change to `fit`, `border` or `dither` processes all photos again.
+
+With `auto`, Gatefold measures how colourful each photo is. A muted photo
+gets the Gatefold method. A colourful photo gets the Pimoroni method, with
+lighter shadows. Read `docs/design/render.md`. To set the method for one
+photo, send `{"dither": "gatefold"}` (or `auto`, `pimoroni`, or `null` for
+the setting) to `PATCH /api/v1/photos/{id}`.
 
 ## 6. Run on a desktop computer
 

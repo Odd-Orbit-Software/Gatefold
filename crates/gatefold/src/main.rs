@@ -3,6 +3,7 @@
 //! The Gatefold program: `serve`, plus commands to inspect and test the panel
 //! and the photo pipeline.
 
+mod auth;
 mod photos;
 mod server;
 mod store;
@@ -33,9 +34,9 @@ enum Command {
         /// The data directory (settings and photos).
         #[arg(long, default_value = "/var/lib/gatefold")]
         data: PathBuf,
-        /// The address for the web API. The default accepts connections from
-        /// this computer only. There is no password yet.
-        #[arg(long, default_value = "127.0.0.1:8080")]
+        /// The address for the web UI and the API. The default accepts
+        /// connections from the local network.
+        #[arg(long, default_value = "0.0.0.0:8080")]
         listen: SocketAddr,
         /// Write each frame to this PNG file instead of using the panel.
         #[arg(long)]
@@ -73,6 +74,9 @@ enum PhotoCommand {
         focus: (f32, f32),
         #[arg(long, value_enum, default_value_t = DitherArg::Pimoroni)]
         dither: DitherArg,
+        /// Make the shadows lighter before the dither: 0 (no change) to 1.
+        #[arg(long, default_value_t = 0.0)]
+        shadow_lift: f32,
         #[arg(long, default_value = "normal", value_parser = parse_speed)]
         speed: RefreshSpeed,
         /// Write a PNG to this file instead of using the panel.
@@ -195,6 +199,7 @@ fn main() -> Result<()> {
                     fit,
                     focus,
                     dither,
+                    shadow_lift,
                     speed,
                     simulator,
                 },
@@ -215,7 +220,15 @@ fn main() -> Result<()> {
                 DitherArg::Pimoroni => Dither::Pimoroni,
                 DitherArg::Nearest => Dither::Nearest,
             };
-            photo_show(&file, orientation, fit, dither, speed, simulator)
+            photo_show(
+                &file,
+                orientation,
+                fit,
+                dither,
+                shadow_lift,
+                speed,
+                simulator,
+            )
         }
     }
 }
@@ -225,13 +238,16 @@ fn photo_show(
     orientation: Orientation,
     fit: Fit,
     dither: Dither,
+    shadow_lift: f32,
     speed: RefreshSpeed,
     simulator: Option<PathBuf>,
 ) -> Result<()> {
     let profile = PanelProfile::inky_impression_13();
     let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
     let started = std::time::Instant::now();
-    let frame = gatefold_render::render_photo(&bytes, &profile, orientation, fit, dither)?;
+    let mut image = gatefold_render::prepare(&bytes, &profile)?;
+    gatefold_render::tone::lift_shadows(&mut image, shadow_lift);
+    let frame = gatefold_render::render_view(&image, &profile, orientation, fit, dither);
     println!("render {:.2} s", started.elapsed().as_secs_f32());
     drop(bytes);
     let mut panel: Box<dyn Panel> = match simulator {

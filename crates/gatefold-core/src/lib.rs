@@ -29,6 +29,9 @@ pub enum Event {
     },
     /// The owner asked for the next photo now (web UI, API or button).
     NextPhoto,
+    /// The owner asked for this photo now. If the panel is busy, the photo
+    /// shows after the refresh in progress.
+    ShowNow(PhotoId),
     /// The time from [`Director::next_wakeup`] came.
     Tick,
 }
@@ -51,6 +54,8 @@ pub struct Director {
     due: Option<Instant>,
     /// The request that the panel worker has now.
     in_flight: Option<(u64, PhotoId)>,
+    /// A photo the owner asked for, to show at the next step.
+    wanted: Option<PhotoId>,
     next_request: u64,
 }
 
@@ -62,6 +67,7 @@ impl Director {
             current: None,
             due: None,
             in_flight: None,
+            wanted: None,
             next_request: 1,
         }
     }
@@ -115,10 +121,19 @@ impl Director {
                     } else {
                         self.due = Some(now + RETRY_AFTER);
                     }
+                    if self.wanted.is_some() {
+                        self.due = Some(now);
+                    }
                 }
             }
             Event::NextPhoto => {
                 if !self.slideshow.is_empty() {
+                    self.due = Some(now);
+                }
+            }
+            Event::ShowNow(photo) => {
+                if self.slideshow.contains(&photo) {
+                    self.wanted = Some(photo);
                     self.due = Some(now);
                 }
             }
@@ -131,7 +146,8 @@ impl Director {
         if self.in_flight.is_some() || self.due.is_none_or(|due| due > now) {
             return Vec::new();
         }
-        match self.slideshow.next(self.current.as_deref()) {
+        let wanted = self.wanted.take().filter(|p| self.slideshow.contains(p));
+        match wanted.or_else(|| self.slideshow.next(self.current.as_deref())) {
             Some(photo) => {
                 let request = self.next_request;
                 self.next_request += 1;
@@ -183,6 +199,35 @@ mod tests {
                 _ => return shown,
             }
         }
+    }
+
+    #[test]
+    fn show_now_waits_for_the_panel_then_shows_the_photo() {
+        let t0 = Instant::now();
+        let mut d = Director::new(settings(Order::Upload), 1);
+        let fx = d.handle(Event::Photos(ids(3)), t0);
+        let [Effect::ShowPhoto { request, .. }] = fx.as_slice() else {
+            panic!("{fx:?}")
+        };
+        assert!(
+            d.handle(Event::ShowNow("p2".into()), t0).is_empty(),
+            "the panel is busy"
+        );
+        assert!(d.handle(Event::ShowNow("gone".into()), t0).is_empty());
+        let fx = d.handle(
+            Event::Refreshed {
+                request: *request,
+                ok: true,
+            },
+            t0,
+        );
+        assert_eq!(
+            fx,
+            [Effect::ShowPhoto {
+                request: 2,
+                photo: "p2".into()
+            }]
+        );
     }
 
     #[test]

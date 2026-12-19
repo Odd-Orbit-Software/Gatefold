@@ -5,32 +5,37 @@
 //! - The **panel worker** (a thread) owns the panel.
 //! - The **photo worker** (a thread) processes uploads.
 //! - **HTTP** handlers change the store, then send a message to the director
-//!   loop.
+//!   loop. After each message, the loop increments a change counter. The web
+//!   UI receives the counter through `/api/v1/events` and then reads again.
 //!
-//! There is no login yet. `serve` listens on 127.0.0.1 by default. The web UI
-//! step adds the owner password (plan §7).
+//! Every API route except `/api/v1/auth/*` needs a login session ([`auth`]).
 
 use std::collections::HashMap;
+use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
-use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
-use axum::http::{StatusCode, header};
-use axum::response::{Html, IntoResponse, Response};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use futures_util::Stream;
 use gatefold_core::{Director, Effect, Event};
 use gatefold_panel::worker::{Outcome, RefreshReport};
 use gatefold_panel::{IndexedFrame, Panel, PanelProfile, PanelWorker, ShowRequest, gfb};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
+use crate::auth::{self, Auth, AuthError};
 use crate::photos::{self, PhotoQueue};
-use crate::store::{Orientation, PhotoMeta, PhotoStatus, Settings, Store, valid_id};
+use crate::store::{DitherMode, Orientation, PhotoMeta, PhotoStatus, Settings, Store, valid_id};
 
 /// The largest photo upload.
 pub const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024;
@@ -49,6 +54,11 @@ pub struct AppState {
     director: mpsc::UnboundedSender<Msg>,
     status: Arc<RwLock<Status>>,
     profile: Arc<PanelProfile>,
+    auth: Arc<Auth>,
+    /// Incremented after each change that the UI shows.
+    changes: Arc<watch::Sender<u64>>,
+    /// True when the server stops. Open event streams then end.
+    stopping: watch::Receiver<bool>,
 }
 
 /// What the UI shows about the panel.
@@ -58,13 +68,26 @@ pub struct Status {
     pub current_photo: Option<String>,
     /// Unix seconds of the last successful refresh.
     pub shown_at: Option<u64>,
-    /// The request that the panel works on now.
-    pub refreshing: Option<String>,
-    /// Seconds until the next photo, if one is planned.
-    pub next_photo_in: Option<u64>,
+    /// The refresh that the panel works on now.
+    pub refreshing: Option<Refreshing>,
+    /// Unix seconds of the next photo, if one is planned.
+    pub next_photo_at: Option<u64>,
     pub last_refresh: Option<RefreshInfo>,
     #[serde(skip)]
     frame: Option<(Arc<IndexedFrame>, Orientation)>,
+    /// When the last refresh finished: the panel is slower after idle time.
+    #[serde(skip)]
+    last_finished: Option<Instant>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Refreshing {
+    pub photo: String,
+    /// Unix milliseconds.
+    pub started_ms: u64,
+    /// The expected time of this refresh, from the panel profile.
+    pub expected_seconds: f32,
+    pub speed: &'static str,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -99,19 +122,22 @@ enum Msg {
 // ------------------------------------------------------------------- serve
 
 pub async fn serve(options: ServeOptions, panel: Box<dyn Panel>) -> Result<()> {
-    let (state, director) = start(&options.data, panel)?;
+    let (stop_tx, stop_rx) = watch::channel(false);
+    let (state, director) = start(&options.data, panel, stop_rx)?;
     let listener = tokio::net::TcpListener::bind(options.listen)
         .await
         .with_context(|| format!("listening on {}", options.listen))?;
-    if !options.listen.ip().is_loopback() {
+    tracing::info!("listening on http://{}", options.listen);
+    if let Some(code) = state.auth.setup_code() {
         tracing::warn!(
-            "listening on {} with no password. Anybody on the network can change this frame",
-            options.listen
+            "no password is set. Open the web UI and enter the setup code {code} to set one"
         );
     }
-    tracing::info!("listening on http://{}", options.listen);
     axum::serve(listener, router(state.clone()))
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            let _ = stop_tx.send(true);
+        })
         .await?;
     // The director loop waits for the panel: stopping it during a refresh can
     // latch the panel into a fault. (The panel worker holds a sender to the
@@ -126,9 +152,12 @@ pub async fn serve(options: ServeOptions, panel: Box<dyn Panel>) -> Result<()> {
 fn start(
     data: &std::path::Path,
     panel: Box<dyn Panel>,
+    stopping: watch::Receiver<bool>,
 ) -> Result<(AppState, tokio::task::JoinHandle<()>)> {
     let profile = Arc::new(panel.profile().clone());
     let store = Arc::new(Store::open(data)?);
+    let auth = Arc::new(Auth::open(data)?);
+    let changes = Arc::new(watch::channel(0u64).0);
     let (tx, rx) = mpsc::unbounded_channel();
 
     let photo_tx = tx.clone();
@@ -152,8 +181,11 @@ fn start(
         director: tx,
         status: status.clone(),
         profile: profile.clone(),
+        auth,
+        changes: changes.clone(),
+        stopping,
     };
-    let director = tokio::spawn(director_loop(rx, store, worker, status, profile));
+    let director = tokio::spawn(director_loop(rx, store, worker, status, profile, changes));
     let _ = state.director.send(Msg::PhotosChanged);
     Ok((state, director))
 }
@@ -187,6 +219,7 @@ async fn director_loop(
     worker: PanelWorker,
     status: Arc<RwLock<Status>>,
     profile: Arc<PanelProfile>,
+    changes: Arc<watch::Sender<u64>>,
 ) {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -253,10 +286,11 @@ async fn director_loop(
             &status,
         )
         .await;
-        let mut s = status.write().expect("status lock");
-        s.next_photo_in = director
+        let next = director
             .next_wakeup()
-            .map(|t| t.saturating_duration_since(Instant::now()).as_secs());
+            .map(|t| unix_now() + t.saturating_duration_since(Instant::now()).as_secs());
+        status.write().expect("status lock").next_photo_at = next;
+        changes.send_modify(|v| *v += 1);
     }
     tokio::task::spawn_blocking(move || worker.shutdown())
         .await
@@ -280,11 +314,11 @@ async fn run_effects(
         let path = store
             .photo_dir(&photo)
             .join(photos::frame_file(orientation));
-        let profile = profile.clone();
+        let check = profile.clone();
         let loaded = tokio::task::spawn_blocking(move || -> Result<IndexedFrame> {
             let bytes = std::fs::read(&path)?;
             let (header, frame) = gfb::decode(&bytes)?;
-            anyhow::ensure!(header.matches(&profile), "the frame is stale");
+            anyhow::ensure!(header.matches(&check), "the frame is stale");
             Ok(frame)
         })
         .await
@@ -301,11 +335,21 @@ async fn run_effects(
                         orientation,
                     },
                 );
-                status.write().expect("status lock").refreshing = Some(photo);
+                let speed = settings.refresh.photos.panel();
+                {
+                    let mut s = status.write().expect("status lock");
+                    let idle = s.last_finished.map(|t| t.elapsed());
+                    s.refreshing = Some(Refreshing {
+                        photo,
+                        started_ms: unix_now_ms(),
+                        expected_seconds: profile.expected_refresh(speed, idle).as_secs_f32(),
+                        speed: speed.name(),
+                    });
+                }
                 worker.submit(ShowRequest {
                     id: request,
                     frame,
-                    speed: settings.refresh.photos.panel(),
+                    speed,
                     not_before: None,
                 });
             }
@@ -382,6 +426,7 @@ fn record_report(
     let seconds = secs(|s| s.total);
     let mut s = status.write().expect("status lock");
     s.refreshing = None;
+    s.last_finished = Some(report.finished);
     if let Some(p) = &p {
         if ok {
             s.current_photo = Some(p.photo.clone());
@@ -417,18 +462,22 @@ fn record_report(
 }
 
 fn unix_now() -> u64 {
+    unix_now_ms() / 1000
+}
+
+fn unix_now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
+        .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
 }
 
 // ------------------------------------------------------------------- HTTP
 
 pub fn router(state: AppState) -> Router {
-    Router::new()
-        .route("/", get(index))
+    let api = Router::new()
         .route("/api/v1/state", get(get_state))
+        .route("/api/v1/events", get(events))
         .route("/api/v1/settings", get(get_settings).patch(patch_settings))
         .route(
             "/api/v1/photos",
@@ -441,9 +490,170 @@ pub fn router(state: AppState) -> Router {
             get(get_photo).patch(patch_photo).delete(delete_photo),
         )
         .route("/api/v1/photos/{id}/thumb.png", get(photo_thumb))
+        .route("/api/v1/photos/{id}/source.jpg", get(photo_source))
+        .route("/api/v1/photos/{id}/show", post(show_photo))
         .route("/api/v1/preview/current.png", get(preview_current))
         .route("/api/v1/actions/next-photo", post(next_photo))
+        .route("/api/v1/auth/password", post(auth_password))
+        .route("/api/v1/auth/logout", post(auth_logout))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_session,
+        ));
+    Router::new()
+        .route("/api/v1/auth", get(auth_status))
+        .route("/api/v1/auth/setup", post(auth_setup))
+        .route("/api/v1/auth/login", post(auth_login))
+        .merge(api)
+        .route("/", get(index_file))
+        .route("/{file}", get(static_file))
+        .route("/fonts/{file}", get(font_file))
+        .fallback(api_not_found)
+        .layer(middleware::from_fn(same_origin))
+        .layer(middleware::from_fn(security_headers))
         .with_state(state)
+}
+
+// ------------------------------------------------------------ middleware
+
+/// Refuse a request without a valid session cookie.
+async fn require_session(State(app): State<AppState>, request: Request, next: Next) -> Response {
+    let ok = session_token(request.headers()).is_some_and(|t| app.auth.check(t));
+    if ok {
+        next.run(request).await
+    } else {
+        ApiError(StatusCode::UNAUTHORIZED, "log in first".into()).into_response()
+    }
+}
+
+fn session_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find_map(auth::token_from_cookies)
+}
+
+/// Refuse a change from another site. The `SameSite=Strict` cookie also
+/// stops this. This check is for old browsers.
+async fn same_origin(request: Request, next: Next) -> Response {
+    let safe = matches!(
+        *request.method(),
+        Method::GET | Method::HEAD | Method::OPTIONS
+    );
+    if !safe {
+        let headers = request.headers();
+        let cross_site = headers
+            .get("sec-fetch-site")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v == "cross-site");
+        let origin_host = headers
+            .get(header::ORIGIN)
+            .and_then(|v| v.to_str().ok())
+            .map(|o| o.split_once("://").map_or(o, |(_, h)| h));
+        let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+        let other_origin = matches!((origin_host, host), (Some(o), Some(h)) if o != h);
+        if cross_site || other_origin {
+            return ApiError(StatusCode::FORBIDDEN, "request from another site".into())
+                .into_response();
+        }
+    }
+    next.run(request).await
+}
+
+async fn security_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let h = response.headers_mut();
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(
+            "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; \
+             script-src 'self'; connect-src 'self'; font-src 'self'; \
+             frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        ),
+    );
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    response
+}
+
+// ------------------------------------------------------------ static files
+
+/// The built web UI (`web/dist`), in the binary.
+const STATIC: &[(&str, &str, &[u8])] = &[
+    (
+        "index.html",
+        "text/html; charset=utf-8",
+        include_bytes!("../../../web/dist/index.html"),
+    ),
+    (
+        "app.js",
+        "text/javascript; charset=utf-8",
+        include_bytes!("../../../web/dist/app.js"),
+    ),
+    (
+        "app.css",
+        "text/css; charset=utf-8",
+        include_bytes!("../../../web/dist/app.css"),
+    ),
+    (
+        "icon.svg",
+        "image/svg+xml",
+        include_bytes!("../../../web/dist/icon.svg"),
+    ),
+];
+
+const FONTS: &[(&str, &[u8])] = &[];
+
+async fn index_file() -> Response {
+    static_response("index.html")
+}
+
+async fn static_file(Path(file): Path<String>) -> Response {
+    static_response(&file)
+}
+
+fn static_response(name: &str) -> Response {
+    match STATIC.iter().find(|(n, _, _)| *n == name) {
+        Some((_, mime, bytes)) => (
+            [
+                (header::CONTENT_TYPE, *mime),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            *bytes,
+        )
+            .into_response(),
+        None => api_not_found_response(),
+    }
+}
+
+async fn font_file(Path(file): Path<String>) -> Response {
+    match FONTS.iter().find(|(n, _)| *n == file) {
+        Some((_, bytes)) => (
+            [
+                (header::CONTENT_TYPE, "font/woff2"),
+                (header::CACHE_CONTROL, "max-age=31536000, immutable"),
+            ],
+            *bytes,
+        )
+            .into_response(),
+        None => api_not_found_response(),
+    }
+}
+
+fn api_not_found_response() -> Response {
+    ApiError(StatusCode::NOT_FOUND, "no such page".into()).into_response()
+}
+
+async fn api_not_found() -> Response {
+    api_not_found_response()
 }
 
 struct ApiError(StatusCode, String);
@@ -475,22 +685,160 @@ fn check_id(id: &str) -> ApiResult<()> {
     }
 }
 
-async fn index() -> Html<&'static str> {
-    Html(
-        "<!doctype html><meta charset=utf-8><title>Gatefold</title>\
-         <p>Gatefold is running. The web UI comes in the next step. \
-         The API is at <code>/api/v1/</code>.",
+// ------------------------------------------------------------------ login
+
+#[derive(Serialize)]
+struct AuthStatus {
+    password_set: bool,
+    logged_in: bool,
+    min_password: usize,
+}
+
+async fn auth_status(State(app): State<AppState>, headers: HeaderMap) -> Json<AuthStatus> {
+    Json(AuthStatus {
+        password_set: app.auth.password_set(),
+        logged_in: session_token(&headers).is_some_and(|t| app.auth.check(t)),
+        min_password: auth::MIN_PASSWORD,
+    })
+}
+
+#[derive(Deserialize)]
+struct SetupBody {
+    code: String,
+    password: String,
+}
+
+#[derive(Deserialize)]
+struct LoginBody {
+    password: String,
+}
+
+#[derive(Deserialize)]
+struct PasswordBody {
+    current: String,
+    new: String,
+}
+
+fn auth_response(result: Result<String, AuthError>) -> Response {
+    match result {
+        Ok(token) => (
+            StatusCode::NO_CONTENT,
+            [(header::SET_COOKIE, auth::session_cookie(&token))],
+        )
+            .into_response(),
+        Err(e) => auth_error(e).into_response(),
+    }
+}
+
+fn auth_error(e: AuthError) -> ApiError {
+    match e {
+        AuthError::Denied => ApiError(
+            StatusCode::UNAUTHORIZED,
+            "the password is not correct".into(),
+        ),
+        AuthError::Wait(d) => ApiError(
+            StatusCode::TOO_MANY_REQUESTS,
+            format!("too many wrong tries. Try again in {} s", d.as_secs() + 1),
+        ),
+        AuthError::Invalid(m) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, m),
+        AuthError::AlreadySet => ApiError(StatusCode::CONFLICT, "a password is set already".into()),
+    }
+}
+
+async fn auth_setup(State(app): State<AppState>, Json(body): Json<SetupBody>) -> Response {
+    let result = tokio::task::spawn_blocking(move || {
+        app.auth
+            .setup(&body.code, &body.password)
+            .map_err(|e| match e {
+                AuthError::Denied => AuthError::Invalid(
+                    "the setup code is not correct. Read it in the Gatefold log".into(),
+                ),
+                e => e,
+            })
+    })
+    .await
+    .unwrap_or(Err(AuthError::Denied));
+    if result.is_ok() {
+        tracing::info!("the owner password is set");
+    }
+    auth_response(result)
+}
+
+async fn auth_login(State(app): State<AppState>, Json(body): Json<LoginBody>) -> Response {
+    let result = tokio::task::spawn_blocking(move || app.auth.login(&body.password))
+        .await
+        .unwrap_or(Err(AuthError::Denied));
+    auth_response(result)
+}
+
+async fn auth_password(State(app): State<AppState>, Json(body): Json<PasswordBody>) -> Response {
+    let result =
+        tokio::task::spawn_blocking(move || app.auth.change_password(&body.current, &body.new))
+            .await
+            .unwrap_or(Err(AuthError::Denied));
+    if result.is_ok() {
+        tracing::info!("the owner password is changed. Other sessions are ended");
+    }
+    auth_response(result)
+}
+
+async fn auth_logout(State(app): State<AppState>, headers: HeaderMap) -> Response {
+    if let Some(t) = session_token(&headers) {
+        app.auth.logout(t);
+    }
+    (
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, auth::clear_cookie())],
     )
+        .into_response()
+}
+
+// ------------------------------------------------------------------ events
+
+/// Server-sent events: `change` with a counter, after each change.
+async fn events(
+    State(app): State<AppState>,
+) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
+    let changes = app.changes.subscribe();
+    let stopping = app.stopping.clone();
+    let stream = futures_util::stream::unfold(
+        (changes, stopping, true),
+        |(mut changes, mut stopping, first)| async move {
+            if !first {
+                tokio::select! {
+                    r = changes.changed() => r.ok()?,
+                    _ = stopping.wait_for(|s| *s) => return None,
+                }
+            }
+            if *stopping.borrow() {
+                return None;
+            }
+            let v = *changes.borrow_and_update();
+            let event = SseEvent::default().event("change").data(v.to_string());
+            Some((Ok(event), (changes, stopping, false)))
+        },
+    );
+    Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(20)))
 }
 
 #[derive(Serialize)]
 struct StateResponse {
+    version: &'static str,
     mode: &'static str,
     panel: PanelInfo,
     orientation: Orientation,
     #[serde(flatten)]
     status: Status,
+    /// The catalogue number and name of the photo on the panel.
+    current: Option<CurrentPhoto>,
     photos: PhotoCounts,
+}
+
+#[derive(Serialize)]
+struct CurrentPhoto {
+    id: String,
+    number: u32,
+    name: String,
 }
 
 #[derive(Serialize)]
@@ -499,6 +847,15 @@ struct PanelInfo {
     name: &'static str,
     width: u32,
     height: u32,
+    /// Expected refresh times in seconds for each speed.
+    refresh_times: Vec<RefreshTimeInfo>,
+}
+
+#[derive(Serialize)]
+struct RefreshTimeInfo {
+    speed: &'static str,
+    cold: f32,
+    warm: f32,
 }
 
 #[derive(Serialize)]
@@ -512,16 +869,39 @@ struct PhotoCounts {
 async fn get_state(State(app): State<AppState>) -> Json<StateResponse> {
     let photos = app.store.photos();
     let count = |s: PhotoStatus| photos.iter().filter(|p| p.status == s).count();
+    let status = app.status.read().expect("status lock").clone();
+    let current = status
+        .current_photo
+        .as_ref()
+        .and_then(|id| photos.iter().find(|p| &p.id == id))
+        .map(|p| CurrentPhoto {
+            id: p.id.clone(),
+            number: p.number,
+            name: p.name.clone(),
+        });
     Json(StateResponse {
+        version: env!("CARGO_PKG_VERSION"),
         mode: "photos",
         panel: PanelInfo {
             profile: app.profile.id,
             name: app.profile.name,
             width: app.profile.width,
             height: app.profile.height,
+            refresh_times: gatefold_panel::RefreshSpeed::ALL
+                .iter()
+                .map(|&speed| {
+                    let t = app.profile.refresh_times(speed);
+                    RefreshTimeInfo {
+                        speed: speed.name(),
+                        cold: t.cold.as_secs_f32(),
+                        warm: t.warm.as_secs_f32(),
+                    }
+                })
+                .collect(),
         },
         orientation: app.store.settings().orientation,
-        status: app.status.read().expect("status lock").clone(),
+        status,
+        current,
         photos: PhotoCounts {
             total: photos.len(),
             ready: count(PhotoStatus::Ready),
@@ -652,6 +1032,7 @@ async fn upload_photos(
         app.queue.enqueue(&id)?;
         added.push(photo_response(meta));
     }
+    let _ = app.director.send(Msg::PhotosChanged);
     if added.is_empty() {
         return Err(ApiError(
             StatusCode::BAD_REQUEST,
@@ -678,6 +1059,20 @@ struct PhotoPatch {
     enabled: Option<bool>,
     name: Option<String>,
     focus: Option<FocusPatch>,
+    /// `auto`, `pimoroni` or `gatefold` for this photo, or `null` to use the
+    /// setting.
+    #[serde(default, deserialize_with = "some_or_null")]
+    dither: Option<Option<DitherMode>>,
+}
+
+/// A field that is missing gives `None`. A field with `null` gives
+/// `Some(None)`.
+fn some_or_null<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -707,7 +1102,8 @@ async fn patch_photo(
     let refocus = patch
         .focus
         .as_ref()
-        .is_some_and(|f| f.landscape.is_some() || f.portrait.is_some());
+        .is_some_and(|f| f.landscape.is_some() || f.portrait.is_some())
+        || patch.dither.is_some();
     let meta = app
         .store
         .update_photo(&id, |m| {
@@ -716,6 +1112,9 @@ async fn patch_photo(
             }
             if let Some(n) = &patch.name {
                 m.name = clean_name(n);
+            }
+            if let Some(d) = patch.dither {
+                m.dither = d;
             }
             if let Some(f) = &patch.focus {
                 if let Some(l) = f.landscape {
@@ -774,6 +1173,33 @@ async fn photo_thumb(
         .into_response())
 }
 
+async fn photo_source(State(app): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
+    check_id(&id)?;
+    let path = app.store.photo_dir(&id).join(photos::SOURCE_FILE);
+    let bytes = tokio::fs::read(path).await.map_err(|_| not_found())?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+async fn show_photo(State(app): State<AppState>, Path(id): Path<String>) -> ApiResult<StatusCode> {
+    check_id(&id)?;
+    let meta = app.store.photo(&id).ok_or_else(not_found)?;
+    if meta.status != PhotoStatus::Ready || !meta.enabled {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "this photo is not ready, or it is not in the slideshow".into(),
+        ));
+    }
+    let _ = app.director.send(Msg::Event(Event::ShowNow(id)));
+    Ok(StatusCode::ACCEPTED)
+}
+
 async fn preview_current(State(app): State<AppState>) -> ApiResult<Response> {
     let frame = app.status.read().expect("status lock").frame.clone();
     let Some((frame, orientation)) = frame else {
@@ -816,7 +1242,10 @@ mod tests {
 
     use super::*;
 
-    async fn call(app: &Router, req: Request<Body>) -> (StatusCode, serde_json::Value) {
+    async fn call(app: &Router, mut req: Request<Body>) -> (StatusCode, serde_json::Value) {
+        if let Some(c) = COOKIE.get() {
+            req.headers_mut().insert(header::COOKIE, c.parse().unwrap());
+        }
         let res = app.clone().oneshot(req).await.unwrap();
         let status = res.status();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
@@ -824,6 +1253,17 @@ mod tests {
             status,
             serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
         )
+    }
+
+    static COOKIE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+    fn json(method: &str, uri: &str, body: serde_json::Value) -> Request<Body> {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
     }
 
     fn png_bytes() -> Vec<u8> {
@@ -864,8 +1304,31 @@ mod tests {
             PanelProfile::inky_impression_13(),
             dir.path().join("panel.png"),
         );
-        let (state, director) = start(&dir.path().join("data"), Box::new(sim)).unwrap();
+        let (_stop, stopping) = watch::channel(false);
+        let (state, director) = start(&dir.path().join("data"), Box::new(sim), stopping).unwrap();
         let app = router(state.clone());
+
+        // Without a session, the API refuses.
+        let get = |uri: &str| Request::get(uri).body(Body::empty()).unwrap();
+        let (code, _) = call(&app, get("/api/v1/photos")).await;
+        assert_eq!(code, StatusCode::UNAUTHORIZED);
+        let (_, s) = call(&app, get("/api/v1/auth")).await;
+        assert_eq!(s["password_set"], false);
+        let code = state.auth.setup_code().unwrap();
+        let res = app
+            .clone()
+            .oneshot(json(
+                "POST",
+                "/api/v1/auth/setup",
+                serde_json::json!({"code": code, "password": "a long password"}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::NO_CONTENT);
+        let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
+        COOKIE
+            .set(cookie.split(';').next().unwrap().to_string())
+            .unwrap();
 
         let (code, body) = call(&app, upload("../../evil/beach.png", &png_bytes())).await;
         assert_eq!(code, StatusCode::CREATED, "{body}");
@@ -888,16 +1351,20 @@ mod tests {
         assert!(shown, "the photo must reach the panel");
         assert!(dir.path().join("panel.png").exists());
 
-        let res = app
-            .clone()
-            .oneshot(
-                Request::get("/api/v1/preview/current.png")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        let mut req = get("/api/v1/preview/current.png");
+        req.headers_mut()
+            .insert(header::COOKIE, COOKIE.get().unwrap().parse().unwrap());
+        let res = app.clone().oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
+
+        // A change from another site is refused.
+        let mut req = json("POST", "/api/v1/actions/next-photo", serde_json::json!({}));
+        req.headers_mut()
+            .insert(header::ORIGIN, "http://evil.example".parse().unwrap());
+        req.headers_mut()
+            .insert(header::HOST, "gatefold.local:8080".parse().unwrap());
+        let (code, _) = call(&app, req).await;
+        assert_eq!(code, StatusCode::FORBIDDEN);
 
         let (code, _) = call(&app, upload("notes.txt", b"not an image")).await;
         assert_eq!(

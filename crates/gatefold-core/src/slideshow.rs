@@ -69,6 +69,10 @@ impl Slideshow {
         self.settings = settings;
     }
 
+    pub(crate) fn contains(&self, photo: &str) -> bool {
+        self.photos.iter().any(|p| p == photo)
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.photos.is_empty()
     }

@@ -93,16 +93,42 @@ impl Speed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum DitherMode {
+    /// Choose for each photo from its colourfulness.
     #[default]
+    Auto,
     Pimoroni,
     Gatefold,
 }
 
+/// Below this colourfulness, `Auto` uses the Gatefold method. Set from three
+/// photos on the panel in daylight (2026-12-19): muted 26 (Gatefold better),
+/// 33 and 52 (Pimoroni better). Read docs/design/render.md.
+pub const AUTO_MUTED_BELOW: f32 = 30.0;
+/// The shadow lift for the Pimoroni method. The Gatefold method keeps the
+/// shadows without it.
+pub const PIMORONI_SHADOW_LIFT: f32 = 0.6;
+
 impl DitherMode {
+    /// The method for a photo with this colourfulness: never `Auto`.
+    pub fn resolve(self, colourfulness: f32) -> DitherMode {
+        match self {
+            Self::Auto if colourfulness < AUTO_MUTED_BELOW => Self::Gatefold,
+            Self::Auto => Self::Pimoroni,
+            m => m,
+        }
+    }
+
     pub fn render(self) -> gatefold_render::Dither {
         match self {
-            Self::Pimoroni => gatefold_render::Dither::Pimoroni,
+            Self::Pimoroni | Self::Auto => gatefold_render::Dither::Pimoroni,
             Self::Gatefold => gatefold_render::Dither::FloydSteinberg,
+        }
+    }
+
+    pub fn shadow_lift(self) -> f32 {
+        match self {
+            Self::Pimoroni | Self::Auto => PIMORONI_SHADOW_LIFT,
+            Self::Gatefold => 0.0,
         }
     }
 }
@@ -235,6 +261,10 @@ impl Focus {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PhotoMeta {
     pub id: String,
+    /// The catalogue number: 1 for the first upload, then one more for each
+    /// upload. A number is never used again after a delete.
+    #[serde(default)]
+    pub number: u32,
     /// The uploaded file name, for the UI.
     pub name: String,
     /// Upload time, seconds since the Unix epoch.
@@ -244,6 +274,15 @@ pub struct PhotoMeta {
     pub status: PhotoStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The owner's choice for this photo. `None`: use the setting.
+    #[serde(default)]
+    pub dither: Option<DitherMode>,
+    /// Measured when the photo is processed.
+    #[serde(default)]
+    pub colourfulness: Option<f32>,
+    /// The method of the frames on disk (never `auto`).
+    #[serde(default)]
+    pub dither_used: Option<DitherMode>,
 }
 
 // ------------------------------------------------------------------- store
@@ -256,7 +295,12 @@ pub struct Store {
 struct State {
     settings: Settings,
     photos: BTreeMap<String, PhotoMeta>,
+    /// The last catalogue number given. Kept in the `last-number` file, so
+    /// that a delete does not free a number.
+    last_number: u32,
 }
+
+const LAST_NUMBER_FILE: &str = "last-number";
 
 impl Store {
     pub fn open(root: &Path) -> Result<Self> {
@@ -289,10 +333,53 @@ impl Store {
                 Err(e) => tracing::warn!("skipping {}: {e:#}", dir.display()),
             }
         }
-        Ok(Self {
+        let store = Self {
             root: root.to_path_buf(),
-            state: Mutex::new(State { settings, photos }),
-        })
+            state: Mutex::new(State {
+                settings,
+                photos,
+                last_number: 0,
+            }),
+        };
+        store.number_photos()?;
+        Ok(store)
+    }
+
+    /// Give a catalogue number to each photo without one, in upload order.
+    fn number_photos(&self) -> Result<()> {
+        let mut unnumbered: Vec<PhotoMeta> = {
+            let saved = fs::read_to_string(self.root.join(LAST_NUMBER_FILE))
+                .ok()
+                .and_then(|t| t.trim().parse::<u32>().ok())
+                .unwrap_or(0);
+            let mut state = self.lock();
+            let highest = state.photos.values().map(|p| p.number).max().unwrap_or(0);
+            state.last_number = saved.max(highest);
+            state
+                .photos
+                .values()
+                .filter(|p| p.number == 0)
+                .cloned()
+                .collect()
+        };
+        unnumbered.sort_by(|a, b| (a.added, &a.id).cmp(&(b.added, &b.id)));
+        for mut meta in unnumbered {
+            meta.number = self.next_number()?;
+            self.save_meta(&meta)?;
+            self.lock().photos.insert(meta.id.clone(), meta);
+        }
+        Ok(())
+    }
+
+    fn next_number(&self) -> Result<u32> {
+        let mut state = self.lock();
+        let n = state.last_number + 1;
+        write_atomic(
+            &self.root.join(LAST_NUMBER_FILE),
+            format!("{n}\n").as_bytes(),
+        )?;
+        state.last_number = n;
+        Ok(n)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -355,6 +442,7 @@ impl Store {
     pub fn add_photo(&self, id: &str, name: &str) -> Result<PhotoMeta> {
         let meta = PhotoMeta {
             id: id.to_string(),
+            number: self.next_number()?,
             name: name.to_string(),
             added: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -364,6 +452,9 @@ impl Store {
             focus: Focus::default(),
             status: PhotoStatus::Queued,
             error: None,
+            dither: None,
+            colourfulness: None,
+            dither_used: None,
         };
         self.save_meta(&meta)?;
         self.lock().photos.insert(meta.id.clone(), meta.clone());
@@ -483,6 +574,23 @@ mod tests {
         drop(store);
         Store::open(dir.path()).unwrap();
         assert!(!photo_dir.exists());
+    }
+
+    #[test]
+    fn catalogue_numbers_are_never_used_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let add = |store: &Store| {
+            let (id, _) = store.new_photo_dir().unwrap();
+            store.add_photo(&id, "x.jpg").unwrap()
+        };
+        assert_eq!(add(&store).number, 1);
+        let second = add(&store);
+        assert_eq!(second.number, 2);
+        store.delete_photo(&second.id).unwrap();
+        drop(store);
+        let store = Store::open(dir.path()).unwrap();
+        assert_eq!(add(&store).number, 3);
     }
 
     #[test]

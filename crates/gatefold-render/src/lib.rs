@@ -14,6 +14,7 @@
 pub mod decode;
 pub mod dither;
 pub mod fit;
+pub mod tone;
 
 use gatefold_panel::{IndexedFrame, PanelProfile};
 use image::RgbImage;
@@ -128,6 +129,32 @@ pub fn thumbnail(
 }
 
 /// Encode an RGB image as PNG.
+/// The whole photo, scaled so that its long side is at most `long_side`
+/// pixels, for the focus point editor.
+pub fn source_preview(image: &RgbImage, long_side: u32) -> RgbImage {
+    let (w, h) = image.dimensions();
+    let scale = long_side as f32 / w.max(h) as f32;
+    if scale >= 1.0 {
+        return image.clone();
+    }
+    let size = |v: u32| ((v as f32 * scale).round() as u32).max(1);
+    image::imageops::resize(
+        image,
+        size(w),
+        size(h),
+        image::imageops::FilterType::Triangle,
+    )
+}
+
+/// Encode as baseline JPEG.
+pub fn jpeg(image: &RgbImage, quality: u8) -> Vec<u8> {
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
+        .encode_image(image)
+        .expect("encoding a JPEG in memory");
+    out
+}
+
 pub fn png(image: &RgbImage) -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
     image

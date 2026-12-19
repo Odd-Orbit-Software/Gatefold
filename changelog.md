@@ -44,6 +44,15 @@
   refresh).
 - The `.gfb` frame file: one frame with its panel profile and palette hash.
 - `deploy/gatefold.service` and `scripts/install-pi.sh`.
+- Dither `auto` (the default): each photo gets the Pimoroni method with a
+  shadow lift, or the Gatefold method if the photo is muted. The owner can
+  set the method for each photo. This comes from a comparison on the panel
+  with the owner's photos.
+- The owner password and login sessions for the web UI. The first password
+  needs a setup code from the log.
+- `/api/v1/events` (server-sent events), catalogue numbers for photos, a
+  whole-photo preview for the focus point, and `POST /api/v1/photos/{id}/show`.
+- `serve` listens on `0.0.0.0:8080` by default.
 - Warm and cold refresh times in the panel profile, and
   `PanelProfile::expected_refresh`. A refresh within 20 s after the previous
   refresh uses the warm time. `gatefold panel info` shows the two times. The

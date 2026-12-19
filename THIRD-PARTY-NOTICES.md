@@ -32,3 +32,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Archivo
+
+The web UI uses the Archivo typeface (`web/src/fonts/archivo-latin.woff2`),
+by the Archivo Project Authors (Omnibus-Type). The SIL Open Font License,
+version 1.1, applies to it. The full licence is in `web/src/fonts/OFL.txt`.

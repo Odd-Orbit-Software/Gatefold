@@ -36,11 +36,16 @@ impl PhotoQueue {
     }
 }
 
-/// Start the worker. `on_done` runs after each photo, on the worker thread.
+/// The whole photo for the focus point editor, in JPEG.
+pub const SOURCE_FILE: &str = "source.jpg";
+pub const SOURCE_LONG_SIDE: u32 = 1200;
+
+/// Start the worker. `on_change` runs on the worker thread when it starts a
+/// photo and when it is done.
 pub fn spawn(
     store: Arc<Store>,
     profile: PanelProfile,
-    on_done: impl Fn(&str) + Send + 'static,
+    on_change: impl Fn(&str) + Send + 'static,
 ) -> PhotoQueue {
     let (tx, rx) = sync_channel::<String>(QUEUE_LIMIT);
     std::thread::Builder::new()
@@ -48,6 +53,7 @@ pub fn spawn(
         .spawn(move || {
             for id in rx {
                 let started = std::time::Instant::now();
+                on_change(&id);
                 match process(&store, &profile, &id) {
                     Ok(true) => tracing::info!(
                         photo = %id,
@@ -64,7 +70,7 @@ pub fn spawn(
                         });
                     }
                 }
-                on_done(&id);
+                on_change(&id);
             }
         })
         .expect("spawning the photo worker thread");
@@ -77,9 +83,12 @@ pub fn requeue_stale(store: &Store, queue: &PhotoQueue, profile: &PanelProfile) 
     let mut n = 0;
     for photo in store.photos() {
         let stale = match photo.status {
-            PhotoStatus::Ready => [Orientation::Landscape, Orientation::Portrait]
-                .into_iter()
-                .any(|o| !frame_is_current(store, &photo.id, o, profile)),
+            PhotoStatus::Ready => {
+                !store.photo_dir(&photo.id).join(SOURCE_FILE).exists()
+                    || [Orientation::Landscape, Orientation::Portrait]
+                        .into_iter()
+                        .any(|o| !frame_is_current(store, &photo.id, o, profile))
+            }
             PhotoStatus::Queued | PhotoStatus::Processing => true,
             PhotoStatus::Failed => false,
         };
@@ -131,7 +140,19 @@ fn process(store: &Store, profile: &PanelProfile, id: &str) -> Result<bool> {
     let bytes = std::fs::read(dir.join("original")).context("reading the original")?;
     let image = gatefold_render::prepare(&bytes, profile)?;
     drop(bytes);
+    let source = dir.join(SOURCE_FILE);
+    if !source.exists() {
+        let preview = gatefold_render::source_preview(&image, SOURCE_LONG_SIDE);
+        write_atomic(&source, &gatefold_render::jpeg(&preview, 82))?;
+    }
     let settings = store.settings();
+    let colourfulness = gatefold_render::tone::colourfulness(&image);
+    let method = meta
+        .dither
+        .unwrap_or(settings.dither)
+        .resolve(colourfulness);
+    let mut image = image;
+    gatefold_render::tone::lift_shadows(&mut image, method.shadow_lift());
     for o in [Orientation::Landscape, Orientation::Portrait] {
         let fit = match settings.slideshow.fit {
             FitMode::Fill => Fit::Cover {
@@ -141,13 +162,7 @@ fn process(store: &Store, profile: &PanelProfile, id: &str) -> Result<bool> {
                 background: settings.slideshow.border,
             },
         };
-        let frame = gatefold_render::render_view(
-            &image,
-            profile,
-            o.render(),
-            fit,
-            settings.dither.render(),
-        );
+        let frame = gatefold_render::render_view(&image, profile, o.render(), fit, method.render());
         let thumb = gatefold_render::thumbnail(&frame, profile, o.render(), THUMB_WIDTH);
         if !dir.exists() {
             return Ok(false);
@@ -158,6 +173,8 @@ fn process(store: &Store, profile: &PanelProfile, id: &str) -> Result<bool> {
     let done = store.update_photo(id, |m| {
         m.status = PhotoStatus::Ready;
         m.error = None;
+        m.colourfulness = Some(colourfulness);
+        m.dither_used = Some(method);
     })?;
     Ok(done.is_some())
 }
