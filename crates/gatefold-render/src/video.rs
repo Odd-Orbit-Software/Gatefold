@@ -529,6 +529,9 @@ fn rental(d: &mut Draw, v: &Video) {
         ),
         Kind::Film => (caps(&v.title), None),
     };
+    if d.portrait {
+        return rental_counter(d, v, ground, &label_big, label_small.as_deref());
+    }
     let running = runtime(v);
     let rated = clean(&v.rating).map(|r| format!("RATED {}", caps(&r)));
     let year_line = {
@@ -542,10 +545,7 @@ fn rental(d: &mut Draw, v: &Video) {
     // The tape comes out from behind its sleeve. The headline sits beside
     // the sleeve, above the tape.
     let (sleeve, cassette, head_x, head_w, head_top, head_h, foot_y) = if d.portrait {
-        let sleeve = Rect::new(60, 60, 600, 900);
-        let cassette = Rect::new(275, 885, 865, 475);
-        let hx = sleeve.right() + 40;
-        (sleeve, cassette, hx, d.w() - 60 - hx, 90.0, 700.0, 1460)
+        unreachable!("portrait is the rental counter")
     } else {
         let sleeve = Rect::new(60, 60, 620, 930);
         let cassette = Rect::new(470, 400, 1070, 588);
@@ -599,6 +599,140 @@ fn rental(d: &mut Draw, v: &Video) {
             28.0,
         );
         d.lines(&f, x, w, base - f.style.cap_height(), 1.25, Align::Left, fg);
+    }
+}
+
+/// Portrait: the rental counter. The box is at the top left with the
+/// headline beside it. The tape comes out from behind the box. The rental
+/// card under them lists the credits on ruled lines, and a stamp gives the
+/// state.
+fn rental_counter(d: &mut Draw, v: &Video, ground: Colour, big: &str, small: Option<&str>) {
+    let fg = text_on(ground);
+    let l = label();
+    let m = 60;
+    let sleeve = Rect::new(m, m, 516, 756);
+    let cassette = Rect::new(400, 590, 740, 407);
+    let card = Rect::new(m, 1010, 760, 460);
+    let foot_y = 1510;
+
+    // The floor: the service.
+    d.canvas.fill(
+        Rect::new(0, foot_y, d.w() as u32, (d.h() - foot_y) as u32),
+        INK,
+    );
+    let fb = foot_y as f32 + ((d.h() - foot_y) as f32 + l.cap_height()) / 2.0;
+    let (ss, st) = fit_line(l, &caps(&v.service), (d.w() - 2 * m) as f32, 28.0);
+    d.line(ss, &st, m, d.w() - 2 * m, fb, Align::Left, PAPER);
+
+    // The tape, then the box in front of it.
+    cassette_body(d, cassette, ground, big, small);
+    d.canvas.fill(sleeve, INK);
+    let poster = Rect::new(sleeve.x + 18, sleeve.y + 18, sleeve.w - 36, sleeve.h - 36);
+    d.art_or_title(v.art.as_ref(), poster, PAPER, &headline(v));
+
+    // The headline beside the box, above the tape.
+    let hx = sleeve.right() + 44;
+    let hw = d.w() - m - hx;
+    let hf = fit_box(
+        display(150.0),
+        &caps(&headline(v)),
+        hw as f32,
+        (cassette.y - 60 - 90) as f32,
+        4,
+        0.9,
+        56.0,
+    );
+    d.lines(&hf, hx, hw, 90.0, 0.9, Align::Left, fg);
+
+    // The rental card: a head in one ink, and ruled lines.
+    let head_ink = if ground == Colour::Red {
+        INK
+    } else {
+        Colour::Red
+    };
+    d.canvas.fill(card, PAPER);
+    d.canvas.outline(card, 4, INK);
+    let head = Rect::new(card.x, card.y, card.w, 70);
+    d.canvas.fill(head, head_ink);
+    let cx = card.x + 30;
+    let cw = card.w as i32 - 60;
+    d.line(
+        l,
+        "RENTAL CARD",
+        cx,
+        cw,
+        head.y as f32 + (head.h as f32 + l.cap_height()) / 2.0,
+        Align::Left,
+        PAPER,
+    );
+    let not = || "NOT LISTED".to_string();
+    let mut rows: Vec<(&str, String)> = vec![("TITLE", caps(&headline(v)))];
+    if v.kind == Kind::Episode {
+        let ep = match (clean(&v.season), clean(&v.episode)) {
+            (Some(s), Some(e)) => Some(format!("S{s} · E{e}")),
+            (None, Some(e)) => Some(format!("E{e}")),
+            (Some(s), None) => Some(format!("S{s}")),
+            _ => None,
+        };
+        let ep = match (ep, episode_title(v)) {
+            (Some(a), Some(t)) => format!("{a}  {t}"),
+            (Some(a), None) => a,
+            (None, Some(t)) => t,
+            _ => not(),
+        };
+        rows.push(("EPISODE", ep));
+    }
+    rows.push(("YEAR", clean(&v.year).unwrap_or_else(not)));
+    rows.push((
+        "RATED",
+        clean(&v.rating).map(|r| caps(&r)).unwrap_or_else(not),
+    ));
+    rows.push(("RUNTIME", runtime(v).unwrap_or_else(not)));
+    let small_l = Style::new(Font::Bold, 28.0).tracked(0.12);
+    let vx = cx + 210;
+    let vw = card.right() - 30 - vx;
+    let pitch = (card.h as f32 - 70.0 - 40.0) / rows.len() as f32;
+    for (i, (what, val)) in rows.iter().enumerate() {
+        let base = card.y as f32 + 70.0 + 20.0 + pitch * (i as f32 + 0.72);
+        d.line(small_l, what, cx, 200, base, Align::Left, INK);
+        let (vs, vt) = fit_line(Style::new(Font::Bold, 40.0), val, vw as f32, 28.0);
+        d.line(vs, &vt, vx, vw, base, Align::Left, INK);
+        d.canvas
+            .fill(Rect::new(cx, (base + 16.0) as i32, cw as u32, 2), INK);
+    }
+
+    // The stamp: the state, in a box beside the card.
+    let stamp_ink = if ground == Colour::Red {
+        PAPER
+    } else {
+        Colour::Red
+    };
+    let stamp = Rect::new(
+        card.right() + 40,
+        1300,
+        (d.w() - m - card.right() - 40) as u32,
+        120,
+    );
+    d.canvas.outline(stamp, 8, stamp_ink);
+    let sx = stamp.x + 16;
+    let sw = stamp.w as i32 - 32;
+    if v.paused {
+        let (ps, pt) = fit_line(display(80.0), "PAUSED", sw as f32, 40.0);
+        let b = stamp.y as f32 + (stamp.h as f32 + ps.cap_height()) / 2.0;
+        d.line(ps, &pt, sx, sw, b, Align::Centre, stamp_ink);
+    } else {
+        let b1 = stamp.y as f32 + 22.0 + l.cap_height();
+        d.line(l, "NOW", sx, sw, b1, Align::Centre, stamp_ink);
+        let (ws, wt) = fit_line(display(64.0), "WATCHING", sw as f32, 36.0);
+        d.line(
+            ws,
+            &wt,
+            sx,
+            sw,
+            stamp.bottom() as f32 - 20.0,
+            Align::Centre,
+            stamp_ink,
+        );
     }
 }
 
@@ -744,14 +878,15 @@ fn cassette_body(d: &mut Draw, r: Rect, ground: Colour, big: &str, small: Option
     d.line(bs, &bigt, tx, tw, base, Align::Left, text_on(ground));
     // Ruled lines, with the episode title on the first one.
     let body = lab.h as f32 - head.h as f32;
-    let pitch = body / 3.4;
-    for i in 1..=3 {
+    let pitch = (body / 3.4).max(46.0);
+    let rules = ((body / pitch - 0.3) as i32).clamp(1, 3);
+    for i in 1..=rules {
         let y = head.bottom() as f32 + pitch * i as f32;
         d.canvas.fill(Rect::new(tx, y as i32, tw as u32, 2), INK);
     }
     if let Some(sm) = small {
         let (ss, st) = fit_line(
-            Style::new(Font::Bold, (pitch * 0.55).min(44.0)),
+            Style::new(Font::Bold, (pitch * 0.62).clamp(30.0, 44.0)),
             sm,
             tw as f32,
             28.0,

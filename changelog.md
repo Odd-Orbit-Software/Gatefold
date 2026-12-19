@@ -26,8 +26,15 @@
     on two lines.
   - Desktop checks: the workspace tests and clippy pass. Previews of every
     layout in both orientations, with normal data, long titles, a pause and
-    no art. Three finish reviews (music, spoken word, film and TV). The
-    portrait rental tape will have its own design round.
+    no art. Three finish reviews (music, spoken word, film and TV).
+- Rental tape, portrait: a new layout from a design round of three. The
+  owner selected "Rental counter". The box is at the top left with the
+  headline beside it, and the tape comes out from behind the box. A
+  rental card lists the title, the episode, the year, the rating and the
+  runtime on ruled lines. A missing value shows "NOT LISTED". A stamp
+  shows NOW WATCHING or PAUSED.
+  - Desktop checks: the workspace tests and clippy pass. Previews for a
+    film, an episode with a pause, and no art with long titles.
 
 - Layouts for films and TV episodes, in landscape and portrait
   (`gatefold-render/src/video.rs`): Pick of the day (default), Lobby
