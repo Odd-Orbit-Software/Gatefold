@@ -19,7 +19,8 @@
     show name is larger. A slab with no series shows no text.
   - Films, audiobooks and podcasts with no art show their title on a
     field of colour, not the record.
-  - The Display font has a wider word space (+0.10 em).
+  - The condensed heading font (Archivo Extra Condensed) has a wider
+    word space (+0.10 em).
   - Music: the Centre Label sleeve has a keyline in place of an offset
     shadow. No text is smaller than 28 px. The Standard portrait foot is
     on two lines.
