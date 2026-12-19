@@ -1,0 +1,18 @@
+[package]
+name = "gatefold-render"
+description = "Image pipeline and panel layouts for Gatefold"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license-file = "../../LICENCE.md"
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gatefold-panel = { version = "0.1.0", path = "../gatefold-panel" }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+thiserror = "2.0.21"

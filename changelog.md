@@ -25,6 +25,13 @@
   frame, a start time for each request, a same-content check and a report
   for each request. It uses only `std` threads.
 - `docs/design/panel.md` and `docs/usage/panel-test.md`.
+- `gatefold-render`: the photo pipeline. It decodes JPEG, PNG and WebP, and
+  applies the EXIF orientation. It fits the photo to the screen (cover with a
+  focus point, or contain), in landscape or portrait. Then it dithers the
+  photo to the panel palette. Read `docs/design/render.md`.
+- `gatefold photo show FILE`: shows one photo on the panel, or writes it to a
+  PNG with `--simulator`.
+- `PRODUCT.md` and the design direction for the panel layouts and the web UI.
 - Warm and cold refresh times in the panel profile, and
   `PanelProfile::expected_refresh`. A refresh within 20 s after the previous
   refresh uses the warm time. `gatefold panel info` shows the two times. The

@@ -1,12 +1,14 @@
 //! Gatefold command-line entry point.
 //!
-//! Milestone 1 commands only: inspect and test the panel. `serve` comes later.
+//! Commands to inspect and test the panel and the photo pipeline. `serve`
+//! comes later.
 
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use gatefold_panel::{IndexedFrame, Panel, PanelProfile, RefreshSpeed, Simulator};
+use gatefold_render::{Dither, Fit, Orientation};
 
 #[derive(Parser)]
 #[command(
@@ -26,6 +28,65 @@ enum Command {
         #[command(subcommand)]
         command: PanelCommand,
     },
+    /// Test the photo pipeline.
+    Photo {
+        #[command(subcommand)]
+        command: PhotoCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum PhotoCommand {
+    /// Decode, fit and dither one photo, then show it.
+    Show {
+        /// A JPEG, PNG or WebP file.
+        file: PathBuf,
+        #[arg(long, value_enum, default_value_t = OrientationArg::Landscape)]
+        orientation: OrientationArg,
+        /// `cover` fills the screen and crops. `contain` shows all of the photo
+        /// on white.
+        #[arg(long, value_enum, default_value_t = FitArg::Cover)]
+        fit: FitArg,
+        /// Focus point for `cover`, as X,Y from 0 to 1.
+        #[arg(long, default_value = "0.5,0.5", value_parser = parse_focus)]
+        focus: (f32, f32),
+        #[arg(long, value_enum, default_value_t = DitherArg::FloydSteinberg)]
+        dither: DitherArg,
+        #[arg(long, default_value = "normal", value_parser = parse_speed)]
+        speed: RefreshSpeed,
+        /// Write a PNG to this file instead of using the panel.
+        #[arg(long)]
+        simulator: Option<PathBuf>,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum OrientationArg {
+    Landscape,
+    Portrait,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum FitArg {
+    Cover,
+    Contain,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum DitherArg {
+    FloydSteinberg,
+    Atkinson,
+    Nearest,
+}
+
+fn parse_focus(s: &str) -> Result<(f32, f32), String> {
+    let (x, y) = s.split_once(',').ok_or("use X,Y, for example 0.5,0.3")?;
+    let x: f32 = x.trim().parse().map_err(|_| "X is not a number")?;
+    let y: f32 = y.trim().parse().map_err(|_| "Y is not a number")?;
+    if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+        return Err("X and Y must be from 0 to 1".into());
+    }
+    Ok((x, y))
 }
 
 #[derive(Subcommand)]
@@ -75,7 +136,68 @@ fn main() -> Result<()> {
                     simulator,
                 },
         } => panel_test(pattern, speed, simulator),
+        Command::Photo {
+            command:
+                PhotoCommand::Show {
+                    file,
+                    orientation,
+                    fit,
+                    focus,
+                    dither,
+                    speed,
+                    simulator,
+                },
+        } => {
+            let orientation = match orientation {
+                OrientationArg::Landscape => Orientation::Landscape,
+                OrientationArg::Portrait => Orientation::Portrait,
+            };
+            let fit = match fit {
+                FitArg::Cover => Fit::Cover { focus },
+                FitArg::Contain => Fit::Contain {
+                    background: [255, 255, 255],
+                },
+            };
+            let dither = match dither {
+                DitherArg::FloydSteinberg => Dither::FloydSteinberg,
+                DitherArg::Atkinson => Dither::Atkinson,
+                DitherArg::Nearest => Dither::Nearest,
+            };
+            photo_show(&file, orientation, fit, dither, speed, simulator)
+        }
     }
+}
+
+fn photo_show(
+    file: &std::path::Path,
+    orientation: Orientation,
+    fit: Fit,
+    dither: Dither,
+    speed: RefreshSpeed,
+    simulator: Option<PathBuf>,
+) -> Result<()> {
+    let profile = PanelProfile::inky_impression_13();
+    let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
+    let started = std::time::Instant::now();
+    let frame = gatefold_render::render_photo(&bytes, &profile, orientation, fit, dither)?;
+    println!("render {:.2} s", started.elapsed().as_secs_f32());
+    drop(bytes);
+    let mut panel: Box<dyn Panel> = match simulator {
+        Some(path) => Box::new(Simulator::new(profile, path)),
+        None => open_hardware()?,
+    };
+    let stats = panel.show(&frame, speed)?;
+    println!(
+        "setup {:.2} s, transfer {:.2} s, refresh {:.2} s, total {:.2} s",
+        stats.setup.as_secs_f32(),
+        stats.transfer.as_secs_f32(),
+        stats.refresh.as_secs_f32(),
+        stats.total.as_secs_f32()
+    );
+    for w in &stats.warnings {
+        println!("warning: {w}");
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
