@@ -63,6 +63,16 @@ pub struct AppState {
     stopping: watch::Receiver<bool>,
 }
 
+/// The quiet-hours hold, as the UI sees it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quiet {
+    #[default]
+    Off,
+    Photos,
+    All,
+}
+
 /// What the UI shows about the panel.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Status {
@@ -78,6 +88,8 @@ pub struct Status {
     /// Unix seconds of the next photo, if one is planned.
     pub next_photo_at: Option<u64>,
     pub last_refresh: Option<RefreshInfo>,
+    /// Quiet hours: off, photos (the slideshow stops) or all.
+    pub quiet: Quiet,
     #[serde(skip)]
     frame: Option<(Arc<IndexedFrame>, Orientation)>,
     /// When the last refresh finished: the panel is slower after idle time.
@@ -260,6 +272,7 @@ async fn director_loop(
         .unwrap_or(1);
     let mut director = Director::new(lp.store.settings().director(), seed);
     let playback = lp.accounts.playback();
+    let mut hold = gatefold_core::Hold::Off;
     let mut check = tokio::time::interval(PLAYBACK_CHECK);
     check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -302,6 +315,15 @@ async fn director_loop(
                 }
             }
         };
+        // Quiet hours. The playback check wakes the loop every 15 s, so a
+        // hold starts and ends on time.
+        let new_hold = lp.store.settings().quiet.hold_at(jiff::Timestamp::now());
+        if new_hold != hold {
+            hold = new_hold;
+            tracing::info!(?hold, "quiet hours changed");
+            let effects = director.handle(Event::Hold(hold), now);
+            lp.apply(&mut director, effects).await;
+        }
         // The scene first: when something plays, it has the screen.
         let info = crate::scene::info(
             lp.accounts.now_playing().as_ref(),
@@ -320,6 +342,11 @@ async fn director_loop(
             let mut st = lp.status.write().expect("status lock");
             st.next_photo_at = next;
             st.showing_now_playing = director.showing_scene();
+            st.quiet = match hold {
+                gatefold_core::Hold::Off => Quiet::Off,
+                gatefold_core::Hold::Photos => Quiet::Photos,
+                gatefold_core::Hold::All => Quiet::All,
+            };
         }
         changes.send_modify(|v| *v += 1);
     }
@@ -562,6 +589,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/state", get(get_state))
         .route("/api/v1/events", get(events))
         .route("/api/v1/settings", get(get_settings).patch(patch_settings))
+        .route("/api/v1/time-zones", get(time_zones))
         .route(
             "/api/v1/photos",
             get(list_photos)
@@ -1181,6 +1209,29 @@ async fn account_art(State(app): State<AppState>, Path(id): Path<String>) -> Api
 
 async fn get_settings(State(app): State<AppState>) -> Json<Settings> {
     Json(app.store.settings())
+}
+
+/// The IANA time zones of the system, for the quiet-hours setting, and the
+/// zone that the system uses.
+async fn time_zones() -> Json<serde_json::Value> {
+    let mut zones: Vec<String> = jiff::tz::db()
+        .available()
+        .map(|n| n.as_str().to_string())
+        .filter(|n| {
+            n == "UTC"
+                || n.contains('/')
+                    && !n.starts_with("Etc/")
+                    && !n.starts_with("posix/")
+                    && !n.starts_with("right/")
+        })
+        .collect();
+    zones.sort();
+    zones.dedup();
+    let system = jiff::tz::TimeZone::system()
+        .iana_name()
+        .unwrap_or("UTC")
+        .to_string();
+    Json(serde_json::json!({ "system": system, "zones": zones }))
 }
 
 /// Merge a partial JSON object into the settings.

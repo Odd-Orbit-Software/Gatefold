@@ -365,7 +365,8 @@ the same rates for them.
   only as part of a refresh for a track change.
 - **No progress bars.** A progress bar needs refreshes during playback.
 - **Quiet hours:** no refreshes at night (default 23:00–07:00). The slideshow
-  stops. A setting can also stop now playing.
+  stops. A setting can also stop now playing. *Status: done (Settings,
+  `quiet`). The polls do not slow down during quiet hours yet.*
 - At shutdown, or after a long idle time, the last image stays on the screen.
   E-paper keeps the image with no power.
 

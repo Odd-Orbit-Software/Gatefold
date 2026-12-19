@@ -212,6 +212,23 @@ films and TV. Audiobooks, podcasts, films and TV change less often than
 music. Thus their default is 33⅓, for the best colour. The default for
 music is 78.
 
+## Quiet hours
+
+During quiet hours, the slideshow stops. The picture stays on the frame.
+
+1. Open **Settings**.
+2. Turn on **Use quiet hours**.
+3. Set **From** and **To**. The default is 23:00 to 07:00. If the end time is
+   before the start time, quiet hours end on the next day.
+4. Optional: select a **Time zone**. The default is the time zone of the
+   frame.
+5. Optional: turn on **Also stop now playing**. Then music, audiobooks,
+   podcasts, films and TV do not show during quiet hours. If it is off, they
+   still show, and only the slideshow stops.
+
+During quiet hours, the **Now** screen shows a **Quiet hours** row. If you
+select a photo or **Next photo**, the frame shows it.
+
 ## Live updates
 
 The web UI receives each change from the frame at once, for example the end

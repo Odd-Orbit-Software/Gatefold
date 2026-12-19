@@ -40,8 +40,24 @@ pub enum Event {
     /// changes when the screen must change (a new item, pause, a new
     /// layout). `None`: nothing plays, show photos.
     NowPlaying(Option<SceneInfo>),
+    /// Quiet hours started or ended (plan §5.3). The caller sends this when
+    /// the hold changes.
+    Hold(Hold),
     /// The time from [`Director::next_wakeup`] came.
     Tick,
+}
+
+/// What quiet hours hold on the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Hold {
+    /// No quiet hours now.
+    #[default]
+    Off,
+    /// The slideshow stops. Now playing still shows. A photo that the owner
+    /// asks for still shows.
+    Photos,
+    /// No refreshes, except a photo that the owner asks for.
+    All,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,6 +122,10 @@ pub struct Director {
     in_flight: Option<(u64, Shown)>,
     /// A photo the owner asked for, to show at the next step.
     wanted: Option<PhotoId>,
+    /// The owner asked for a photo (next or a given photo). Quiet hours let
+    /// this one photo through.
+    asked: bool,
+    hold: Hold,
     next_request: u64,
 }
 
@@ -121,6 +141,8 @@ impl Director {
             due: None,
             in_flight: None,
             wanted: None,
+            asked: false,
+            hold: Hold::Off,
             next_request: 1,
         }
     }
@@ -135,7 +157,12 @@ impl Director {
         if self.in_flight.is_some() {
             return None;
         }
+        // While a hold stops a refresh, there is nothing to wake for: the
+        // caller sends Event::Hold when the hold ends.
+        let photos_held = self.hold != Hold::Off && !self.asked;
         match &self.scene {
+            _ if self.hold == Hold::All && !self.asked => None,
+            None if photos_held => None,
             Some(_) if self.scene_done() => self
                 .scene_next
                 .as_ref()
@@ -238,14 +265,17 @@ impl Director {
             Event::NextPhoto => {
                 if !self.slideshow.is_empty() {
                     self.due = Some(now);
+                    self.asked = true;
                 }
             }
             Event::ShowNow(photo) => {
                 if self.slideshow.contains(&photo) {
                     self.wanted = Some(photo);
                     self.due = Some(now);
+                    self.asked = true;
                 }
             }
+            Event::Hold(hold) => self.hold = hold,
             Event::Tick => {}
         }
         self.step(now)
@@ -263,7 +293,10 @@ impl Director {
         if self.in_flight.is_some() {
             return Vec::new();
         }
-        if let Some((key, at)) = &self.scene {
+        if self.hold == Hold::All && !self.asked {
+            return Vec::new();
+        }
+        if let Some((key, at)) = self.scene.as_ref().filter(|_| self.hold != Hold::All) {
             let key = if self.scene_done() {
                 // Anticipation starts only when the current item shows, so
                 // an item never replaces itself before it is on the panel.
@@ -292,6 +325,10 @@ impl Director {
         if self.due.is_none_or(|due| due > now) {
             return Vec::new();
         }
+        if self.hold != Hold::Off && !self.asked {
+            return Vec::new();
+        }
+        self.asked = false;
         let wanted = self.wanted.take().filter(|p| self.slideshow.contains(p));
         match wanted.or_else(|| self.slideshow.next(self.current.as_deref())) {
             Some(photo) => {
@@ -358,6 +395,54 @@ mod tests {
             _ => panic!("{fx:?}"),
         };
         d.handle(Event::Refreshed { request, ok: true }, now)
+    }
+
+    #[test]
+    fn quiet_hours_stop_the_slideshow_until_they_end() {
+        let t0 = Instant::now();
+        let mut d = Director::new(settings(Order::Upload), 1);
+        let fx = d.handle(Event::Photos(ids(3)), t0);
+        assert!(done(&mut d, &fx, t0).is_empty());
+        assert!(d.handle(Event::Hold(Hold::Photos), t0).is_empty());
+        // The photo is due, but the hold stops it, and the Director asks
+        // for no wakeup, so the caller does not spin.
+        let t1 = t0 + 20 * MIN;
+        assert!(d.handle(Event::Tick, t1).is_empty());
+        assert_eq!(d.next_wakeup(), None);
+        // Now playing still shows during a photo hold.
+        assert!(
+            d.handle(Event::NowPlaying(Some(SceneInfo::new("a"))), t1)
+                .is_empty()
+        );
+        let fx = d.handle(Event::Tick, t1 + SETTLE);
+        assert!(matches!(fx[..], [Effect::ShowNowPlaying { .. }]));
+        assert!(done(&mut d, &fx, t1 + SETTLE).is_empty());
+        // Playback ends: the scene stays on the panel until the hold ends.
+        let t2 = t1 + 10 * MIN;
+        assert!(d.handle(Event::NowPlaying(None), t2).is_empty());
+        // The owner asks for the next photo: it shows.
+        let fx = d.handle(Event::NextPhoto, t2);
+        assert!(matches!(fx[..], [Effect::ShowPhoto { .. }]));
+        assert!(done(&mut d, &fx, t2).is_empty());
+        // The hold ends after the photo was due: the slideshow continues.
+        let t3 = t2 + 60 * MIN;
+        let fx = d.handle(Event::Hold(Hold::Off), t3);
+        assert!(matches!(fx[..], [Effect::ShowPhoto { .. }]));
+    }
+
+    #[test]
+    fn a_full_hold_also_stops_now_playing() {
+        let t0 = Instant::now();
+        let mut d = Director::new(settings(Order::Upload), 1);
+        let fx = d.handle(Event::Photos(ids(3)), t0);
+        assert!(done(&mut d, &fx, t0).is_empty());
+        d.handle(Event::Hold(Hold::All), t0);
+        d.handle(Event::NowPlaying(Some(SceneInfo::new("a"))), t0);
+        assert!(d.handle(Event::Tick, t0 + SETTLE).is_empty());
+        assert_eq!(d.next_wakeup(), None);
+        // When the hold ends, the scene goes to the panel.
+        let fx = d.handle(Event::Hold(Hold::Off), t0 + 60 * MIN);
+        assert!(matches!(fx[..], [Effect::ShowNowPlaying { .. }]));
     }
 
     #[test]

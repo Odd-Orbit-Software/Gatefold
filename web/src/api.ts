@@ -110,6 +110,8 @@ export interface State {
   refreshing: { photo: string; now_playing: boolean; started_ms: number; expected_seconds: number; speed: Speed } | null;
   next_photo_at: number | null;
   last_refresh: RefreshInfo | null;
+  /** Quiet hours now: off, photos (the slideshow stops) or all (no refreshes). */
+  quiet: 'off' | 'photos' | 'all';
   current: { id: string; number: number; name: string } | null;
   photos: { total: number; ready: number; queued: number; failed: number };
 }
@@ -142,6 +144,7 @@ export interface Settings {
   layout: Layout;
   dither: DitherMode;
   now_playing: { anticipate: boolean; audiobook: AudiobookLayout; podcast: PodcastLayout; video: VideoLayout };
+  quiet: { enabled: boolean; start: string; end: string; now_playing: boolean; time_zone: string };
 }
 
 export type AudiobookLayout = 'listing' | 'shelf';

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Added
+
+- Quiet hours (`quiet` in the settings, off by default). From the start time
+  to the end time (default 23:00 to 07:00), the slideshow stops. A switch
+  also holds now playing. A photo that the owner selects still shows. The
+  time zone is the system time zone, or an IANA zone from the settings.
+  The Settings screen has a Quiet hours group, and the Now screen shows a
+  row during quiet hours. `GET /api/v1/time-zones` lists the zones.
+  - Desktop checks: Director tests for a photo hold and a full hold.
+    Settings tests for times past midnight, summer time in Europe/Dublin,
+    and bad times and zones. A local server started a hold at the start
+    time. Phone and desktop captures of Settings and Now (Chromium only,
+    not Safari), with a finish review and its fixes.
+
 ### Changed
 
 - Design review of all now-playing layouts, with fixes:

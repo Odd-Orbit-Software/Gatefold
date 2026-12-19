@@ -1,4 +1,4 @@
-// Settings: frame, slideshow, refresh speed, layout, colour, password.
+// Settings: frame, slideshow, quiet hours, refresh speed, layout, colour, password.
 
 import { api, type AudiobookLayout, type DitherMode, type Layout, type Orientation, type PodcastLayout, type Settings, type VideoLayout, type Speed } from './api';
 import { data, setSettings, stopLive } from './data';
@@ -152,6 +152,16 @@ function speedSwitch(name: string, legend: string, value: Speed, onChange: (s: S
   );
 }
 
+let zoneList: Promise<{ system: string; zones: string[] }> | null = null;
+/** The time zones of the frame, fetched once. */
+function timeZones(): Promise<{ system: string; zones: string[] }> {
+  zoneList ??= api<{ system: string; zones: string[] }>('GET', '/time-zones').catch(e => {
+    zoneList = null;
+    throw e;
+  });
+  return zoneList;
+}
+
 export function settingsScreen(): Screen {
   const live = h('div', { class: 'settings' });
   const fixed = h('div', { class: 'settings' });
@@ -264,6 +274,48 @@ export function settingsScreen(): Screen {
     );
     if (s.slideshow.fit === 'fit') show.body.append(field('Border colour', border));
 
+    // Quiet hours
+    const quiet = group('Quiet hours', 'The slideshow stops during the hours that you set. The picture stays on the frame.');
+    const q = s.quiet;
+    const qOn = h('input', { type: 'checkbox', checked: q.enabled, onchange: () => void save({ quiet: { enabled: qOn.checked } }, quiet) });
+    quiet.body.append(h('label', { class: 'switch' }, h('span', null, h('strong', null, 'Use quiet hours')), qOn));
+    if (q.enabled) {
+      const time = (id: string, value: string, key: 'start' | 'end') => {
+        const el = h('input', { id, type: 'time', value, required: true, step: 60, 'aria-describedby': 'quiet-help' });
+        el.addEventListener('change', () => {
+          if (el.value) void save({ quiet: { [key]: el.value } }, quiet);
+        });
+        return el;
+      };
+      const zones = h('select', { id: 'quiet-zone', onchange: () => void save({ quiet: { time_zone: zones.value } }, quiet) }, h('option', { value: '', selected: !q.time_zone }, 'The time zone of the frame'));
+      if (q.time_zone) zones.append(h('option', { value: q.time_zone, selected: true }, q.time_zone));
+      void timeZones().then(tz => {
+        zones.firstElementChild!.textContent = `The time zone of the frame (${tz.system})`;
+        for (const z of tz.zones) if (z !== q.time_zone) zones.append(h('option', { value: z }, z));
+      });
+      const qPlay = h('input', { type: 'checkbox', checked: q.now_playing, onchange: () => void save({ quiet: { now_playing: qPlay.checked } }, quiet) });
+      quiet.body.append(
+        h(
+          'div',
+          { class: 'field' },
+          h(
+            'div',
+            { class: 'field-pair' },
+            h('div', { class: 'field' }, h('label', { for: 'quiet-start' }, 'From'), time('quiet-start', q.start, 'start')),
+            h('div', { class: 'field' }, h('label', { for: 'quiet-end' }, 'To'), time('quiet-end', q.end, 'end')),
+          ),
+          h('p', { class: 'help', id: 'quiet-help' }, 'If the end time is before the start time, quiet hours end on the next day.'),
+        ),
+        h('div', { class: 'field' }, h('label', { for: 'quiet-zone' }, 'Time zone'), zones),
+        h(
+          'label',
+          { class: 'switch' },
+          h('span', null, h('strong', null, 'Also stop now playing'), h('br'), h('span', { class: 'mute small' }, 'When this is on, music, audiobooks, podcasts, films and TV do not show on the frame during quiet hours.')),
+          qPlay,
+        ),
+      );
+    }
+
     // Refresh speed
     const speed = group(
       'Refresh speed',
@@ -343,7 +395,7 @@ export function settingsScreen(): Screen {
       h('p', { class: 'help small mute' }, 'You can also set the method for one photo, on its page.'),
     );
 
-    replace(live, frame.el, show.el, speed.el, layout.el, spoken.el, video.el, colour.el);
+    replace(live, frame.el, show.el, quiet.el, speed.el, layout.el, spoken.el, video.el, colour.el);
   }
 
   function renderFixed(): void {

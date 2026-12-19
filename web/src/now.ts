@@ -186,7 +186,14 @@ export function nowScreen(): Screen {
     }
 
     const rows: [string, Node | string][] = [];
-    if (s.showing_now_playing) {
+    const q = data.settings?.quiet;
+    const quiet = s.quiet !== 'off' && q;
+    if (quiet) {
+      rows.push(['Quiet hours', s.quiet === 'all' ? `No refreshes until ${q.end}` : `No new photos until ${q.end}`]);
+    }
+    if (quiet && !s.showing_now_playing) {
+      // Nothing more: the quiet-hours row says when the slideshow continues.
+    } else if (s.showing_now_playing) {
       rows.push(['Next photo', 'When playback stops']);
     } else if (s.refreshing) {
       rows.push(['Next photo', 'After this refresh']);

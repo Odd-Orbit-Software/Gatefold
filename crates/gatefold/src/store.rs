@@ -209,6 +209,87 @@ pub struct Settings {
     pub layout: Layout,
     pub dither: DitherMode,
     pub now_playing: NowPlayingConfig,
+    pub quiet: QuietConfig,
+}
+
+/// Quiet hours: no refreshes at night (plan §5.3). Off by default.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct QuietConfig {
+    pub enabled: bool,
+    /// The start, "HH:MM" in 24-hour time.
+    pub start: String,
+    /// The end, "HH:MM". An end before the start goes past midnight.
+    pub end: String,
+    /// Also hold now playing. Off: now playing still shows, and only the
+    /// slideshow stops.
+    pub now_playing: bool,
+    /// An IANA time zone, for example "Europe/Dublin". Empty: the time zone
+    /// of the system.
+    pub time_zone: String,
+}
+
+impl Default for QuietConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            start: "23:00".into(),
+            end: "07:00".into(),
+            now_playing: false,
+            time_zone: String::new(),
+        }
+    }
+}
+
+/// "HH:MM" as minutes after midnight.
+pub fn clock_minutes(t: &str) -> Option<u16> {
+    let (h, m) = t.split_once(':')?;
+    if h.len() != 2 || m.len() != 2 {
+        return None;
+    }
+    let (h, m): (u16, u16) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+impl QuietConfig {
+    fn zone(&self) -> Result<jiff::tz::TimeZone> {
+        if self.time_zone.is_empty() {
+            Ok(jiff::tz::TimeZone::system())
+        } else {
+            jiff::tz::TimeZone::get(&self.time_zone)
+                .map_err(|_| anyhow::anyhow!("unknown time zone: {}", self.time_zone))
+        }
+    }
+
+    /// True if quiet hours are on at this instant.
+    pub fn active_at(&self, at: jiff::Timestamp) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        let (Some(start), Some(end), Ok(zone)) = (
+            clock_minutes(&self.start),
+            clock_minutes(&self.end),
+            self.zone(),
+        ) else {
+            return false;
+        };
+        let local = zone.to_datetime(at);
+        let now = local.hour() as u16 * 60 + local.minute() as u16;
+        match start.cmp(&end) {
+            std::cmp::Ordering::Less => (start..end).contains(&now),
+            std::cmp::Ordering::Greater => now >= start || now < end,
+            std::cmp::Ordering::Equal => false,
+        }
+    }
+
+    /// What the hold is at this instant.
+    pub fn hold_at(&self, at: jiff::Timestamp) -> gatefold_core::Hold {
+        match (self.active_at(at), self.now_playing) {
+            (false, _) => gatefold_core::Hold::Off,
+            (true, false) => gatefold_core::Hold::Photos,
+            (true, true) => gatefold_core::Hold::All,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -266,6 +347,15 @@ impl Settings {
         if !(2..=24 * 60).contains(&self.slideshow.interval_minutes) {
             bail!("the slideshow interval must be from 2 to 1440 minutes");
         }
+        for (what, t) in [("start", &self.quiet.start), ("end", &self.quiet.end)] {
+            if clock_minutes(t).is_none() {
+                bail!("the quiet hours {what} must be a time as HH:MM, for example 23:00");
+            }
+        }
+        if self.quiet.start == self.quiet.end {
+            bail!("the quiet hours start and end must not be the same time");
+        }
+        self.quiet.zone()?;
         Ok(())
     }
 
@@ -598,6 +688,46 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn quiet_hours_go_past_midnight_in_the_time_zone() {
+        let q = QuietConfig {
+            enabled: true,
+            time_zone: "Europe/Dublin".into(),
+            ..QuietConfig::default()
+        };
+        // 23:30 and 06:59 in Dublin in winter (UTC+0) are quiet; 07:00 and
+        // 12:00 are not.
+        let at = |t: &str| t.parse::<jiff::Timestamp>().unwrap();
+        assert!(q.active_at(at("2026-12-19T23:30:00Z")));
+        assert!(q.active_at(at("2026-12-20T06:59:00Z")));
+        assert!(!q.active_at(at("2026-12-20T07:00:00Z")));
+        assert!(!q.active_at(at("2026-12-20T12:00:00Z")));
+        // In summer Dublin is UTC+1: 22:30 UTC is 23:30 local.
+        assert!(q.active_at(at("2026-07-01T22:30:00Z")));
+        assert_eq!(
+            q.hold_at(at("2026-12-19T23:30:00Z")),
+            gatefold_core::Hold::Photos
+        );
+        let off = QuietConfig {
+            enabled: false,
+            ..q.clone()
+        };
+        assert!(!off.active_at(at("2026-12-19T23:30:00Z")));
+    }
+
+    #[test]
+    fn quiet_hours_need_valid_times_and_zone() {
+        let mut s = Settings::default();
+        s.quiet.start = "25:00".into();
+        assert!(s.validate().is_err());
+        s.quiet.start = "22:00".into();
+        s.quiet.time_zone = "Mars/Olympus".into();
+        assert!(s.validate().is_err());
+        s.quiet.time_zone = String::new();
+        assert!(s.validate().is_ok());
+    }
+
     use super::*;
 
     #[test]

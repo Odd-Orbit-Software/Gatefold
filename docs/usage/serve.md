@@ -162,8 +162,20 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `now_playing.audiobook` | `listing`, `shelf`: the layout for audiobooks | `listing` |
 | `now_playing.podcast` | `ticket`, `listing`: the layout for podcast episodes | `ticket` |
 | `now_playing.video` | `pick`, `one-sheet`, `rental`: the layout for films and TV episodes | `pick` |
+| `quiet.enabled` | `true`, `false`: use quiet hours | `false` |
+| `quiet.start` | A time as `HH:MM`, 24-hour | `23:00` |
+| `quiet.end` | A time as `HH:MM`. An end before the start is on the next day | `07:00` |
+| `quiet.now_playing` | `true`, `false`: also hold now playing during quiet hours | `false` |
+| `quiet.time_zone` | An IANA time zone, for example `Europe/Dublin`. Empty: the time zone of the system | empty |
 
 A change to `fit`, `border` or `dither` processes all photos again.
+
+During quiet hours, the slideshow stops. If `quiet.now_playing` is `true`,
+now playing also stops. The picture on the panel does not change. A photo
+that you select (`POST /api/v1/photos/{id}/show` or `POST /api/v1/actions/next-photo`)
+still shows. `GET /api/v1/state` gives `quiet`: `off`, `photos` (the
+slideshow stops) or `all` (no refreshes). `GET /api/v1/time-zones` gives the
+time zones of the system.
 
 With `auto`, Gatefold measures how colourful each photo is. A muted photo
 gets the Gatefold method. A colourful photo gets the Pimoroni method, with
