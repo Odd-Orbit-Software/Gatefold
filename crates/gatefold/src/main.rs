@@ -50,7 +50,7 @@ enum PhotoCommand {
         /// Focus point for `cover`, as X,Y from 0 to 1.
         #[arg(long, default_value = "0.5,0.5", value_parser = parse_focus)]
         focus: (f32, f32),
-        #[arg(long, value_enum, default_value_t = DitherArg::FloydSteinberg)]
+        #[arg(long, value_enum, default_value_t = DitherArg::Pimoroni)]
         dither: DitherArg,
         #[arg(long, default_value = "normal", value_parser = parse_speed)]
         speed: RefreshSpeed,
@@ -74,8 +74,11 @@ enum FitArg {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum DitherArg {
+    /// Gatefold's Floyd–Steinberg in linear light.
     FloydSteinberg,
     Atkinson,
+    /// Pimoroni's `inky` method (Pillow's Floyd–Steinberg in sRGB).
+    Pimoroni,
     Nearest,
 }
 
@@ -161,6 +164,7 @@ fn main() -> Result<()> {
             let dither = match dither {
                 DitherArg::FloydSteinberg => Dither::FloydSteinberg,
                 DitherArg::Atkinson => Dither::Atkinson,
+                DitherArg::Pimoroni => Dither::Pimoroni,
                 DitherArg::Nearest => Dither::Nearest,
             };
             photo_show(&file, orientation, fit, dither, speed, simulator)

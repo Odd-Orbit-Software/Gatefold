@@ -29,6 +29,9 @@
   applies the EXIF orientation. It fits the photo to the screen (cover with a
   focus point, or contain), in landscape or portrait. Then it dithers the
   photo to the panel palette. Read `docs/design/render.md`.
+- The `Pimoroni` dither method: a port of the Pillow Floyd–Steinberg that
+  Pimoroni's `inky` uses. It gives the same pixels as Pillow. It is the
+  default. The Gatefold linear-light method stays available.
 - `gatefold photo show FILE`: shows one photo on the panel, or writes it to a
   PNG with `--simulator`.
 - `PRODUCT.md` and the design direction for the panel layouts and the web UI.

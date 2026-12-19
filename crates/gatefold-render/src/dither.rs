@@ -23,12 +23,22 @@ use image::RgbImage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Dither {
-    /// Floyd–Steinberg: all of the error goes to four neighbours.
-    #[default]
+    /// Gatefold's Floyd–Steinberg in linear light, with tone scaling, a
+    /// colour weight and an error share of 0.95.
     FloydSteinberg,
     /// Atkinson: 6/8 of the error goes to six neighbours. Higher contrast and
     /// cleaner flat areas, but less detail in dark and light tones.
     Atkinson,
+    /// The method of Pimoroni's `inky` library: Pillow's palette quantizer
+    /// with Floyd–Steinberg. It works on the gamma-encoded sRGB values, with
+    /// plain RGB distance, all of the error, rows left to right only, and no
+    /// tone scaling. Compared with the default, dark areas get more light
+    /// dots than their real brightness, so shadow detail stays visible. See
+    /// [`pimoroni`]. The default: on the test images it gave smoother hue
+    /// blends, no blotches and more shadow detail than `FloydSteinberg`.
+    /// The comparison on the panel is still open.
+    #[default]
+    Pimoroni,
     /// No diffusion and no tone scaling: each pixel takes the nearest colour.
     /// Use this for flat graphics that already use only palette colours.
     Nearest,
@@ -73,6 +83,9 @@ pub fn dither(img: &RgbImage, palette: &[PaletteEntry], method: Dither) -> Index
     let mut codes = vec![0u8; w * h];
     let raw = img.as_raw();
 
+    if method == Dither::Pimoroni {
+        return pimoroni(img, palette);
+    }
     if method == Dither::Nearest {
         for (i, px) in raw.chunks_exact(3).enumerate() {
             codes[i] = nearest(
@@ -141,11 +154,95 @@ pub fn dither(img: &RgbImage, palette: &[PaletteEntry], method: Dither) -> Index
                     spread(1, 1, k);
                     spread(2, 0, k);
                 }
-                Dither::Nearest => unreachable!(),
+                Dither::Nearest | Dither::Pimoroni => unreachable!(),
             }
         }
         err.rotate_left(1);
         err[2].iter_mut().for_each(|c| *c = [0.0; 3]);
+    }
+    IndexedFrame::from_codes(w as u32, h as u32, codes).expect("size matches")
+}
+
+/// A port of Pillow's `ImagingConvert` "P" mode with Floyd–Steinberg
+/// (`topalette` in `libImaging/Convert.c`), which `inky` 2.8.0 calls through
+/// `Image.quantize(6, palette=..., dither=FLOYDSTEINBERG)`.
+///
+/// - Integer arithmetic on the 0–255 sRGB values. Each value plus its error is
+///   clipped to 0–255.
+/// - The error goes 7/16 right, 3/16 down-left, 5/16 down and 1/16
+///   down-right, in Pillow's order of operations, so the integer rounding is
+///   the same.
+/// - Pillow finds the nearest colour through a cache of 4 × 4 × 4 cells: each
+///   cell takes the palette entry nearest to its lowest corner, by squared
+///   RGB distance. The first entry wins a tie. This port does the same.
+/// - The palette order is the profile order (black, white, yellow, red, blue,
+///   green), as in `inky`.
+pub fn pimoroni(img: &RgbImage, palette: &[PaletteEntry]) -> IndexedFrame {
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let pal: Vec<[i32; 3]> = palette.iter().map(|e| e.rgb.map(i32::from)).collect();
+    let mut cache = vec![u8::MAX; 64 * 64 * 64];
+    let mut nearest_index = |r: i32, g: i32, b: i32| -> usize {
+        let slot = ((r >> 2) + (g >> 2) * 64 + (b >> 2) * 64 * 64) as usize;
+        if cache[slot] == u8::MAX {
+            let (cr, cg, cb) = (r & !3, g & !3, b & !3);
+            let mut best = 0;
+            let mut best_d = i32::MAX;
+            for (i, p) in pal.iter().enumerate() {
+                let d = (cr - p[0]).pow(2) + (cg - p[1]).pow(2) + (cb - p[2]).pow(2);
+                if d < best_d {
+                    best_d = d;
+                    best = i;
+                }
+            }
+            cache[slot] = best as u8;
+        }
+        cache[slot] as usize
+    };
+    let clip = |v: i32| v.clamp(0, 255);
+    let raw = img.as_raw();
+    let mut codes = vec![0u8; w * h];
+    // Pillow's error buffer: (width + 1) cells of three channels.
+    let mut errors = vec![0i32; (w + 1) * 3];
+    for y in 0..h {
+        let (mut r, mut r0, mut r1) = (0i32, 0i32, 0i32);
+        let (mut g, mut g0, mut g1) = (0i32, 0i32, 0i32);
+        let (mut b, mut b0, mut b1, mut b2) = (0i32, 0i32, 0i32, 0i32);
+        let mut e = 0usize;
+        for x in 0..w {
+            let px = &raw[(y * w + x) * 3..(y * w + x) * 3 + 3];
+            r = clip(px[0] as i32 + (r + errors[e + 3]) / 16);
+            g = clip(px[1] as i32 + (g + errors[e + 4]) / 16);
+            b = clip(px[2] as i32 + (b + errors[e + 5]) / 16);
+            let i = nearest_index(r, g, b);
+            codes[y * w + x] = palette[i].colour.code();
+            r -= pal[i][0];
+            g -= pal[i][1];
+            b -= pal[i][2];
+            // Pillow: "propagate errors (don't ask ;-)".
+            b2 = b;
+            for (v, v0, v1, slot) in [
+                (&mut r, &mut r0, &mut r1, 0),
+                (&mut g, &mut g0, &mut g1, 1),
+                (&mut b, &mut b0, &mut b1, 2),
+            ] {
+                let v2 = *v;
+                let d2 = *v + *v;
+                *v += d2;
+                errors[e + slot] = *v + *v0;
+                *v += d2;
+                *v0 = *v + *v1;
+                *v1 = v2;
+                *v += d2;
+            }
+            e += 3;
+        }
+        // Pillow ends each row with `e[0] = b0; e[1] = b1; e[2] = b2;`: it
+        // stores blue values for all three channels in the spare cell. This
+        // looks like a Pillow bug, but it is part of the method, so the port
+        // keeps it. The last pixel of the next row reads this cell.
+        errors[e] = b0;
+        errors[e + 1] = b1;
+        errors[e + 2] = b2;
     }
     IndexedFrame::from_codes(w as u32, h as u32, codes).expect("size matches")
 }
