@@ -29,6 +29,7 @@ use futures_util::Stream;
 use gatefold_core::{Director, Effect, Event};
 use gatefold_panel::worker::{Outcome, RefreshReport};
 use gatefold_panel::{IndexedFrame, Panel, PanelProfile, PanelWorker, ShowRequest, gfb};
+use gatefold_providers::{Control, ControlResult};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, watch};
@@ -90,6 +91,20 @@ pub struct ButtonPush {
     pub done: bool,
     /// The push only closed the address screen.
     pub closed_address: bool,
+    /// A player command is on its way to the service.
+    pub pending: bool,
+    /// For a player command: the service name, or why the command failed.
+    pub note: Option<String>,
+}
+
+/// Start with a capital letter and end with a full stop.
+fn sentence(s: &str) -> String {
+    let s = s.trim().trim_end_matches('.');
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => format!("{}{}.", f.to_uppercase(), c.as_str()),
+        None => String::new(),
+    }
 }
 
 /// What the UI shows about the panel.
@@ -406,20 +421,61 @@ async fn director_loop(
                     .now_playing()
                     .filter(|_| director.showing_scene());
                 let mut done = true;
-                let event = match action {
-                    _ if closed_address => Event::Tick,
-                    ButtonAction::None => Event::Tick,
-                    ButtonAction::Next | ButtonAction::Previous | ButtonAction::PlayPause
-                        if playing.is_some() =>
-                    {
-                        // Media control comes with the service support.
-                        done = false;
-                        Event::Tick
+                let mut note = None;
+                // A player command: during now playing, next and previous
+                // are for the track. Play or pause works for the account
+                // that holds the screen, also while photos show.
+                let media = match action {
+                    _ if closed_address => None,
+                    ButtonAction::Next => playing.as_ref().map(|p| (p, Control::Next)),
+                    ButtonAction::Previous => playing.as_ref().map(|p| (p, Control::Previous)),
+                    _ => None,
+                };
+                let held = lp.accounts.now_playing();
+                let media = media.or_else(|| match action {
+                    ButtonAction::PlayPause if !closed_address => {
+                        held.as_ref().map(|p| (p, Control::PlayPause))
                     }
+                    _ => None,
+                });
+                let pending = media.is_some();
+                if let Some((np, control)) = media {
+                    note = Some(np.provider_name.to_string());
+                    let accounts = lp.accounts.clone();
+                    let status = lp.status.clone();
+                    let changes = changes.clone();
+                    let (account, paused, service) =
+                        (np.account.clone(), np.paused, np.provider_name);
+                    let letter = button.letter();
+                    tokio::spawn(async move {
+                        let r = accounts.control(&account, control, paused).await;
+                        let (done, note) = match r {
+                            ControlResult::Done => (true, service.to_string()),
+                            ControlResult::Unsupported => {
+                                (false, format!("Gatefold cannot control {service} players."))
+                            }
+                            ControlResult::Failed(m) => (false, sentence(&m)),
+                        };
+                        if let Some(p) = status.write().expect("status lock").last_button.as_mut()
+                            && p.button == letter
+                            && p.pending
+                        {
+                            p.pending = false;
+                            p.done = done;
+                            p.note = Some(note);
+                        }
+                        changes.send_modify(|v| *v += 1);
+                    });
+                }
+                let event = match action {
+                    _ if closed_address || pending => Event::Tick,
+                    ButtonAction::None => Event::Tick,
+                    ButtonAction::Next | ButtonAction::Previous if playing.is_some() => Event::Tick,
                     ButtonAction::Next => Event::NextPhoto,
                     ButtonAction::Previous => Event::PreviousPhoto,
                     ButtonAction::PlayPause => {
                         done = false;
+                        note = Some("Nothing plays now.".into());
                         Event::Tick
                     }
                     ButtonAction::Refresh => Event::Redraw,
@@ -501,6 +557,8 @@ async fn director_loop(
                     at: unix_now(),
                     done,
                     closed_address,
+                    pending,
+                    note,
                 });
                 event
             }

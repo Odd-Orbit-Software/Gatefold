@@ -541,9 +541,8 @@ Portrait: the square art is at the top, and the text is below it.
 
 ### 5.7 Physical buttons
 
-*Status 2026-12-19: the settings, the reader and the photo, quiet-hours,
-layout, orientation and web address actions are done. Open: play or
-pause, and next and previous for media.*
+*Status 2026-12-19: done. Player control works for Spotify (Premium) and
+Jellyfin. Other services have no player control.*
 
 The owner sets the action of each button (A, B, C, D) in Settings. Each
 button has its label and a menu of actions. The default for each button is
@@ -691,7 +690,7 @@ now playing for a time, or read the current state.
 | 5 | **Spotify (direct)** | Guided Client ID setup. PKCE with a pasted code. Queue for up next. Pre-render and anticipation. Short-track rules. A test of several days on a real account sets the default idle poll rate |
 | 6 | **Jellyfin + Plex** | The two providers. Video layouts (poster, series and episode). Series mode. Plex PIN link |
 | 7 | **Last.fm and ListenBrainz** | Two providers that read the scrobble feed of a user. Then services with no now-playing API (TIDAL, YouTube Music, Amazon Music, Deezer) show through a bridge. A track with no usable art shows the typeset cover. **Status 2026-12-19:** both providers done. Open: a release key for Last.fm, a test with a real Last.fm key |
-| 8 | **Finish + release** | Album mode and series mode. Buttons (§5.7). Quiet hours (done 2026-12-19). HEIC (done 2026-12-19). API tokens. First-start password. JSON API documents. Install script, CI and a signed release package. Documentation (below). A Gatefold page on oddorbit.software |
+| 8 | **Finish + release** | Album mode and series mode. Buttons (§5.7, done 2026-12-19). Quiet hours (done 2026-12-19). HEIC (done 2026-12-19). API tokens. First-start password. JSON API documents. Install script, CI and a signed release package. Documentation (below). A Gatefold page on oddorbit.software |
 
 **Release documentation.** Gatefold follows Paperphase:
 

@@ -252,8 +252,9 @@ function tokenGroup(): HTMLElement {
 /** The actions in the button menus, in menu order. */
 const BUTTON_ACTIONS: { value: ButtonAction; name: string }[] = [
   { value: 'none', name: 'No action' },
-  { value: 'next', name: 'Next photo' },
-  { value: 'previous', name: 'Previous photo' },
+  { value: 'play_pause', name: 'Play or pause' },
+  { value: 'next', name: 'Next photo or track' },
+  { value: 'previous', name: 'Previous photo or track' },
   { value: 'show_photos', name: 'Show photos for 30 minutes' },
   { value: 'next_layout', name: 'Next now-playing layout' },
   { value: 'refresh', name: 'Refresh the screen' },
@@ -263,10 +264,15 @@ const BUTTON_ACTIONS: { value: ButtonAction; name: string }[] = [
   { value: 'quiet_stop', name: 'Stop quiet hours now' },
 ];
 
+/** The names of the player commands, as the status line shows them. */
+const PLAYER_NAMES: Partial<Record<ButtonAction, string>> = {
+  play_pause: 'Play or pause',
+  next: 'Next track',
+  previous: 'Previous track',
+};
+
 /** Why an action did not work. The server refuses these for one reason each. */
 const WHY_NOT: Partial<Record<ButtonAction, string>> = {
-  next: 'Next photo does nothing while now playing shows.',
-  previous: 'Previous photo does nothing while now playing shows.',
   next_layout: 'Next now-playing layout works only when something plays.',
   show_address: 'The frame has no network address now. Check its Wi-Fi.',
 };
@@ -443,7 +449,7 @@ export function settingsScreen(): Screen {
     }
 
     // Buttons
-    const buttons = group('Buttons', 'Each button on the side of the frame can do one action. After you push a button, its letter here is black for a few seconds.');
+    const buttons = group('Buttons', 'Each button on the side of the frame can do one action. After you push a button, its letter here is black for a few seconds. While something plays, Next and Previous change the track, not the photo. The player actions work only with Spotify Premium and Jellyfin.');
     const last = data.state?.last_button;
     for (const letter of ['a', 'b', 'c', 'd'] as ButtonLetter[]) {
       const id = `button-${letter}`;
@@ -464,7 +470,21 @@ export function settingsScreen(): Screen {
     }
     if (last && Date.now() / 1000 - last.at < 600) {
       const what = buttonActionName(last.action);
-      const result = last.closed_address ? 'It closed the address screen.' : last.action === 'none' ? `Button ${last.button} has no action.` : last.done ? `Action: ${what}.` : (WHY_NOT[last.action] ?? `Gatefold cannot do “${what}” now.`);
+      // A player command has a note: the service, or why it failed.
+      const player = last.note !== null && last.action !== 'show_address';
+      const result = last.closed_address
+        ? 'It closed the address screen.'
+        : last.action === 'none'
+          ? `Button ${last.button} has no action.`
+          : last.pending
+            ? `Sending “${PLAYER_NAMES[last.action] ?? what}” to ${last.note}…`
+            : last.done && player
+              ? `Action: ${PLAYER_NAMES[last.action] ?? what} on ${last.note}.`
+              : last.done
+                ? `Action: ${what.replace(' or track', '')}.`
+                : player
+                  ? (last.note ?? '')
+                  : (WHY_NOT[last.action] ?? `Gatefold cannot do “${what}” now.`);
       buttons.body.append(
         // Announce the line only when it is new, not at each minute.
         h('p', { class: 'help small', role: Date.now() / 1000 - last.at < 60 ? 'status' : undefined }, `Last push: button ${last.button}, ${agoText(last.at)}. ${result}`),

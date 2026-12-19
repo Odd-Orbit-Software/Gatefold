@@ -17,8 +17,8 @@ use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use gatefold_core::select::{Activity, Candidate, select};
 use gatefold_providers::{
-    Client, Input, LinkFlow, LinkStep, Linked, MediaItem, Playback, ProviderError, ProviderKind,
-    StepResult,
+    Client, Control, ControlResult, Input, LinkFlow, LinkStep, Linked, MediaItem, Playback,
+    ProviderError, ProviderKind, StepResult,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -103,6 +103,9 @@ pub struct Accounts {
     secrets: Mutex<HashMap<String, Value>>,
     live: Arc<RwLock<HashMap<String, Live>>>,
     tasks: Mutex<HashMap<String, tokio::task::JoinHandle<()>>>,
+    /// Player commands (the side buttons) for the poll task of each account.
+    /// The poll task owns the client, so a new Spotify token is never lost.
+    controls: Mutex<HashMap<String, tokio::sync::mpsc::UnboundedSender<ControlCommand>>>,
     flows: tokio::sync::Mutex<HashMap<String, FlowEntry>>,
     holder: Mutex<Option<String>>,
     http: gatefold_providers::reqwest::Client,
@@ -112,6 +115,17 @@ pub struct Accounts {
     /// Notified after each change that can change what the screen shows.
     playback: Arc<tokio::sync::Notify>,
 }
+
+/// A player command, with the place for its result.
+struct ControlCommand {
+    control: Control,
+    paused: bool,
+    reply: tokio::sync::oneshot::Sender<ControlResult>,
+}
+
+/// After a player command, poll again after this time. The services need a
+/// moment before they show the new state.
+const AFTER_CONTROL: Duration = Duration::from_millis(1200);
 
 fn unix_now() -> u64 {
     SystemTime::now()
@@ -227,6 +241,7 @@ impl Accounts {
             secrets: Mutex::new(secrets),
             live: Arc::new(RwLock::new(HashMap::new())),
             tasks: Mutex::new(HashMap::new()),
+            controls: Mutex::new(HashMap::new()),
             flows: tokio::sync::Mutex::new(HashMap::new()),
             holder: Mutex::new(None),
             http,
@@ -320,14 +335,49 @@ impl Accounts {
         self.set_live(id, Live::starting());
         let me = self.clone();
         let id_owned = id.to_string();
-        let handle = tokio::spawn(async move { me.poll_loop(id_owned, linked).await });
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        self.controls
+            .lock()
+            .expect("controls lock")
+            .insert(id.to_string(), tx);
+        let handle = tokio::spawn(async move { me.poll_loop(id_owned, linked, rx).await });
         self.tasks
             .lock()
             .expect("tasks lock")
             .insert(id.to_string(), handle);
     }
 
+    /// Send a player command to the account. `paused` is the state of the
+    /// last poll.
+    pub async fn control(&self, id: &str, control: Control, paused: bool) -> ControlResult {
+        let tx = self
+            .controls
+            .lock()
+            .expect("controls lock")
+            .get(id)
+            .cloned();
+        let Some(tx) = tx else {
+            return ControlResult::Failed("the account does not run now".into());
+        };
+        let (reply, rx) = tokio::sync::oneshot::channel();
+        if tx
+            .send(ControlCommand {
+                control,
+                paused,
+                reply,
+            })
+            .is_err()
+        {
+            return ControlResult::Failed("the account does not run now".into());
+        }
+        match tokio::time::timeout(Duration::from_secs(15), rx).await {
+            Ok(Ok(r)) => r,
+            _ => ControlResult::Failed("the service did not answer".into()),
+        }
+    }
+
     fn stop_task(&self, id: &str) {
+        self.controls.lock().expect("controls lock").remove(id);
         if let Some(h) = self.tasks.lock().expect("tasks lock").remove(id) {
             h.abort();
         }
@@ -361,7 +411,12 @@ impl Accounts {
         }
     }
 
-    async fn poll_loop(self: Arc<Self>, id: String, linked: Linked) {
+    async fn poll_loop(
+        self: Arc<Self>,
+        id: String,
+        linked: Linked,
+        mut controls: tokio::sync::mpsc::UnboundedReceiver<ControlCommand>,
+    ) {
         let mut client = match Client::new(self.http.clone(), &linked) {
             Ok(c) => c,
             Err(e) => {
@@ -505,7 +560,31 @@ impl Accounts {
                     backoff
                 }
             };
-            tokio::time::sleep(wait).await;
+            // Wait for the next poll. A player command runs at once, and
+            // the next poll comes soon after it.
+            let mut until = tokio::time::Instant::now() + wait;
+            loop {
+                tokio::select! {
+                    _ = tokio::time::sleep_until(until) => break,
+                    Some(cmd) = controls.recv() => {
+                        let r = client.control(cmd.control, cmd.paused).await;
+                        if let Some(secret) = client.take_changed_secret() {
+                            self.secrets
+                                .lock()
+                                .expect("secrets lock")
+                                .insert(id.clone(), secret);
+                            if let Err(e) = self.save_secrets() {
+                                tracing::warn!("saving a new token: {e:#}");
+                            }
+                        }
+                        tracing::info!(account = %id, control = ?cmd.control, result = ?r, "player command");
+                        if r == ControlResult::Done {
+                            until = until.min(tokio::time::Instant::now() + AFTER_CONTROL);
+                        }
+                        let _ = cmd.reply.send(r);
+                    }
+                }
+            }
         }
     }
 

@@ -118,7 +118,7 @@ export interface State {
   photos_until: number | null;
   /** Unix seconds: the address screen shows until this time. */
   address_until: number | null;
-  last_button: { button: string; action: ButtonAction; at: number; done: boolean; closed_address: boolean } | null;
+  last_button: { button: string; action: ButtonAction; at: number; done: boolean; closed_address: boolean; pending: boolean; note: string | null } | null;
   current: { id: string; number: number; name: string } | null;
   photos: { total: number; ready: number; queued: number; failed: number };
 }

@@ -4,6 +4,24 @@
 
 ### Added
 
+- Player control for the side buttons: play or pause, next track and
+  previous track. During now playing, next and previous are for the
+  track. Else they are for the photo.
+  - Spotify: the login asks for `user-modify-playback-state`. Accounts that
+    were linked before must link again. Spotify needs Premium.
+  - Jellyfin: the command goes to the session that plays, if it accepts
+    remote control.
+  - Other services: the status line says that Gatefold cannot control
+    their players.
+  - The command goes through the poll task of the account. Thus a new
+    Spotify token from the command is not lost. The next poll comes
+    1.2 seconds after the command.
+  - Desktop checks: a real Jellyfin 12.4 server in Docker, with the
+    Jellyfin web player in headless Chromium. Play, pause, next and
+    previous through the button API. Gatefold showed each new state.
+    Tests for the Spotify refusal reasons and the Jellyfin session choice.
+  - Not checked: Spotify (needs the owner's account, linked again).
+
 - A button action that shows the web address and a QR code on the panel
   for 5 minutes. The code holds the IP address. The screen also shows the
   `.local` name. It shows also in quiet hours. While it shows, a push of

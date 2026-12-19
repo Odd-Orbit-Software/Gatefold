@@ -213,6 +213,24 @@ impl From<reqwest::Error> for ProviderError {
 
 pub type Result<T, E = ProviderError> = std::result::Result<T, E>;
 
+/// A command for the player of an account (a side button).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    PlayPause,
+    Next,
+    Previous,
+}
+
+/// The result of a [`Control`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ControlResult {
+    Done,
+    /// The service does not let Gatefold control its players.
+    Unsupported,
+    /// The command did not work. The message is for the web UI.
+    Failed(String),
+}
+
 /// How many items of the queue Gatefold reads: NEXT and THEN.
 pub const UP_NEXT: usize = 2;
 
@@ -389,6 +407,16 @@ impl Client {
             Self::Audiobookshelf(c) => c.art(art).await,
             Self::Lastfm(c) => c.art(art).await,
             Self::Listenbrainz(c) => c.art(art).await,
+        }
+    }
+
+    /// Send a command to the player that plays now. `paused` is the state of
+    /// the last poll, for services that have no play-pause toggle.
+    pub async fn control(&mut self, c: Control, paused: bool) -> ControlResult {
+        match self {
+            Self::Spotify(cl) => cl.control(c, paused).await,
+            Self::Jellyfin(cl) => cl.control(c).await,
+            _ => ControlResult::Unsupported,
         }
     }
 

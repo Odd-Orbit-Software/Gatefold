@@ -20,7 +20,11 @@ use crate::{
 };
 
 pub const REDIRECT_URI: &str = "http://127.0.0.1:43117/callback";
-const SCOPES: &str = "user-read-currently-playing user-read-playback-state";
+/// `user-modify-playback-state` is for the side buttons (play, pause, next,
+/// previous). Accounts that were linked before it must link again to use
+/// the buttons.
+const SCOPES: &str =
+    "user-read-currently-playing user-read-playback-state user-modify-playback-state";
 const ACCOUNTS: &str = "https://accounts.spotify.com";
 const API: &str = "https://api.spotify.com/v1";
 
@@ -127,6 +131,43 @@ impl Client {
             return Ok(res);
         }
         Err(ProviderError::Auth("Spotify refused the login".into()))
+    }
+
+    /// Play, pause, next or previous. Spotify needs Premium for this, and
+    /// the login needs the `user-modify-playback-state` scope.
+    pub async fn control(&mut self, c: crate::Control, paused: bool) -> crate::ControlResult {
+        use crate::{Control, ControlResult};
+        let (method, path) = match c {
+            Control::PlayPause if paused => (reqwest::Method::PUT, "me/player/play"),
+            Control::PlayPause => (reqwest::Method::PUT, "me/player/pause"),
+            Control::Next => (reqwest::Method::POST, "me/player/next"),
+            Control::Previous => (reqwest::Method::POST, "me/player/previous"),
+        };
+        if self.secret.expires_at < unix_now() + 60
+            && let Err(e) = self.refresh().await
+        {
+            return ControlResult::Failed(e.to_string());
+        }
+        let res = match self
+            .http
+            .request(method, format!("{API}/{path}"))
+            .bearer_auth(&self.secret.access_token)
+            .header(reqwest::header::CONTENT_LENGTH, "0")
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => return ControlResult::Failed(ProviderError::from(e).to_string()),
+        };
+        match res.status().as_u16() {
+            200..=299 => ControlResult::Done,
+            401 | 403 => {
+                ControlResult::Failed(control_refusal(&res.text().await.unwrap_or_default()).into())
+            }
+            404 => ControlResult::Failed("Spotify has no active player".into()),
+            429 => ControlResult::Failed("Spotify asks Gatefold to wait".into()),
+            s => ControlResult::Failed(format!("Spotify sent HTTP {s}")),
+        }
     }
 
     pub async fn poll(&mut self) -> Result<Playback> {
@@ -416,8 +457,31 @@ impl Flow {
     }
 }
 
+/// Why Spotify refused a player command, from its error body.
+fn control_refusal(body: &str) -> &'static str {
+    let b = body.to_ascii_lowercase();
+    if b.contains("premium") {
+        "Spotify lets apps control the player only with Premium"
+    } else if b.contains("scope") || b.contains("permission") {
+        "link Spotify again in Services to let the buttons control it"
+    } else {
+        "Spotify refused the command"
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn names_the_reason_for_a_refused_command() {
+        use super::control_refusal as why;
+        assert!(why(r#"{"error":{"status":403,"message":"Player command failed: Premium required","reason":"PREMIUM_REQUIRED"}}"#).contains("Premium"));
+        assert!(
+            why(r#"{"error":{"status":403,"message":"Insufficient client scope"}}"#)
+                .contains("link Spotify again")
+        );
+        assert_eq!(why(""), "Spotify refused the command");
+    }
+
     use super::*;
     use serde_json::json;
 

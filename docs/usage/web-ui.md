@@ -270,8 +270,9 @@ action.
 
 | Action | What the button does |
 |---|---|
-| Next photo | Shows the next photo |
-| Previous photo | Shows the photo before the current photo. Gatefold goes back up to 50 photos |
+| Play or pause | Plays or pauses the player that has the screen |
+| Next photo or track | During now playing: the next track or episode. Else: the next photo |
+| Previous photo or track | During now playing: the previous track. Else: the photo before the current photo. Gatefold goes back up to 50 photos |
 | Show photos for 30 minutes | Now playing stops for 30 minutes, and the frame shows photos. Push the button again to end this early |
 | Next now-playing layout | Changes to the next layout for what plays now: music, audiobooks, podcasts, or films and TV. Gatefold saves the layout in Settings |
 | Refresh the screen | Draws the current picture again, for example to clear a ghost image |
@@ -290,6 +291,22 @@ of any button closes it, and the frame shows the photo again. The phone
 must be on the same network as the frame. The code holds the IP address of
 the frame. The screen also shows the `.local` name, for example
 `gatefold.local:8080`.
+
+### Player control
+
+While something plays, Next and Previous change the track, not the photo.
+The player actions work only with Spotify Premium and Jellyfin.
+
+| Service | Player control |
+|---|---|
+| Spotify | Yes, with Spotify Premium. Accounts linked before this feature must link again: open **Services** and link the account again |
+| Jellyfin | Yes, for players that accept remote control (the Jellyfin apps and the web player) |
+| Plex, Navidrome, Audiobookshelf, Last.fm, ListenBrainz | No |
+
+After a push, the line under the menus shows the result, for example
+"Action: Next track on Jellyfin". If the command fails, the line tells you
+why. The panel changes at the next poll, about 1 second later, and after
+the refresh.
 
 A refresh takes 14 to 26 seconds. If you push a button during a refresh,
 Gatefold does the action after the refresh.

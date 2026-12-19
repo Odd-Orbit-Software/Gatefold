@@ -44,6 +44,8 @@ pub struct Client {
     settings: Settings,
     secret: Secret,
     queue: Vec<String>,
+    /// The session that plays, if it accepts remote control.
+    session: Option<String>,
 }
 
 impl Client {
@@ -53,6 +55,7 @@ impl Client {
             settings,
             secret,
             queue: vec![],
+            session: None,
         }
     }
 
@@ -76,7 +79,41 @@ impl Client {
         let (playback, queue) =
             now_playing(&sessions, &self.settings.user_id, &self.settings.device_id);
         self.queue = queue;
+        self.session = remote_session(&sessions, &self.settings.user_id, &self.settings.device_id);
         Ok(playback)
+    }
+
+    /// Send a play-state command to the session that plays.
+    pub async fn control(&mut self, c: crate::Control) -> crate::ControlResult {
+        use crate::{Control, ControlResult};
+        let Some(session) = &self.session else {
+            return ControlResult::Failed(
+                "this Jellyfin player does not accept remote control".into(),
+            );
+        };
+        let command = match c {
+            Control::PlayPause => "PlayPause",
+            Control::Next => "NextTrack",
+            Control::Previous => "PreviousTrack",
+        };
+        let res = self
+            .http
+            .post(format!(
+                "{}/Sessions/{session}/Playing/{command}",
+                self.settings.url
+            ))
+            .header(
+                reqwest::header::AUTHORIZATION,
+                auth_header(&self.settings.device_id, Some(&self.secret.token)),
+            )
+            .header(reqwest::header::CONTENT_LENGTH, "0")
+            .send()
+            .await;
+        match res {
+            Ok(r) if r.status().is_success() => ControlResult::Done,
+            Ok(r) => ControlResult::Failed(format!("Jellyfin sent HTTP {}", r.status().as_u16())),
+            Err(e) => ControlResult::Failed(ProviderError::from(e).to_string()),
+        }
     }
 
     pub async fn up_next(&mut self) -> Result<Vec<MediaItem>> {
@@ -205,6 +242,37 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
         },
         art: art(i),
     })
+}
+
+/// The id of the session that [`now_playing`] picks, if it accepts remote
+/// control.
+pub(crate) fn remote_session(sessions: &Value, user_id: &str, own_device: &str) -> Option<String> {
+    let mut best: Option<(&Value, bool)> = None;
+    for se in sessions.as_array().into_iter().flatten() {
+        if s(se, "UserId").as_deref() != Some(user_id)
+            || s(se, "DeviceId").as_deref() == Some(own_device)
+            || se.get("NowPlayingItem").is_none()
+        {
+            continue;
+        }
+        let paused = se
+            .pointer("/PlayState/IsPaused")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let replace = match best {
+            None => true,
+            Some((_, p)) => p && !paused,
+        };
+        if replace {
+            best = Some((se, paused));
+        }
+    }
+    let (se, _) = best?;
+    se.get("SupportsRemoteControl")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        .then(|| s(se, "Id"))
+        .flatten()
 }
 
 /// The session of the linked user with an item. A playing session wins over
@@ -378,6 +446,26 @@ impl Flow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controls_only_a_session_that_accepts_remote_control() {
+        let item = json!({"Id": "t", "Type": "Audio", "Name": "Song"});
+        let sessions = json!([
+            {"Id": "s-paused", "UserId": "u", "DeviceId": "phone", "SupportsRemoteControl": true,
+             "PlayState": {"IsPaused": true}, "NowPlayingItem": item},
+            {"Id": "s-playing", "UserId": "u", "DeviceId": "tv", "SupportsRemoteControl": true,
+             "PlayState": {"IsPaused": false}, "NowPlayingItem": item},
+            {"Id": "s-me", "UserId": "u", "DeviceId": "me", "SupportsRemoteControl": true,
+             "NowPlayingItem": item},
+        ]);
+        assert_eq!(
+            remote_session(&sessions, "u", "me").as_deref(),
+            Some("s-playing")
+        );
+        let web = json!([{"Id": "s-web", "UserId": "u", "DeviceId": "web",
+            "SupportsRemoteControl": false, "NowPlayingItem": item}]);
+        assert_eq!(remote_session(&web, "u", "me"), None);
+    }
 
     #[test]
     fn finds_the_users_session_and_the_series_poster() {
