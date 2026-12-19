@@ -617,8 +617,16 @@ pub fn router(state: AppState) -> Router {
             axum::routing::patch(patch_account).delete(delete_account),
         )
         .route("/api/v1/accounts/{id}/art", get(account_art))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_session_or_token,
+        ));
+    // A script with an API token cannot change the password or the tokens.
+    let owner = Router::new()
         .route("/api/v1/auth/password", post(auth_password))
         .route("/api/v1/auth/logout", post(auth_logout))
+        .route("/api/v1/tokens", get(list_tokens).post(create_token))
+        .route("/api/v1/tokens/{id}", axum::routing::delete(revoke_token))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_session,
@@ -628,6 +636,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/auth/setup", post(auth_setup))
         .route("/api/v1/auth/login", post(auth_login))
         .merge(api)
+        .merge(owner)
         .route("/", get(index_file))
         .route("/{file}", get(static_file))
         .route("/fonts/{file}", get(font_file))
@@ -646,6 +655,32 @@ async fn require_session(State(app): State<AppState>, request: Request, next: Ne
         next.run(request).await
     } else {
         ApiError(StatusCode::UNAUTHORIZED, "log in first".into()).into_response()
+    }
+}
+
+/// Accept a session cookie or an API token (`Authorization: Bearer`).
+async fn require_session_or_token(
+    State(app): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let headers = request.headers();
+    let session = session_token(headers).is_some_and(|t| app.auth.check(t));
+    let token = || {
+        headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(auth::bearer_token)
+            .is_some_and(|t| app.auth.check_token(t))
+    };
+    if session || token() {
+        next.run(request).await
+    } else {
+        ApiError(
+            StatusCode::UNAUTHORIZED,
+            "log in first, or send an API token".into(),
+        )
+        .into_response()
     }
 }
 
@@ -917,6 +952,46 @@ async fn auth_logout(State(app): State<AppState>, headers: HeaderMap) -> Respons
         [(header::SET_COOKIE, auth::clear_cookie())],
     )
         .into_response()
+}
+
+// ------------------------------------------------------------------ tokens
+
+async fn list_tokens(State(app): State<AppState>) -> Json<Vec<auth::ApiToken>> {
+    Json(app.auth.tokens())
+}
+
+#[derive(Deserialize)]
+struct TokenBody {
+    name: String,
+}
+
+/// Make an API token. The response has the secret. This is the only time
+/// that Gatefold shows it.
+async fn create_token(
+    State(app): State<AppState>,
+    Json(body): Json<TokenBody>,
+) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
+    let (token, secret) = app.auth.create_token(&body.name).map_err(auth_error)?;
+    tracing::info!(token = %token.id, "API token made");
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::json!({ "token": token, "secret": secret })),
+    ))
+}
+
+async fn revoke_token(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    if id.len() != 12 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(not_found());
+    }
+    if app.auth.revoke_token(&id)? {
+        tracing::info!(token = %id, "API token revoked");
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(not_found())
+    }
 }
 
 // ------------------------------------------------------------------ events
@@ -1741,6 +1816,64 @@ mod tests {
         )
         .await;
         assert_eq!(code, StatusCode::NO_CONTENT);
+
+        // API tokens: the session makes one. A script uses it for the API,
+        // but not for the password or the tokens.
+        let (code, body) = call(
+            &app,
+            json(
+                "POST",
+                "/api/v1/tokens",
+                serde_json::json!({"name": "script"}),
+            ),
+        )
+        .await;
+        assert_eq!(code, StatusCode::CREATED, "{body}");
+        let secret = body["secret"].as_str().unwrap().to_string();
+        let token_id = body["token"]["id"].as_str().unwrap().to_string();
+        let bearer = |mut req: Request<Body>| {
+            req.headers_mut().insert(
+                header::AUTHORIZATION,
+                format!("Bearer {secret}").parse().unwrap(),
+            );
+            let app = app.clone();
+            async move { app.oneshot(req).await.unwrap().status() }
+        };
+        assert_eq!(bearer(get("/api/v1/state")).await, StatusCode::OK);
+        assert_eq!(
+            bearer(json(
+                "POST",
+                "/api/v1/actions/next-photo",
+                serde_json::json!({})
+            ))
+            .await,
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(
+            bearer(get("/api/v1/tokens")).await,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            bearer(json(
+                "POST",
+                "/api/v1/auth/password",
+                serde_json::json!({"current": "x", "new": "yyyyyyyy"})
+            ))
+            .await,
+            StatusCode::UNAUTHORIZED
+        );
+        let (_, list) = call(&app, get("/api/v1/tokens")).await;
+        assert_eq!(list[0]["name"], "script");
+        assert!(list[0].get("hash").is_none(), "the list has no hash");
+        let (code, _) = call(
+            &app,
+            Request::delete(format!("/api/v1/tokens/{token_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(code, StatusCode::NO_CONTENT);
+        assert_eq!(bearer(get("/api/v1/state")).await, StatusCode::UNAUTHORIZED);
 
         let _ = state.director.send(Msg::Shutdown);
         director.await.unwrap();

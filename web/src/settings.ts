@@ -1,11 +1,13 @@
-// Settings: frame, slideshow, quiet hours, refresh speed, layout, colour, password.
+// Settings: frame, slideshow, quiet hours, refresh speed, layout, colour,
+// password, API tokens.
 
 import { api, type AudiobookLayout, type DitherMode, type Layout, type Orientation, type PodcastLayout, type Settings, type VideoLayout, type Speed } from './api';
 import { data, setSettings, stopLive } from './data';
 import { h, replace, svg, type Child } from './dom';
-import { DITHER, SPEEDS, intervalText, plural } from './format';
+import { DITHER, SPEEDS, agoText, intervalText, plural } from './format';
 import { icons } from './icons';
-import { busy, segmented, toast, type Screen } from './ui';
+import { copyRow } from './services';
+import { button, busy, segmented, toast, type Screen } from './ui';
 
 type Patch = { [K in keyof Settings]?: Settings[K] extends object ? Partial<Settings[K]> : Settings[K] };
 
@@ -150,6 +152,101 @@ function speedSwitch(name: string, legend: string, value: Speed, onChange: (s: S
     onChange,
     'speed',
   );
+}
+
+interface ApiToken {
+  id: string;
+  name: string;
+  created: number;
+  last_used: number | null;
+}
+
+/** API tokens for scripts: make, list and revoke. The secret shows once. */
+function tokenGroup(): HTMLElement {
+  const g = group('API tokens', 'A script can use the JSON API with a token. A token cannot change the password or the tokens.');
+  const fresh = h('div', { class: 'token-fresh-slot' });
+  /** The id of the token in the one-time box. */
+  let freshId = '';
+  const clearFresh = () => {
+    freshId = '';
+    replace(fresh);
+  };
+  const list = h('ul', { class: 'token-list', 'aria-label': 'API tokens' });
+  const name = h('input', { id: 'token-name', type: 'text', maxLength: 60, required: true, autocomplete: 'off', placeholder: 'For example, Home Assistant' });
+  const submit = h('button', { type: 'submit', class: 'btn' }, 'Make a token');
+  const form = h(
+    'form',
+    {
+      class: 'stack',
+      onsubmit: (e: Event) => {
+        e.preventDefault();
+        void busy(submit, 'Making', async () => {
+          const r = await api<{ token: ApiToken; secret: string }>('POST', '/tokens', { name: name.value });
+          form.reset();
+          const done = button('Done', { class: 'btn secondary' });
+          done.onclick = () => {
+            clearFresh();
+            name.focus();
+          };
+          freshId = r.token.id;
+          replace(
+            fresh,
+            h(
+              'div',
+              { class: 'token-fresh' },
+              h('p', null, h('strong', null, `Copy the token for ${r.token.name} now.`), ' Gatefold does not show it again.'),
+              copyRow('Token', r.secret),
+              h('div', { class: 'actions' }, done),
+            ),
+          );
+          g.saved();
+          await load();
+          fresh.querySelector<HTMLButtonElement>('.copy-row button')?.focus();
+        });
+      },
+    },
+    h('div', { class: 'field' }, h('label', { for: 'token-name' }, 'Name of the new token'), name),
+    h('div', { class: 'actions' }, submit),
+  );
+
+  async function load(): Promise<void> {
+    try {
+      const all = await api<ApiToken[]>('GET', '/tokens');
+      replace(list, ...(all.length ? all.map(row) : [h('li', { class: 'mute' }, 'No tokens.')]));
+    } catch (e) {
+      replace(list, h('li', { class: 'mute' }, e instanceof Error ? e.message : String(e)));
+    }
+  }
+
+  function row(t: ApiToken): HTMLElement {
+    let armed = false;
+    const revoke = button('Revoke', { class: 'btn secondary danger-outline', 'aria-label': `Revoke ${t.name}` }, icons.trash);
+    revoke.onclick = () => {
+      if (!armed) {
+        armed = true;
+        replace(revoke, svg(icons.trash), 'Revoke it. Scripts with this token stop working');
+        revoke.setAttribute('aria-label', `Revoke ${t.name} now. Scripts with this token stop working`);
+        revoke.classList.add('danger');
+        return;
+      }
+      const index = Array.from(list.children).indexOf(revoke.closest('li')!);
+      void busy(revoke, 'Revoking', async () => {
+        await api('DELETE', `/tokens/${t.id}`);
+        if (t.id === freshId) clearFresh();
+        toast(`${t.name} is revoked`);
+        await load();
+        const buttons = list.querySelectorAll<HTMLButtonElement>('.token button');
+        (buttons[Math.min(index, buttons.length - 1)] ?? name).focus();
+      });
+    };
+    // The frame writes the last use at most once a day.
+    const used = !t.last_used ? 'Not used' : Date.now() / 1000 - t.last_used < 86400 ? 'Used in the last day' : `Last used ${agoText(t.last_used)}`;
+    return h('li', { class: 'token' }, h('div', null, h('strong', null, t.name), h('p', { class: 'small mute' }, `Made ${agoText(t.created)} · ${used}`)), revoke);
+  }
+
+  g.body.append(fresh, list, form);
+  void load();
+  return g.el;
 }
 
 let zoneList: Promise<{ system: string; zones: string[] }> | null = null;
@@ -440,6 +537,7 @@ export function settingsScreen(): Screen {
 
     const s = data.state;
     const about = group('About', null);
+    const tokens = tokenGroup();
     about.body.append(
       h(
         'dl',
@@ -452,7 +550,7 @@ export function settingsScreen(): Screen {
         h('dd', null, 'PolyForm Noncommercial 1.0.0'),
       ),
     );
-    replace(fixed, pw.el, about.el);
+    replace(fixed, pw.el, tokens, about.el);
   }
 
   let lastKey = '';

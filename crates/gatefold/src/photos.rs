@@ -174,9 +174,9 @@ fn heif_to_jpeg(input: &std::path::Path, temp: &std::path::Path) -> Result<Vec<u
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => anyhow::anyhow!(
-                "HEIC photos need heif-dec. Install the libheif-examples package"
-            ),
+            std::io::ErrorKind::NotFound => {
+                anyhow::anyhow!("HEIC photos need heif-dec. Install the libheif-examples package")
+            }
             _ => anyhow::Error::from(e).context("starting heif-dec"),
         })?;
     let started = std::time::Instant::now();
@@ -299,7 +299,9 @@ mod tests {
         assert!(ok.success());
         assert!(is_heif(&heic));
         let bytes = heif_to_jpeg(&heic, &dir.path().join(HEIF_TEMP)).unwrap();
-        let out = gatefold_render::decode(&bytes, &gatefold_render::DecodeLimits::for_target(30, 20)).unwrap();
+        let out =
+            gatefold_render::decode(&bytes, &gatefold_render::DecodeLimits::for_target(30, 20))
+                .unwrap();
         assert_eq!(out.dimensions(), (60, 40));
         assert!(!dir.path().join(HEIF_TEMP).exists());
     }

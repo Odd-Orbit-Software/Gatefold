@@ -1919,3 +1919,57 @@ input[type="time"]::-webkit-date-and-time-value {
 .np-words .status-line {
   margin: 0 0 var(--s1);
 }
+
+/* API tokens */
+.token-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--hair);
+}
+
+.token-list > li {
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.token {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+.token p {
+  margin: var(--s1) 0 0;
+}
+
+.setting-group > .group-body,
+.token-fresh,
+.token-fresh .copy-row,
+.token-fresh .row {
+  min-width: 0;
+}
+
+.token-fresh {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 1.5px solid var(--ink);
+}
+
+.token-fresh p {
+  margin: 0;
+}
+
+.token-fresh-slot:empty {
+  display: none;
+}
+
+.token-fresh code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

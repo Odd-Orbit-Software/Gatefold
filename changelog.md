@@ -4,6 +4,18 @@
 
 ### Added
 
+- API tokens for scripts. Settings has an API tokens group: make a token
+  with a name, copy it one time, and revoke it. A script sends the token in
+  an `Authorization: Bearer` header. A token can use the JSON API, but not
+  the password or the token routes. Gatefold keeps only the SHA-256 hash of
+  each token, in `tokens.json`. It writes the last use at most once a day.
+  - Desktop checks: auth tests (make, check, restart, revoke, only the hash
+    on the disk, the header format). A router test: a token reads the state
+    and shows the next photo. The token and password routes refuse it.
+    After a revoke, the API refuses it. Phone and desktop captures of the
+    group (empty, new token, armed revoke), with a finish review and its
+    fixes. Copy works on plain HTTP (the old copy command).
+
 - HEIC upload. The photo worker runs `heif-dec` (Debian package
   `libheif-examples`) in a separate process. It writes a JPEG, and the
   usual pipeline continues from that JPEG. The install script installs the

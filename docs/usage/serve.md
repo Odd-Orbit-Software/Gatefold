@@ -75,15 +75,35 @@ password later, use Settings in the web UI.
 
 ## 4. API examples
 
-The examples use `curl` on the Pi. First, log in and keep the session
-cookie in a file:
+A script uses an API token:
+
+1. In the web UI, open **Settings**, then **API tokens**.
+2. Type a name for the script, then select **Make a token**.
+3. Copy the token. Gatefold shows it one time only, and keeps only a hash of
+   it.
+
+Each token starts with `gft_`. Keep it secret, as you keep a password. Send
+it in the `Authorization` header:
+
+```sh
+export GATEFOLD_TOKEN=gft_...
+curl -H "Authorization: Bearer $GATEFOLD_TOKEN" http://gatefold.local:8080/api/v1/state
+```
+
+A token can use all the API in the table below. It cannot change the
+password, and it cannot make, list or revoke tokens. A password change does
+not revoke the tokens. To stop a script, revoke its token in **Settings**.
+Gatefold accepts 20 tokens at most.
+
+The examples below use `curl` on the Pi with a session cookie, as the web UI
+does. First, log in and keep the session cookie in a file:
 
 ```sh
 curl -c jar -H 'content-type: application/json' \
     -d '{"password": "your password"}' http://127.0.0.1:8080/api/v1/auth/login
 ```
 
-Then add `-b jar` to each command below.
+Then add `-b jar` (or the `Authorization` header) to each command below.
 
 Upload photos (JPEG, PNG, WebP or HEIC, 50 MB at most for each file):
 
@@ -142,6 +162,10 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `GET /api/v1/photos/{id}/thumb.png` | Preview. Add `?orientation=portrait` for the other orientation |
 | `GET /api/v1/preview/current.png` | The frame on the panel, in the palette colours |
 | `POST /api/v1/actions/next-photo` | Show the next photo now |
+| `GET /api/v1/time-zones` | The time zones for quiet hours |
+| `GET /api/v1/tokens` | The API tokens, without their secrets. Session only |
+| `POST /api/v1/tokens` | Make a token: `{"name": "..."}`. The response has the secret. Session only |
+| `DELETE /api/v1/tokens/{id}` | Revoke a token. Session only |
 
 ## 5. Settings
 

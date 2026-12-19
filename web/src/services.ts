@@ -448,7 +448,7 @@ class LinkPanel {
   }
 }
 
-function copyRow(label: string, value: string): HTMLElement {
+export function copyRow(label: string, value: string): HTMLElement {
   const b = button('Copy', { class: 'btn secondary' }, icons.copy);
   b.onclick = async () => {
     try {
@@ -460,7 +460,10 @@ function copyRow(label: string, value: string): HTMLElement {
       r.selectNodeContents(code);
       sel?.removeAllRanges();
       sel?.addRange(r);
-      toast('Select the text and copy it', 'error');
+      // navigator.clipboard needs a secure origin. The frame serves plain
+      // HTTP on the local network, so use the old copy command.
+      if (document.execCommand('copy')) toast('Copied');
+      else toast('Select the text and copy it', 'error');
     }
   };
   const code = h('code', null, value);

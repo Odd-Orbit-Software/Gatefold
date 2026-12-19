@@ -236,7 +236,21 @@ The web UI receives each change from the frame at once, for example the end
 of a refresh. If the connection stops, the top bar shows "Connecting to the
 frame". The web UI connects again without your help.
 
+## API tokens
+
+A script, for example a home automation, can use the JSON API with a token.
+
+1. Open **Settings**.
+2. In **API tokens**, type a name for the script.
+3. Select **Make a token**.
+4. Select **Copy**, then put the token in the script. Gatefold does not show
+   the token again.
+
+To stop a script, select **Revoke** next to its token, then select it again.
+Select **Done** to remove the new token from the screen. A token cannot change the password or the tokens. Read
+`docs/usage/serve.md` for the API.
+
 ## Log out
 
 Open **Settings**, then select **Log out of this browser**. A password change
-logs out all other phones and computers.
+logs out all other phones and computers. It does not revoke the API tokens.
