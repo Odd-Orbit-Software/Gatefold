@@ -74,9 +74,9 @@
     Riso Print and Standard. Each has a landscape and a portrait version.
     `gatefold-render` draws the text after dithering, as solid pixels, with
     three static cuts of Archivo. rustybuzz shapes the text.
-  - Text in other scripts: Noto Sans for Greek and Cyrillic, Thai, Arabic,
-    Hebrew and Devanagari (embedded), and Noto Sans CJK from the system for
-    Japanese, Korean and Chinese. Right-to-left text uses the Unicode
+  - Text in other scripts. The program includes Noto Sans for Greek,
+    Cyrillic, Thai, Arabic, Hebrew and Devanagari. For Japanese, Korean and
+    Chinese, Gatefold reads Noto Sans CJK from the system. Right-to-left text uses the Unicode
     bidirectional algorithm. Chinese and Japanese lines break between
     characters. `install-pi.sh` installs `fonts-noto-cjk`. The rasterizer is
     now ab_glyph, which reads each glyph only when it is necessary.

@@ -46,9 +46,10 @@ same licence applies. Its full text is in `crates/gatefold-render/fonts/OFL.txt`
 
 ## Noto Sans
 
-The panel layouts use cuts of Noto Sans, Noto Sans Thai, Noto Sans Arabic,
-Noto Sans Hebrew and Noto Sans Devanagari
-(`crates/gatefold-render/fonts/noto/`), by the Noto Project Authors. The SIL
+The Noto Project Authors made Noto Sans and its script families. The panel
+layouts use cuts of Noto Sans and of Noto Sans Thai, Arabic, Hebrew and
+Devanagari.
+The cuts are in `crates/gatefold-render/fonts/noto/`. The SIL
 Open Font License, version 1.1, applies to them. The full licence is in
 `crates/gatefold-render/fonts/noto/OFL.txt`. For CJK text, Gatefold reads
 Noto Sans CJK from the system (the `fonts-noto-cjk` package). Gatefold does
