@@ -116,7 +116,9 @@ export interface State {
   quiet_until: number | null;
   /** Unix seconds: a button stopped now playing until this time. */
   photos_until: number | null;
-  last_button: { button: string; action: ButtonAction; at: number; done: boolean } | null;
+  /** Unix seconds: the address screen shows until this time. */
+  address_until: number | null;
+  last_button: { button: string; action: ButtonAction; at: number; done: boolean; closed_address: boolean } | null;
   current: { id: string; number: number; name: string } | null;
   photos: { total: number; ready: number; queued: number; failed: number };
 }

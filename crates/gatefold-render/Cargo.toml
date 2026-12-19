@@ -16,6 +16,7 @@ workspace = true
 ab_glyph = "0.2.33"
 gatefold-panel = { version = "0.1.0", path = "../gatefold-panel" }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+qrcode = { version = "0.15.0", default-features = false }
 rustybuzz = "0.20.1"
 thiserror = "2.0.21"
 tracing = "0.1.45"

@@ -258,6 +258,7 @@ const BUTTON_ACTIONS: { value: ButtonAction; name: string }[] = [
   { value: 'next_layout', name: 'Next now-playing layout' },
   { value: 'refresh', name: 'Refresh the screen' },
   { value: 'orientation', name: 'Change the orientation' },
+  { value: 'show_address', name: 'Show the web address and QR code' },
   { value: 'quiet_start', name: 'Start quiet hours now' },
   { value: 'quiet_stop', name: 'Stop quiet hours now' },
 ];
@@ -267,7 +268,11 @@ const WHY_NOT: Partial<Record<ButtonAction, string>> = {
   next: 'Next photo does nothing while now playing shows.',
   previous: 'Previous photo does nothing while now playing shows.',
   next_layout: 'Next now-playing layout works only when something plays.',
+  show_address: 'The frame has no network address now. Check its Wi-Fi.',
 };
+
+/** How long the letter of a pushed button stays black, in seconds. */
+const PUSH_LIT = 5;
 
 export function buttonActionName(a: ButtonAction): string {
   return BUTTON_ACTIONS.find(x => x.value === a)?.name ?? a;
@@ -438,7 +443,7 @@ export function settingsScreen(): Screen {
     }
 
     // Buttons
-    const buttons = group('Buttons', 'Each button on the side of the frame can do one action. After you push a button, its letter here is black for 10 minutes.');
+    const buttons = group('Buttons', 'Each button on the side of the frame can do one action. After you push a button, its letter here is black for a few seconds.');
     const last = data.state?.last_button;
     for (const letter of ['a', 'b', 'c', 'd'] as ButtonLetter[]) {
       const id = `button-${letter}`;
@@ -447,7 +452,7 @@ export function settingsScreen(): Screen {
         { id, onchange: () => void save({ buttons: { [letter]: sel.value as ButtonAction } }, buttons) },
         BUTTON_ACTIONS.map(a => h('option', { value: a.value, selected: s.buttons[letter] === a.value }, a.name)),
       );
-      const pushed = last && last.button.toLowerCase() === letter && Date.now() / 1000 - last.at < 600;
+      const pushed = last && last.button.toLowerCase() === letter && Date.now() / 1000 - last.at < PUSH_LIT;
       buttons.body.append(
         h(
           'div',
@@ -459,7 +464,7 @@ export function settingsScreen(): Screen {
     }
     if (last && Date.now() / 1000 - last.at < 600) {
       const what = buttonActionName(last.action);
-      const result = last.action === 'none' ? `Button ${last.button} has no action.` : last.done ? `Action: ${what}.` : (WHY_NOT[last.action] ?? `Gatefold cannot do “${what}” now.`);
+      const result = last.closed_address ? 'It closed the address screen.' : last.action === 'none' ? `Button ${last.button} has no action.` : last.done ? `Action: ${what}.` : (WHY_NOT[last.action] ?? `Gatefold cannot do “${what}” now.`);
       buttons.body.append(
         // Announce the line only when it is new, not at each minute.
         h('p', { class: 'help small', role: Date.now() / 1000 - last.at < 60 ? 'status' : undefined }, `Last push: button ${last.button}, ${agoText(last.at)}. ${result}`),
@@ -613,10 +618,12 @@ export function settingsScreen(): Screen {
     if (!s || !data.state) return;
     const push = data.state.last_button;
     const age = push ? Date.now() / 1000 - push.at : 1e9;
-    // The pushed letter and the "ago" text change each minute for 10 minutes.
+    // The pushed letter goes off after PUSH_LIT seconds. The "ago" text
+    // changes each minute for 10 minutes.
     window.clearTimeout(pushTimer);
-    if (age < 600) pushTimer = window.setTimeout(update, 60_000 - (age % 60) * 1000);
-    const key = JSON.stringify([s, data.photos?.length ?? 0, data.state.panel.refresh_times, push, age < 600 ? Math.floor(age / 60) : -1]);
+    if (age < PUSH_LIT) pushTimer = window.setTimeout(update, (PUSH_LIT - age) * 1000 + 50);
+    else if (age < 600) pushTimer = window.setTimeout(update, 60_000 - (age % 60) * 1000);
+    const key = JSON.stringify([s, data.photos?.length ?? 0, data.state.panel.refresh_times, push, age < PUSH_LIT, age < 600 ? Math.floor(age / 60) : -1]);
     if (key === lastKey) return;
     // Keep keyboard focus on the control that the owner used.
     const focused = document.activeElement as HTMLInputElement | null;

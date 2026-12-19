@@ -83,8 +83,9 @@ impl Canvas {
     }
 
     pub fn fill(&mut self, r: Rect, c: Colour) {
-        let x0 = r.x.max(0);
-        let y0 = r.y.max(0);
+        // A rect outside the canvas draws nothing.
+        let x0 = r.x.clamp(0, self.width as i32);
+        let y0 = r.y.clamp(0, self.height as i32);
         let x1 = r.right().min(self.width as i32);
         let y1 = r.bottom().min(self.height as i32);
         for y in y0..y1 {

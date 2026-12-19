@@ -542,8 +542,8 @@ Portrait: the square art is at the top, and the text is below it.
 ### 5.7 Physical buttons
 
 *Status 2026-12-19: the settings, the reader and the photo, quiet-hours,
-layout and orientation actions are done. Open: play or pause, and next and
-previous for media. The web address screen.*
+layout, orientation and web address actions are done. Open: play or
+pause, and next and previous for media.*
 
 The owner sets the action of each button (A, B, C, D) in Settings. Each
 button has its label and a menu of actions. The default for each button is

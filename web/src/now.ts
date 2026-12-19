@@ -7,11 +7,12 @@ import { agoText, catNo, clockText, plural, secondsText, speedInfo, untilText } 
 import { disc, icons } from './icons';
 import { busy, mark, toast, type Screen } from './ui';
 
-type Phase = 'empty' | 'preparing' | 'refreshing' | 'error' | 'playing' | 'showing';
+type Phase = 'empty' | 'preparing' | 'refreshing' | 'error' | 'address' | 'playing' | 'showing';
 
 function phase(s: State): Phase {
   if (s.refreshing) return 'refreshing';
   if (s.last_refresh && !s.last_refresh.ok) return 'error';
+  if (s.showing_now_playing && s.address_until) return 'address';
   if (s.showing_now_playing) return 'playing';
   if (s.photos.total === 0) return 'empty';
   if (!s.current_photo) return 'preparing';
@@ -23,6 +24,7 @@ const STATUS: Record<Phase, { mark: 'ok' | 'busy' | 'error' | 'off'; words: stri
   preparing: { mark: 'busy', words: 'Preparing the first photo' },
   refreshing: { mark: 'busy', words: 'Refreshing the panel' },
   error: { mark: 'error', words: 'The last refresh failed' },
+  address: { mark: 'ok', words: 'Showing the web address' },
   playing: { mark: 'ok', words: 'Showing what plays' },
   showing: { mark: 'ok', words: 'Showing your photos' },
 };
@@ -78,7 +80,9 @@ export function nowScreen(): Screen {
     // Ask for the displayed size: the server scales the dither smoothly.
     const width = Math.round((frame.clientWidth || 800) * Math.min(2, window.devicePixelRatio || 1));
     next.src = `/api/v1/preview/current.png?w=${width}&v=${encodeURIComponent(key)}`;
-    img.alt = s.showing_now_playing
+    img.alt = s.address_until
+      ? 'The web address and its QR code, as it shows on the frame'
+      : s.showing_now_playing
       ? s.now_playing
         ? `${s.now_playing.item.title}, as it shows on the frame`
         : 'What plays, as it shows on the frame'
@@ -188,6 +192,9 @@ export function nowScreen(): Screen {
     const rows: [string, Node | string][] = [];
     const q = data.settings?.quiet;
     const quiet = s.quiet !== 'off' && q;
+    if (s.address_until) {
+      rows.push(['Address screen', `Until ${clockText(s.address_until)} · Push a button to close it`]);
+    }
     const until = s.quiet_until ? clockText(s.quiet_until) : q ? q.end : '';
     if (quiet) {
       rows.push(['Quiet hours', s.quiet === 'all' ? `No refreshes until ${until}` : `No new photos until ${until}`]);
@@ -195,7 +202,9 @@ export function nowScreen(): Screen {
     if (s.photos_until) {
       rows.push(['Now playing', `Off until ${clockText(s.photos_until)} · Push the button again to turn it on`]);
     }
-    if (quiet && !s.showing_now_playing) {
+    if (s.address_until) {
+      rows.push(['Next photo', s.now_playing ? 'When playback stops' : 'After the address screen']);
+    } else if (quiet && !s.showing_now_playing) {
       // Nothing more: the quiet-hours row says when the slideshow continues.
     } else if (s.showing_now_playing) {
       rows.push(['Next photo', 'When playback stops']);
@@ -220,7 +229,11 @@ export function nowScreen(): Screen {
 
     const canNext = s.photos.ready > 0 && !s.refreshing && !s.showing_now_playing;
     nextBtn.disabled = !canNext;
-    nextBtn.title = s.showing_now_playing
+    nextBtn.title = s.address_until
+      ? s.now_playing
+        ? 'Photos come back when playback stops'
+        : 'Photos come back after the address screen'
+      : s.showing_now_playing
       ? 'Photos come back when playback stops'
       : s.refreshing
         ? 'Wait for the refresh to complete'

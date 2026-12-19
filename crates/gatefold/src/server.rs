@@ -88,6 +88,8 @@ pub struct ButtonPush {
     /// False if the action cannot work now, for example play or pause for
     /// a service that Gatefold cannot control.
     pub done: bool,
+    /// The push only closed the address screen.
+    pub closed_address: bool,
 }
 
 /// What the UI shows about the panel.
@@ -111,6 +113,8 @@ pub struct Status {
     pub quiet_until: Option<u64>,
     /// Unix seconds: a button stopped now playing until this time.
     pub photos_until: Option<u64>,
+    /// Unix seconds: the address screen shows until this time.
+    pub address_until: Option<u64>,
     pub last_button: Option<ButtonPush>,
     #[serde(skip)]
     frame: Option<(Arc<IndexedFrame>, Orientation)>,
@@ -167,11 +171,45 @@ enum Msg {
 /// "Show photos" stops now playing for this time.
 const SHOW_PHOTOS_FOR: Duration = Duration::from_secs(30 * 60);
 
+/// A button shows the address screen for this long.
+const ADDRESS_FOR: Duration = Duration::from_secs(5 * 60);
+
+/// The scene key of the address screen starts with this.
+const ADDRESS_KEY: &str = "address|";
+
+/// The web addresses of the frame: an IP address for the QR code, and the
+/// `.local` name. `None` when the frame has no network address.
+fn web_addresses(listen: SocketAddr) -> Option<(String, Option<String>)> {
+    let port = match listen.port() {
+        80 => String::new(),
+        p => format!(":{p}"),
+    };
+    let ip = if listen.ip().is_unspecified() {
+        // A UDP connect sends no packet. It only selects the interface
+        // of the default route, and gives its address.
+        let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+        socket.connect("192.0.2.1:9").ok()?;
+        socket.local_addr().ok()?.ip()
+    } else {
+        listen.ip()
+    };
+    let host = match ip {
+        std::net::IpAddr::V6(v6) => format!("[{v6}]"),
+        v4 => v4.to_string(),
+    };
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .ok()
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty() && n != "localhost" && !ip.is_loopback())
+        .map(|n| format!("http://{n}.local{port}"));
+    Some((format!("http://{host}{port}"), name))
+}
+
 // ------------------------------------------------------------------- serve
 
 pub async fn serve(options: ServeOptions, panel: Box<dyn Panel>) -> Result<()> {
     let (stop_tx, stop_rx) = watch::channel(false);
-    let (state, director) = start(&options.data, panel, stop_rx)?;
+    let (state, director) = start(&options.data, options.listen, panel, stop_rx)?;
     if options.buttons {
         let tx = state.director.clone();
         let chip = gatefold_panel::hal::Wiring::default().gpio_chip;
@@ -210,6 +248,7 @@ pub async fn serve(options: ServeOptions, panel: Box<dyn Panel>) -> Result<()> {
 /// Open the store, start the workers and the director loop.
 fn start(
     data: &std::path::Path,
+    listen: SocketAddr,
     panel: Box<dyn Panel>,
     stopping: watch::Receiver<bool>,
 ) -> Result<(AppState, tokio::task::JoinHandle<()>)> {
@@ -254,6 +293,7 @@ fn start(
         profile,
         accounts: state.accounts.clone(),
         pending: HashMap::new(),
+        listen,
     };
     let director = tokio::spawn(director_loop(rx, lp, changes));
     let _ = state.director.send(Msg::PhotosChanged);
@@ -292,6 +332,7 @@ struct Loop {
     profile: Arc<PanelProfile>,
     accounts: Arc<Accounts>,
     pending: HashMap<u64, Pending>,
+    listen: SocketAddr,
 }
 
 /// Look at the accounts at least this often, so that the grace period of a
@@ -313,6 +354,10 @@ async fn director_loop(
     // A button can start or stop quiet hours until the next end or start.
     let mut quiet_override: Option<(gatefold_core::Hold, jiff::Timestamp)> = None;
     let mut photos_until: Option<(Instant, u64)> = None;
+    // The address screen: until when, and its scene key.
+    let mut address: Option<(Instant, u64, String)> = None;
+    // The address screen ended: draw the photo again, also in quiet hours.
+    let mut address_ended = false;
     let mut check = tokio::time::interval(PLAYBACK_CHECK);
     check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -349,6 +394,12 @@ async fn director_loop(
             Msg::Button(button) => {
                 let settings = lp.store.settings();
                 let action = settings.buttons.action(button);
+                // While the address screen shows, a push only closes it.
+                let closed_address = address.is_some() && action != ButtonAction::None;
+                if closed_address {
+                    address = None;
+                    address_ended = true;
+                }
                 let wall = jiff::Timestamp::now();
                 let playing = lp
                     .accounts
@@ -356,6 +407,7 @@ async fn director_loop(
                     .filter(|_| director.showing_scene());
                 let mut done = true;
                 let event = match action {
+                    _ if closed_address => Event::Tick,
                     ButtonAction::None => Event::Tick,
                     ButtonAction::Next | ButtonAction::Previous | ButtonAction::PlayPause
                         if playing.is_some() =>
@@ -425,17 +477,30 @@ async fn director_loop(
                             Event::Tick
                         }
                     }
-                    ButtonAction::ShowAddress => {
-                        done = false;
-                        Event::Tick
-                    }
+                    ButtonAction::ShowAddress => match web_addresses(lp.listen) {
+                        Some((url, other)) => {
+                            let key = format!(
+                                "{ADDRESS_KEY}{:?}|{url}|{}",
+                                settings.orientation,
+                                other.unwrap_or_default()
+                            );
+                            address =
+                                Some((now + ADDRESS_FOR, unix_now() + ADDRESS_FOR.as_secs(), key));
+                            Event::Tick
+                        }
+                        None => {
+                            done = false;
+                            Event::Tick
+                        }
+                    },
                 };
-                tracing::info!(button = %button.letter(), ?action, done, "button");
+                tracing::info!(button = %button.letter(), ?action, done, closed_address, "button");
                 lp.status.write().expect("status lock").last_button = Some(ButtonPush {
                     button: button.letter(),
                     action,
                     at: unix_now(),
                     done,
+                    closed_address,
                 });
                 event
             }
@@ -457,7 +522,13 @@ async fn director_loop(
         if photos_until.is_some_and(|(until, _)| now >= until) {
             photos_until = None;
         }
+        if address.as_ref().is_some_and(|(until, _, _)| now >= *until) {
+            address = None;
+            address_ended = true;
+        }
+        // The address screen shows also in quiet hours: the owner asked.
         let new_hold = match quiet_override {
+            _ if address.is_some() => gatefold_core::Hold::Off,
             Some((h, _)) => h,
             None => lp.store.settings().quiet.hold_at(wall),
         };
@@ -468,14 +539,25 @@ async fn director_loop(
             lp.apply(&mut director, effects).await;
         }
         // The scene first: when something plays, it has the screen.
-        let info = crate::scene::info(
-            lp.accounts.now_playing().as_ref(),
-            &lp.store.settings(),
-            &lp.profile,
-        )
-        .filter(|_| photos_until.is_none());
+        let info = match &address {
+            Some((_, _, key)) => Some(gatefold_core::SceneInfo::new(key.clone())),
+            None => crate::scene::info(
+                lp.accounts.now_playing().as_ref(),
+                &lp.store.settings(),
+                &lp.profile,
+            )
+            .filter(|_| photos_until.is_none()),
+        };
+        let scene_after = info.is_some();
         let effects = director.handle(Event::NowPlaying(info), now);
         lp.apply(&mut director, effects).await;
+        // After the address screen, show the photo again. Quiet hours do not
+        // stop this, so the code does not stay on the screen all night.
+        let event = match event {
+            Event::Tick if std::mem::take(&mut address_ended) && !scene_after => Event::Redraw,
+            e => e,
+        };
+        address_ended = false;
         let effects = director.handle(event, now);
         lp.apply(&mut director, effects).await;
         let next = director
@@ -493,6 +575,7 @@ async fn director_loop(
             };
             st.quiet_until = quiet_override.map(|(_, t)| t.as_second().max(0) as u64);
             st.photos_until = photos_until.map(|(_, u)| u);
+            st.address_until = address.as_ref().map(|(_, u, _)| *u);
         }
         changes.send_modify(|v| *v += 1);
     }
@@ -552,6 +635,23 @@ impl Loop {
         Ok((frame, kind))
     }
 
+    /// Draw the address screen for its scene key.
+    async fn address_frame(&self, key: &str) -> Result<IndexedFrame> {
+        let mut parts = key.trim_start_matches(ADDRESS_KEY).splitn(3, '|');
+        let (_, url, other) = (parts.next(), parts.next(), parts.next());
+        let a = gatefold_render::address::Address {
+            url: url.context("no address")?.to_string(),
+            other: other.filter(|o| !o.is_empty()).map(str::to_string),
+            minutes: (ADDRESS_FOR.as_secs() / 60) as u32,
+        };
+        let profile = self.profile.clone();
+        let orientation = self.store.settings().orientation.render();
+        Ok(tokio::task::spawn_blocking(move || {
+            gatefold_render::address::render(&a, &profile, orientation)
+        })
+        .await?)
+    }
+
     async fn run_effects(&mut self, effects: Vec<Effect>) -> Vec<u64> {
         let mut failed = Vec::new();
         for effect in effects {
@@ -561,6 +661,10 @@ impl Loop {
                 Effect::ShowPhoto { request, photo } => {
                     let f = self.photo_frame(&photo, orientation).await;
                     (request, Some(photo), f, settings.refresh.photos.panel())
+                }
+                Effect::ShowNowPlaying { request, scene } if scene.starts_with(ADDRESS_KEY) => {
+                    let f = self.address_frame(&scene).await;
+                    (request, None, f, settings.refresh.now_playing.panel())
                 }
                 Effect::ShowNowPlaying { request, scene } => {
                     let t = Instant::now();
@@ -1816,6 +1920,15 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn the_web_address_leaves_out_port_80() {
+        let (url, name) = web_addresses("127.0.0.1:80".parse().unwrap()).unwrap();
+        assert_eq!(url, "http://127.0.0.1");
+        assert_eq!(name, None, "no .local name for a loopback address");
+        let (url, _) = web_addresses("[fd00::1]:8080".parse().unwrap()).unwrap();
+        assert_eq!(url, "http://[fd00::1]:8080");
+    }
+
     async fn call(app: &Router, mut req: Request<Body>) -> (StatusCode, serde_json::Value) {
         if let Some(c) = COOKIE.get() {
             req.headers_mut().insert(header::COOKIE, c.parse().unwrap());
@@ -1879,7 +1992,13 @@ mod tests {
             dir.path().join("panel.png"),
         );
         let (_stop, stopping) = watch::channel(false);
-        let (state, director) = start(&dir.path().join("data"), Box::new(sim), stopping).unwrap();
+        let (state, director) = start(
+            &dir.path().join("data"),
+            "127.0.0.1:8080".parse().unwrap(),
+            Box::new(sim),
+            stopping,
+        )
+        .unwrap();
         let app = router(state.clone());
 
         // Without a session, the API refuses.
@@ -2045,7 +2164,13 @@ mod tests {
             dir.path().join("panel.png"),
         );
         let (_stop, stopping) = watch::channel(false);
-        let (state, director) = start(&dir.path().join("data"), Box::new(sim), stopping).unwrap();
+        let (state, director) = start(
+            &dir.path().join("data"),
+            "127.0.0.1:8080".parse().unwrap(),
+            Box::new(sim),
+            stopping,
+        )
+        .unwrap();
         let app = router(state.clone());
         for (uri, mime) in [
             ("/", "text/html; charset=utf-8"),

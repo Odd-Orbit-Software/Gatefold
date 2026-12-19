@@ -276,13 +276,20 @@ action.
 | Next now-playing layout | Changes to the next layout for what plays now: music, audiobooks, podcasts, or films and TV. Gatefold saves the layout in Settings |
 | Refresh the screen | Draws the current picture again, for example to clear a ghost image |
 | Change the orientation | Changes between landscape and portrait. Turn the frame first |
+| Show the web address and QR code | Shows the web address of the frame and a QR code for 5 minutes. Scan the code with the camera of a phone to open the web UI |
 | Start quiet hours now | Quiet hours start now and stop at the end time |
 | Stop quiet hours now | Quiet hours stop now and start again at the start time |
 
-When you push a button, its letter is black in Settings for 10 minutes.
+When you push a button, its letter is black in Settings for 5 seconds.
 Thus you can find each button on the frame. The line under the menus tells
 you if Gatefold cannot do the action now, and why. For example, **Next
 now-playing layout** does nothing when nothing plays.
+
+The address screen shows also during quiet hours. While it shows, a push
+of any button closes it, and the frame shows the photo again. The phone
+must be on the same network as the frame. The code holds the IP address of
+the frame. The screen also shows the `.local` name, for example
+`gatefold.local:8080`.
 
 A refresh takes 14 to 26 seconds. If you push a button during a refresh,
 Gatefold does the action after the refresh.

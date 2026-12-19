@@ -187,7 +187,7 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `now_playing.audiobook` | `listing`, `shelf`: the layout for audiobooks | `listing` |
 | `now_playing.podcast` | `ticket`, `listing`: the layout for podcast episodes | `ticket` |
 | `now_playing.video` | `pick`, `one-sheet`, `rental`: the layout for films and TV episodes | `pick` |
-| `buttons.a` to `buttons.d` | `none`, `next`, `previous`, `show_photos`, `next_layout`, `refresh`, `quiet_start`, `quiet_stop`, `orientation` | `none` |
+| `buttons.a` to `buttons.d` | `none`, `next`, `previous`, `show_photos`, `next_layout`, `refresh`, `quiet_start`, `quiet_stop`, `orientation`, `show_address` | `none` |
 | `quiet.enabled` | `true`, `false`: use quiet hours | `false` |
 | `quiet.start` | A time as `HH:MM`, 24-hour | `23:00` |
 | `quiet.end` | A time as `HH:MM`. An end before the start is on the next day | `07:00` |

@@ -4,6 +4,21 @@
 
 ### Added
 
+- A button action that shows the web address and a QR code on the panel
+  for 5 minutes. The code holds the IP address. The screen also shows the
+  `.local` name. It shows also in quiet hours. While it shows, a push of
+  any button closes it, and the photo draws again.
+  - The pushed letter in Settings now goes off after 5 seconds. The "Last
+    push" line stays for 10 minutes.
+  - Desktop checks: render tests (QR size, both orientations), zbarimg
+    decodes the code on the simulator panel in both orientations. Open,
+    close, and close by another button, also in quiet hours, on a local
+    server.
+  - Pi checks: the owner pushed each button, and Settings showed its
+    letter.
+  - `Canvas::fill` no longer panics for a rect that starts after the right
+    or bottom edge of the canvas.
+
 - Side buttons. Settings has a Buttons group with a menu of actions for
   each button (A to D). The default is no action.
   - Photo actions: next photo, previous photo, show photos for 30 minutes.
