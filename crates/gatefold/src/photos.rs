@@ -131,13 +131,93 @@ pub fn thumb_file(o: Orientation) -> String {
     format!("thumb-{}.png", o.suffix())
 }
 
+/// The JPEG that `heif-dec` writes. The worker deletes it after it reads it.
+const HEIF_TEMP: &str = "heif-decode.jpg";
+
+/// `heif-dec` must finish in this time. A 48 MP photo takes about 20 s on
+/// the Pi Zero 2 W.
+const HEIF_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+
+/// True if the file is HEIF (HEIC from a phone, or a HEIF still image):
+/// an ISO media `ftyp` box with a HEIF brand.
+pub fn is_heif(path: &std::path::Path) -> bool {
+    let mut head = [0u8; 12];
+    let ok = std::fs::File::open(path)
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))
+        .is_ok();
+    ok && heif_brand(&head)
+}
+
+fn heif_brand(head: &[u8]) -> bool {
+    head.len() >= 12
+        && &head[4..8] == b"ftyp"
+        && matches!(
+            &head[8..12],
+            b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" | b"mif1" | b"msf1"
+        )
+}
+
+/// Decode a HEIF file with `heif-dec` (Debian package libheif-examples) into
+/// a JPEG, and return its bytes. `heif-dec` applies the rotation of the
+/// photo and sets the EXIF orientation of the JPEG to 1, so the photo is
+/// not turned twice. It runs as a separate process, so its memory goes back
+/// to the system when it stops.
+fn heif_to_jpeg(input: &std::path::Path, temp: &std::path::Path) -> Result<Vec<u8>> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("heif-dec")
+        .arg("--quiet")
+        .args(["-q", "95"])
+        .arg(input)
+        .arg(temp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => anyhow::anyhow!(
+                "HEIC photos need heif-dec. Install the libheif-examples package"
+            ),
+            _ => anyhow::Error::from(e).context("starting heif-dec"),
+        })?;
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if started.elapsed() > HEIF_TIMEOUT {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = std::fs::remove_file(temp);
+            anyhow::bail!("heif-dec did not finish in {} s", HEIF_TIMEOUT.as_secs());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    if !status.success() {
+        let mut err = String::new();
+        if let Some(mut e) = child.stderr.take() {
+            let _ = std::io::Read::read_to_string(&mut e, &mut err);
+        }
+        let _ = std::fs::remove_file(temp);
+        let err = err.lines().next().unwrap_or("").trim().to_string();
+        anyhow::bail!("heif-dec cannot decode this photo: {err}");
+    }
+    let bytes = std::fs::read(temp).context("reading the decoded HEIC photo");
+    let _ = std::fs::remove_file(temp);
+    bytes
+}
+
 /// Returns `Ok(false)` if the photo no longer exists.
 fn process(store: &Store, profile: &PanelProfile, id: &str) -> Result<bool> {
     let Some(meta) = store.update_photo(id, |m| m.status = PhotoStatus::Processing)? else {
         return Ok(false);
     };
     let dir = store.photo_dir(id);
-    let bytes = std::fs::read(dir.join("original")).context("reading the original")?;
+    let original = dir.join("original");
+    let bytes = if is_heif(&original) {
+        heif_to_jpeg(&original, &dir.join(HEIF_TEMP))?
+    } else {
+        std::fs::read(&original).context("reading the original")?
+    };
     let image = gatefold_render::prepare(&bytes, profile)?;
     drop(bytes);
     let source = dir.join(SOURCE_FILE);
@@ -181,4 +261,46 @@ fn process(store: &Store, profile: &PanelProfile, id: &str) -> Result<bool> {
             .unwrap_or(0);
     })?;
     Ok(done.is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_heif_brands() {
+        let mut head = *b"\0\0\0\x18ftypheic";
+        assert!(heif_brand(&head));
+        head[8..12].copy_from_slice(b"mif1");
+        assert!(heif_brand(&head));
+        // AVIF and MP4 are not HEIF stills for heif-dec here.
+        head[8..12].copy_from_slice(b"avif");
+        assert!(!heif_brand(&head));
+        head[8..12].copy_from_slice(b"isom");
+        assert!(!heif_brand(&head));
+        assert!(!heif_brand(b"\xff\xd8\xff\xe0JFIF"));
+    }
+
+    /// Needs heif-enc and heif-dec (libheif). Run with `--ignored`.
+    #[test]
+    #[ignore]
+    fn heif_dec_decodes_a_photo() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("in.png");
+        let img = image::RgbImage::from_pixel(60, 40, image::Rgb([200, 30, 30]));
+        img.save(&png).unwrap();
+        let heic = dir.path().join("in.heic");
+        let ok = std::process::Command::new("heif-enc")
+            .arg(&png)
+            .arg("-o")
+            .arg(&heic)
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        assert!(is_heif(&heic));
+        let bytes = heif_to_jpeg(&heic, &dir.path().join(HEIF_TEMP)).unwrap();
+        let out = gatefold_render::decode(&bytes, &gatefold_render::DecodeLimits::for_target(30, 20)).unwrap();
+        assert_eq!(out.dimensions(), (60, 40));
+        assert!(!dir.path().join(HEIF_TEMP).exists());
+    }
 }

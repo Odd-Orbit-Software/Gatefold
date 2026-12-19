@@ -85,7 +85,7 @@ curl -c jar -H 'content-type: application/json' \
 
 Then add `-b jar` to each command below.
 
-Upload photos (JPEG, PNG or WebP, 50 MB at most for each file):
+Upload photos (JPEG, PNG, WebP or HEIC, 50 MB at most for each file):
 
 ```sh
 curl -F file=@beach.jpg -F file=@garden.png http://127.0.0.1:8080/api/v1/photos

@@ -8,7 +8,7 @@ import { icons } from './icons';
 import { mark, toast, type Screen } from './ui';
 
 export const MAX_UPLOAD = 50 * 1024 * 1024;
-const ACCEPT = 'image/jpeg,image/png,image/webp';
+const ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';
 
 export function thumbUrl(p: Photo, o: Orientation): string {
   return `/api/v1/photos/${p.id}/thumb.png?orientation=${o}&v=${imageVersion(p)}`;
@@ -131,7 +131,7 @@ export function photosScreen(): Screen {
         empty,
         svg(icons.photos),
         h('h2', null, 'No photos yet'),
-        h('p', { class: 'mute' }, 'Add photos from your phone or computer: JPEG, PNG or WebP, up to 50 MB each. Gatefold prepares each photo for the panel, then shows them one after another.'),
+        h('p', { class: 'mute' }, 'Add photos from your phone or computer: JPEG, PNG, WebP or HEIC, up to 50 MB each. Gatefold prepares each photo for the panel, then shows them one after another.'),
         uploadButton(send, 'Choose photos'),
       );
     }

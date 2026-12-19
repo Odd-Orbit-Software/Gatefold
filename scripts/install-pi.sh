@@ -7,6 +7,10 @@
 # unit, and starts the service. Prepare SPI and I²C first
 # (docs/usage/pi-setup.md).
 set -eu
+# HEIC photos need heif-dec.
+if command -v apt-get >/dev/null 2>&1 && ! command -v heif-dec >/dev/null 2>&1; then
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends libheif-examples || echo "libheif-examples did not install: HEIC photos fail"
+fi
 # Japanese, Korean and Chinese text on the panel needs Noto Sans CJK.
 if command -v apt-get >/dev/null 2>&1 && [ ! -e /usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc ]; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends fonts-noto-cjk || echo "fonts-noto-cjk did not install: CJK text shows as boxes"

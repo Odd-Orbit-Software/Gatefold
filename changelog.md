@@ -4,6 +4,18 @@
 
 ### Added
 
+- HEIC upload. The photo worker runs `heif-dec` (Debian package
+  `libheif-examples`) in a separate process. It writes a JPEG, and the
+  usual pipeline continues from that JPEG. The install script installs the
+  package. If `heif-dec` is missing, the photo fails with a message that
+  names the package.
+  - Desktop checks: a test of the HEIF brands. A test with libheif encodes
+    a photo with `heif-enc` and decodes it with `heif-dec`. By hand: a
+    JPEG with EXIF orientation 6 became HEIC with a 270° rotation, and
+    `heif-dec` wrote it upright with orientation 1.
+  - Pi checks: the install script installed `heif-dec` 1.23.7. A 12 MP
+    HEIC decoded in 11.9 s with a peak of 100 MB in `heif-dec`.
+
 - Quiet hours (`quiet` in the settings, off by default). From the start time
   to the end time (default 23:00 to 07:00), the slideshow stops. A switch
   also holds now playing. A photo that the owner selects still shows. The

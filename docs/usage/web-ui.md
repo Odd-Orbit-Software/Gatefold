@@ -30,8 +30,9 @@ computer, they are at the top.
 1. Open **Photos**.
 2. Tap **Add photos** and select one or more photos.
 
-Gatefold accepts JPEG, PNG and WebP files of 50 MB or less. An iPhone
-changes HEIC photos to JPEG when it sends them. Gatefold prepares each photo
+Gatefold accepts JPEG, PNG, WebP and HEIC files of 50 MB or less. HEIC
+photos need the `heif-dec` program. The install script installs it (Debian
+package `libheif-examples`). Gatefold prepares each photo
 for the panel in about 12 seconds on a Pi Zero 2 W. During this time, the
 photo shows "Preparing".
 

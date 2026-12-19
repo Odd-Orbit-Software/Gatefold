@@ -8,7 +8,9 @@ panel. Later, it will also draw the now-playing layouts. It uses
 
 `render_photo(bytes, profile, orientation, fit, dither)` does these steps:
 
-1. **Decode** (`decode.rs`): JPEG, PNG or WebP. HEIC comes later.
+1. **Decode** (`decode.rs`): JPEG, PNG or WebP. For HEIC, the photo worker
+   (`crates/gatefold/src/photos.rs`) first runs `heif-dec`, which writes a
+   JPEG at quality 95. Then this step decodes the JPEG.
    - The decoder refuses images with a side longer than 12,000 px. It can
      allocate 200 MB at most.
    - It applies the EXIF orientation.

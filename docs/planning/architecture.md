@@ -274,7 +274,7 @@ The browser UI uses a session cookie (password login). Scripts use
 | Render work area: RGB8 canvas 1600×1200 + two error-diffusion rows | ~6 MB |
 | Art during decode (≤1200 px) | ~5 MB |
 | Photo decode, JPEG scaled to ≤2× target | ≤ ~25 MB |
-| HEIC decode (libheif cannot decode at a smaller scale) | ~36 MB at 12 MP, up to ~150 MB at 48 MP. One at a time, with a pixel limit |
+| HEIC decode in `heif-dec`, a separate process (libheif cannot decode at a smaller scale) | Measured on the Pi: 100 MB peak and 12 s for a 12 MP photo. Approximately 300 MB at 48 MP. One at a time. Then Gatefold decodes the JPEG that `heif-dec` wrote, with the same limits as an upload |
 | **Normal use** | **~40–60 MB**. Peak during a large HEIC upload: ~200 MB |
 
 ## 9. Build, deploy, update

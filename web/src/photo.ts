@@ -164,7 +164,7 @@ export function photoScreen(id: string): Screen {
         'div',
         { class: 'notice error', role: 'alert' },
         mark('error'),
-        h('div', null, h('strong', null, 'Gatefold cannot use this file.'), h('p', { class: 'small' }, p.error ? sentence(p.error) : 'The file is not a photo that Gatefold can read.', ' Delete it, then upload a JPEG, PNG or WebP file.')),
+        h('div', null, h('strong', null, 'Gatefold cannot use this file.'), h('p', { class: 'small' }, p.error ? sentence(p.error) : 'The file is not a photo that Gatefold can read.', ' Delete it, then upload a JPEG, PNG, WebP or HEIC file.')),
       );
     } else if (settings.slideshow.fit === 'fit') {
       crop = h(
