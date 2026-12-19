@@ -1,18 +1,19 @@
 // Now: what is on the frame, the live state in words, and the next photo.
 
-import { api, type State } from './api';
+import { api, type MediaKind, type State } from './api';
 import { data, everySecond } from './data';
 import { h, replace, svg } from './dom';
 import { agoText, catNo, clockText, plural, secondsText, speedInfo, untilText } from './format';
 import { disc, icons } from './icons';
 import { busy, mark, toast, type Screen } from './ui';
 
-type Phase = 'empty' | 'preparing' | 'refreshing' | 'error' | 'showing';
+type Phase = 'empty' | 'preparing' | 'refreshing' | 'error' | 'playing' | 'showing';
 
 function phase(s: State): Phase {
   if (s.refreshing) return 'refreshing';
-  if (s.photos.total === 0) return 'empty';
   if (s.last_refresh && !s.last_refresh.ok) return 'error';
+  if (s.showing_now_playing) return 'playing';
+  if (s.photos.total === 0) return 'empty';
   if (!s.current_photo) return 'preparing';
   return 'showing';
 }
@@ -22,8 +23,15 @@ const STATUS: Record<Phase, { mark: 'ok' | 'busy' | 'error' | 'off'; words: stri
   preparing: { mark: 'busy', words: 'Preparing the first photo' },
   refreshing: { mark: 'busy', words: 'Refreshing the panel' },
   error: { mark: 'error', words: 'The last refresh failed' },
+  playing: { mark: 'ok', words: 'Showing what plays' },
   showing: { mark: 'ok', words: 'Showing your photos' },
 };
+
+/** For kinds that have no panel layout yet: a note that says so. */
+function laterNote(kind: MediaKind): HTMLElement | null {
+  const what = kind === 'podcast_episode' ? 'podcasts' : kind === 'movie' || kind === 'tv_episode' ? 'films and TV' : null;
+  return what ? h('span', { class: 'small mute' }, `The frame shows photos until the layouts for ${what} come.`) : null;
+}
 
 export function nowScreen(): Screen {
   const img = h('img', { alt: '', decoding: 'async' });
@@ -56,8 +64,8 @@ export function nowScreen(): Screen {
   let lastPhase: Phase | null = null;
 
   function setImage(s: State): void {
-    const key = `${s.current_photo}-${s.shown_at}-${s.orientation}`;
-    if (!s.current_photo) {
+    const key = `${s.showing_now_playing ? 'np' : s.current_photo}-${s.shown_at}-${s.orientation}`;
+    if (!s.current_photo && !s.showing_now_playing) {
       img.hidden = true;
       shownKey = '';
       return;
@@ -75,7 +83,13 @@ export function nowScreen(): Screen {
     // Ask for the displayed size: the server scales the dither smoothly.
     const width = Math.round((frame.clientWidth || 800) * Math.min(2, window.devicePixelRatio || 1));
     next.src = `/api/v1/preview/current.png?w=${width}&v=${encodeURIComponent(key)}`;
-    img.alt = s.current ? `${catNo(s.current.number)}, ${s.current.name}, as it shows on the frame` : 'The photo on the frame';
+    img.alt = s.showing_now_playing
+      ? s.now_playing
+        ? `${s.now_playing.item.title}, as it shows on the frame`
+        : 'What plays, as it shows on the frame'
+      : s.current
+        ? `${catNo(s.current.number)}, ${s.current.name}, as it shows on the frame`
+        : 'The photo on the frame';
   }
 
   function renderBand(s: State): void {
@@ -92,7 +106,7 @@ export function nowScreen(): Screen {
     }
     const words = band.querySelector('.words')!;
     const incoming = data.photos?.find(p => p.id === r.photo);
-    const what = incoming ? `${catNo(incoming.number)} next` : 'Next photo';
+    const what = r.now_playing ? 'Now playing' : incoming ? `${catNo(incoming.number)} next` : 'Next photo';
     words.textContent = left > 1 ? `${what} · about ${Math.ceil(left)} s` : `${what} · almost done`;
     (band.querySelector('.bar i') as HTMLElement).style.transform = `scaleX(${fraction})`;
     (band.querySelector('.disc') as SVGElement).style.setProperty('--rpm-period', `${speedInfo(r.speed).period}s`);
@@ -131,7 +145,7 @@ export function nowScreen(): Screen {
       replace(status, mark(st.mark), st.words);
     }
 
-    if (s.current) {
+    if (s.current && !s.showing_now_playing) {
       replace(title, h('div', { class: 'cat cat-xl' }, catNo(s.current.number)), h('p', { class: 'name' }, s.current.name));
     } else {
       replace(title);
@@ -167,7 +181,7 @@ export function nowScreen(): Screen {
               h('p', { class: 'status-line small' }, mark(np.paused ? 'busy' : 'ok'), np.paused ? `Paused on ${np.provider_name}` : `Playing on ${np.provider_name}`),
               h('strong', null, np.item.title),
               np.item.subtitle ? h('span', null, np.item.subtitle) : null,
-              h('span', { class: 'small mute' }, 'The frame shows photos until the now-playing layouts come in the next release.'),
+              laterNote(np.item.kind),
             ),
           ),
         );
@@ -178,7 +192,9 @@ export function nowScreen(): Screen {
     }
 
     const rows: [string, Node | string][] = [];
-    if (s.refreshing) {
+    if (s.showing_now_playing) {
+      rows.push(['Next photo', 'When playback stops']);
+    } else if (s.refreshing) {
       rows.push(['Next photo', 'After this refresh']);
     } else if (s.next_photo_at && s.photos.ready > 1) {
       rows.push(['Next photo', `${untilText(s.next_photo_at)} · ${clockText(s.next_photo_at)}`]);
@@ -197,12 +213,18 @@ export function nowScreen(): Screen {
     rows.push(['Frame', `${s.orientation === 'portrait' ? 'Portrait' : 'Landscape'} · ${s.panel.width} × ${s.panel.height}`]);
     replace(credits, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
 
-    const canNext = s.photos.ready > 0 && !s.refreshing;
+    const canNext = s.photos.ready > 0 && !s.refreshing && !s.showing_now_playing;
     nextBtn.disabled = !canNext;
-    nextBtn.title = s.refreshing ? 'Wait for the refresh to complete' : s.photos.ready ? '' : 'Add a photo first';
+    nextBtn.title = s.showing_now_playing
+      ? 'Photos come back when playback stops'
+      : s.refreshing
+        ? 'Wait for the refresh to complete'
+        : s.photos.ready
+          ? ''
+          : 'Add a photo first';
     allLink.textContent = s.photos.total ? `All ${plural(s.photos.total, 'photo')}` : 'Add photos';
 
-    if (lastPhase === 'refreshing' && p === 'showing') {
+    if (lastPhase === 'refreshing' && (p === 'showing' || p === 'playing')) {
       img.animate?.([{ opacity: 0.4 }, { opacity: 1 }], { duration: 500, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
     }
     lastPhase = p;

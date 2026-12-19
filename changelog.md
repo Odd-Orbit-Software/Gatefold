@@ -70,7 +70,14 @@
   - The crate sets the priority. Drag a record, or use the arrow keys.
   - Secrets are in `secrets.bin`, encrypted with XChaCha20-Poly1305.
   - The Now screen shows the account that has the frame, with the art.
-    The panel shows photos until the now-playing layouts come.
+  - Music now shows on the panel, in four layouts: Tour Bill, Centre Label,
+    Riso Print and Standard. Each has a landscape and a portrait version.
+    `gatefold-render` draws the text after dithering, as solid pixels, with
+    three static cuts of Archivo. rustybuzz shapes the text.
+  - The Director has a now-playing scene. It waits 3 s after a change, and
+    shows the interrupted photo again when playback stops.
+  - `cargo run -p gatefold-render --example nowplaying -- OUT [COVER]`
+    writes a preview of each layout.
   - When the frame cannot find the name of a server, the login step says
     so and tells you what to change. Each login step that fails goes to
     the service log.

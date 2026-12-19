@@ -101,6 +101,8 @@ pub struct Accounts {
     changes: Arc<watch::Sender<u64>>,
     /// The last art fetched for each account: (item id, bytes).
     art: Mutex<HashMap<String, CachedArt>>,
+    /// Notified after each change that can change what the screen shows.
+    playback: Arc<tokio::sync::Notify>,
 }
 
 fn unix_now() -> u64 {
@@ -218,6 +220,7 @@ impl Accounts {
             http,
             changes,
             art: Mutex::new(HashMap::new()),
+            playback: Arc::new(tokio::sync::Notify::new()),
         }))
     }
 
@@ -244,6 +247,12 @@ impl Accounts {
 
     fn bump(&self) {
         self.changes.send_modify(|n| *n += 1);
+        self.playback.notify_one();
+    }
+
+    /// Notified after each change that can change what the screen shows.
+    pub fn playback(&self) -> Arc<tokio::sync::Notify> {
+        self.playback.clone()
     }
 
     fn linked(&self, id: &str) -> Option<Linked> {

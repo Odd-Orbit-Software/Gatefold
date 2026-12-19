@@ -14,6 +14,7 @@ export interface AuthStatus {
 
 export interface RefreshInfo {
   photo: string;
+  now_playing: boolean;
   ok: boolean;
   skipped: boolean;
   error: string | null;
@@ -104,8 +105,9 @@ export interface State {
   };
   orientation: Orientation;
   current_photo: string | null;
+  showing_now_playing: boolean;
   shown_at: number | null;
-  refreshing: { photo: string; started_ms: number; expected_seconds: number; speed: Speed } | null;
+  refreshing: { photo: string; now_playing: boolean; started_ms: number; expected_seconds: number; speed: Speed } | null;
   next_photo_at: number | null;
   last_refresh: RefreshInfo | null;
   current: { id: string; number: number; name: string } | null;

@@ -203,7 +203,7 @@ export function settingsScreen(): Screen {
     );
 
     // Layout
-    const layout = group('Now-playing layout', 'What the frame shows when music plays. Services come in the next release.');
+    const layout = group('Now-playing layout', 'What the frame shows when music plays. Link a service in Services.');
     layout.body.append(
       h(
         'div',

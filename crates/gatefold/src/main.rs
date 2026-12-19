@@ -6,6 +6,7 @@
 mod accounts;
 mod auth;
 mod photos;
+mod scene;
 mod server;
 mod store;
 

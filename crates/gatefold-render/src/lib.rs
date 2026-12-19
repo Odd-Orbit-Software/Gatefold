@@ -11,9 +11,13 @@
 //!
 //! [`render_photo`] runs the three steps for one panel and orientation.
 
+pub mod canvas;
 pub mod decode;
 pub mod dither;
 pub mod fit;
+pub mod ink;
+pub mod nowplaying;
+pub mod text;
 pub mod tone;
 
 use gatefold_panel::{IndexedFrame, PanelProfile};

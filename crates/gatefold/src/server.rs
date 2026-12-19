@@ -66,8 +66,11 @@ pub struct AppState {
 /// What the UI shows about the panel.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Status {
-    /// The photo on the panel.
+    /// The photo on the panel. While a now-playing scene shows, the photo
+    /// that the scene interrupted.
     pub current_photo: Option<String>,
+    /// True when the panel shows a now-playing scene.
+    pub showing_now_playing: bool,
     /// Unix seconds of the last successful refresh.
     pub shown_at: Option<u64>,
     /// The refresh that the panel works on now.
@@ -84,7 +87,9 @@ pub struct Status {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Refreshing {
+    /// The photo, or empty for a now-playing scene.
     pub photo: String,
+    pub now_playing: bool,
     /// Unix milliseconds.
     pub started_ms: u64,
     /// The expected time of this refresh, from the panel profile.
@@ -94,7 +99,9 @@ pub struct Refreshing {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct RefreshInfo {
+    /// The photo, or empty for a now-playing scene.
     pub photo: String,
+    pub now_playing: bool,
     pub ok: bool,
     pub skipped: bool,
     pub error: Option<String>,
@@ -191,7 +198,15 @@ fn start(
         changes: changes.clone(),
         stopping,
     };
-    let director = tokio::spawn(director_loop(rx, store, worker, status, profile, changes));
+    let lp = Loop {
+        store,
+        worker,
+        status,
+        profile,
+        accounts: state.accounts.clone(),
+        pending: HashMap::new(),
+    };
+    let director = tokio::spawn(director_loop(rx, lp, changes));
     let _ = state.director.send(Msg::PhotosChanged);
     Ok((state, director))
 }
@@ -214,35 +229,49 @@ async fn shutdown_signal() {
 // --------------------------------------------------------- director loop
 
 struct Pending {
-    photo: String,
+    /// The photo, or `None` for a now-playing scene.
+    photo: Option<String>,
     frame: Arc<IndexedFrame>,
     orientation: Orientation,
 }
 
-async fn director_loop(
-    mut rx: mpsc::UnboundedReceiver<Msg>,
+/// What the director loop works with.
+struct Loop {
     store: Arc<Store>,
     worker: PanelWorker,
     status: Arc<RwLock<Status>>,
     profile: Arc<PanelProfile>,
+    accounts: Arc<Accounts>,
+    pending: HashMap<u64, Pending>,
+}
+
+/// Look at the accounts at least this often, so that the grace period of a
+/// paused account ends on time.
+const PLAYBACK_CHECK: Duration = Duration::from_secs(15);
+
+async fn director_loop(
+    mut rx: mpsc::UnboundedReceiver<Msg>,
+    mut lp: Loop,
     changes: Arc<watch::Sender<u64>>,
 ) {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(1);
-    let mut director = Director::new(store.settings().director(), seed);
-    let mut pending: HashMap<u64, Pending> = HashMap::new();
+    let mut director = Director::new(lp.store.settings().director(), seed);
+    let playback = lp.accounts.playback();
+    let mut check = tokio::time::interval(PLAYBACK_CHECK);
+    check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         let wakeup = director.next_wakeup();
-        let msg = match wakeup {
-            Some(t) => {
-                tokio::select! {
-                    m = rx.recv() => m,
-                    _ = tokio::time::sleep_until(t.into()) => Some(Msg::Event(Event::Tick)),
-                }
+        let far = Instant::now() + Duration::from_secs(3600);
+        let msg = tokio::select! {
+            m = rx.recv() => m,
+            _ = playback.notified() => Some(Msg::Event(Event::Tick)),
+            _ = check.tick() => Some(Msg::Event(Event::Tick)),
+            _ = tokio::time::sleep_until(wakeup.unwrap_or(far).into()), if wakeup.is_some() => {
+                Some(Msg::Event(Event::Tick))
             }
-            None => rx.recv().await,
         };
         let Some(msg) = msg else { break };
         if matches!(msg, Msg::Shutdown) {
@@ -251,22 +280,14 @@ async fn director_loop(
         let now = Instant::now();
         let event = match msg {
             Msg::Event(e) => e,
-            Msg::PhotosChanged => Event::Photos(store.showable()),
+            Msg::PhotosChanged => Event::Photos(lp.store.showable()),
             Msg::SettingsChanged {
                 orientation_changed,
             } => {
-                let effects = director.handle(Event::Slideshow(store.settings().director()), now);
-                apply(
-                    &mut director,
-                    effects,
-                    &store,
-                    &worker,
-                    &profile,
-                    &mut pending,
-                    &status,
-                )
-                .await;
-                if orientation_changed {
+                let effects =
+                    director.handle(Event::Slideshow(lp.store.settings().director()), now);
+                lp.apply(&mut director, effects).await;
+                if orientation_changed && !director.showing_scene() {
                     Event::NextPhoto
                 } else {
                     Event::Tick
@@ -274,133 +295,169 @@ async fn director_loop(
             }
             Msg::Shutdown => unreachable!("handled above"),
             Msg::Report(report) => {
-                let ok = record_report(&report, &mut pending, &status);
+                let ok = record_report(&report, &mut lp.pending, &lp.status);
                 Event::Refreshed {
                     request: report.id,
                     ok,
                 }
             }
         };
+        // The scene first: when something plays, it has the screen.
+        let key = crate::scene::key(lp.accounts.now_playing().as_ref(), &lp.store.settings());
+        let effects = director.handle(Event::NowPlaying(key), now);
+        lp.apply(&mut director, effects).await;
         let effects = director.handle(event, now);
-        apply(
-            &mut director,
-            effects,
-            &store,
-            &worker,
-            &profile,
-            &mut pending,
-            &status,
-        )
-        .await;
+        lp.apply(&mut director, effects).await;
         let next = director
             .next_wakeup()
+            .filter(|_| !director.showing_scene())
             .map(|t| unix_now() + t.saturating_duration_since(Instant::now()).as_secs());
-        status.write().expect("status lock").next_photo_at = next;
+        {
+            let mut st = lp.status.write().expect("status lock");
+            st.next_photo_at = next;
+            st.showing_now_playing = director.showing_scene();
+        }
         changes.send_modify(|v| *v += 1);
     }
+    let worker = lp.worker;
     tokio::task::spawn_blocking(move || worker.shutdown())
         .await
         .ok();
     tracing::info!("stopped");
 }
 
-async fn run_effects(
-    effects: Vec<Effect>,
-    store: &Arc<Store>,
-    worker: &PanelWorker,
-    profile: &Arc<PanelProfile>,
-    pending: &mut HashMap<u64, Pending>,
-    status: &Arc<RwLock<Status>>,
-) -> Vec<u64> {
-    let mut failed = Vec::new();
-    for effect in effects {
-        let Effect::ShowPhoto { request, photo } = effect;
-        let settings = store.settings();
-        let orientation = settings.orientation;
-        let path = store
-            .photo_dir(&photo)
+impl Loop {
+    /// Load a photo frame from its file.
+    async fn photo_frame(&self, photo: &str, orientation: Orientation) -> Result<IndexedFrame> {
+        let path = self
+            .store
+            .photo_dir(photo)
             .join(photos::frame_file(orientation));
-        let check = profile.clone();
-        let loaded = tokio::task::spawn_blocking(move || -> Result<IndexedFrame> {
+        let check = self.profile.clone();
+        tokio::task::spawn_blocking(move || -> Result<IndexedFrame> {
             let bytes = std::fs::read(&path)?;
             let (header, frame) = gfb::decode(&bytes)?;
             anyhow::ensure!(header.matches(&check), "the frame is stale");
             Ok(frame)
         })
-        .await
-        .map_err(anyhow::Error::from)
-        .and_then(|r| r);
-        match loaded {
-            Ok(frame) => {
-                let frame = Arc::new(frame);
-                pending.insert(
-                    request,
-                    Pending {
-                        photo: photo.clone(),
-                        frame: frame.clone(),
-                        orientation,
-                    },
-                );
-                let speed = settings.refresh.photos.panel();
-                {
-                    let mut s = status.write().expect("status lock");
-                    let idle = s.last_finished.map(|t| t.elapsed());
-                    s.refreshing = Some(Refreshing {
-                        photo,
-                        started_ms: unix_now_ms(),
-                        expected_seconds: profile.expected_refresh(speed, idle).as_secs_f32(),
-                        speed: speed.name(),
+        .await?
+    }
+
+    /// Draw the now-playing scene with its art.
+    async fn scene_frame(&self) -> Result<IndexedFrame> {
+        let np = self.accounts.now_playing().context("nothing plays now")?;
+        let art = match self.accounts.art(&np.account).await {
+            Ok(a) => a,
+            Err(e) => {
+                tracing::warn!("cannot get the cover art: {e:#}");
+                None
+            }
+        };
+        let settings = self.store.settings();
+        let profile = self.profile.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::scene::render(
+                &np,
+                art.as_deref().map(|v| v.as_slice()),
+                &settings,
+                &profile,
+            )
+        })
+        .await?
+    }
+
+    async fn run_effects(&mut self, effects: Vec<Effect>) -> Vec<u64> {
+        let mut failed = Vec::new();
+        for effect in effects {
+            let settings = self.store.settings();
+            let orientation = settings.orientation;
+            let (request, photo, loaded, speed) = match effect {
+                Effect::ShowPhoto { request, photo } => {
+                    let f = self.photo_frame(&photo, orientation).await;
+                    (request, Some(photo), f, settings.refresh.photos.panel())
+                }
+                Effect::ShowNowPlaying { request, .. } => {
+                    let t = Instant::now();
+                    let f = self.scene_frame().await;
+                    tracing::info!(
+                        ms = t.elapsed().as_millis() as u64,
+                        "now-playing frame drawn"
+                    );
+                    (request, None, f, settings.refresh.now_playing.panel())
+                }
+            };
+            match loaded {
+                Ok(frame) => {
+                    let frame = Arc::new(frame);
+                    self.pending.insert(
+                        request,
+                        Pending {
+                            photo: photo.clone(),
+                            frame: frame.clone(),
+                            orientation,
+                        },
+                    );
+                    {
+                        let mut s = self.status.write().expect("status lock");
+                        let idle = s.last_finished.map(|t| t.elapsed());
+                        s.refreshing = Some(Refreshing {
+                            now_playing: photo.is_none(),
+                            photo: photo.unwrap_or_default(),
+                            started_ms: unix_now_ms(),
+                            expected_seconds: self
+                                .profile
+                                .expected_refresh(speed, idle)
+                                .as_secs_f32(),
+                            speed: speed.name(),
+                        });
+                    }
+                    self.worker.submit(ShowRequest {
+                        id: request,
+                        frame,
+                        speed,
+                        not_before: None,
                     });
                 }
-                worker.submit(ShowRequest {
-                    id: request,
-                    frame,
-                    speed,
-                    not_before: None,
-                });
-            }
-            Err(e) => {
-                tracing::warn!(photo = %photo, "cannot load the frame: {e:#}");
-                record_failure(request, photo, e, pending, status);
-                failed.push(request);
+                Err(e) => {
+                    match &photo {
+                        Some(p) => tracing::warn!(photo = %p, "cannot load the frame: {e:#}"),
+                        None => tracing::warn!("cannot draw the now-playing frame: {e:#}"),
+                    }
+                    record_failure(request, photo, e, &mut self.pending, &self.status);
+                    failed.push(request);
+                }
             }
         }
+        failed
     }
-    failed
-}
 
-/// Give effects to `run_effects`. A request that failed before it reached
-/// the panel goes back to the Director as a failed refresh, so it tries
-/// again later.
-async fn apply(
-    director: &mut Director,
-    mut effects: Vec<Effect>,
-    store: &Arc<Store>,
-    worker: &PanelWorker,
-    profile: &Arc<PanelProfile>,
-    pending: &mut HashMap<u64, Pending>,
-    status: &Arc<RwLock<Status>>,
-) {
-    while !effects.is_empty() {
-        let failed = run_effects(effects, store, worker, profile, pending, status).await;
-        effects = Vec::new();
-        for request in failed {
-            effects
-                .extend(director.handle(Event::Refreshed { request, ok: false }, Instant::now()));
+    /// Give effects to `run_effects`. A request that failed before it
+    /// reached the panel goes back to the Director as a failed refresh, so it
+    /// tries again later.
+    async fn apply(&mut self, director: &mut Director, mut effects: Vec<Effect>) {
+        while !effects.is_empty() {
+            let failed = self.run_effects(effects).await;
+            effects = Vec::new();
+            for request in failed {
+                effects.extend(
+                    director.handle(Event::Refreshed { request, ok: false }, Instant::now()),
+                );
+            }
         }
     }
 }
 
 fn record_failure(
     request: u64,
-    photo: String,
+    photo: Option<String>,
     error: anyhow::Error,
     pending: &mut HashMap<u64, Pending>,
     status: &Arc<RwLock<Status>>,
 ) {
     pending.remove(&request);
     status.write().expect("status lock").last_refresh = Some(RefreshInfo {
-        photo,
+        now_playing: photo.is_none(),
+        photo: photo.unwrap_or_default(),
         ok: false,
         skipped: false,
         error: Some(format!("{error:#}")),
@@ -435,12 +492,15 @@ fn record_report(
     s.last_finished = Some(report.finished);
     if let Some(p) = &p {
         if ok {
-            s.current_photo = Some(p.photo.clone());
+            if let Some(photo) = &p.photo {
+                s.current_photo = Some(photo.clone());
+            }
             s.shown_at = Some(unix_now());
             s.frame = Some((p.frame.clone(), p.orientation));
         }
         s.last_refresh = Some(RefreshInfo {
-            photo: p.photo.clone(),
+            now_playing: p.photo.is_none(),
+            photo: p.photo.clone().unwrap_or_default(),
             ok,
             skipped,
             error: error.clone(),

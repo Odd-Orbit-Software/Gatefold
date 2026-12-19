@@ -38,3 +38,8 @@ SOFTWARE.
 The web UI uses the Archivo typeface (`web/src/fonts/archivo-latin.woff2`),
 by the Archivo Project Authors (Omnibus-Type). The SIL Open Font License,
 version 1.1, applies to it. The full licence is in `web/src/fonts/OFL.txt`.
+
+The panel layouts use three static cuts of the same typeface
+(`crates/gatefold-render/fonts/archivo-*.ttf`). The script
+`tools/fonts/make-panel-fonts.sh` makes them from the variable font. The
+same licence applies. Its full text is in `crates/gatefold-render/fonts/OFL.txt`.

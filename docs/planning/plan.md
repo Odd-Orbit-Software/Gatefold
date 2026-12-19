@@ -399,6 +399,19 @@ the same rates for them.
 layouts. The owner selects one in Settings. Each layout is a function in
 `gatefold-render`, so the choice does not change the architecture.
 
+**Status on 2026-12-19:** the four music layouts are in
+`gatefold-render/src/nowplaying.rs`, with landscape and portrait versions.
+The panel test is next.
+
+**Requirements from the owner (2026-12-19):**
+
+- Films and TV episodes from Jellyfin (and Plex) have their own layouts.
+- Podcast episodes (Spotify, Audiobookshelf) have their own layout.
+- Audiobooks have their own layout. Audiobookshelf is a new service, after
+  the current services.
+- Each of these layouts has a landscape and a portrait version.
+- The design of these layouts comes after the music panel test.
+
 | Layout | Idea | Default |
 |---|---|---|
 | **Tour Bill** | A screenprinted gig poster. The ground is one solid ink from the cover. The cover is the poster image, and the title is in very large condensed capitals. The queue is a list of tour dates: NOW, NEXT, THEN | Yes |

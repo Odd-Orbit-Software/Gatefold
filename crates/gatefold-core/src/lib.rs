@@ -4,9 +4,11 @@
 //! returns effects. It does no I/O and reads no clock, so tests can run hours
 //! of a slideshow in microseconds.
 //!
-//! This version has only the photo slideshow. Account selection and the
-//! now-playing timing rules (plan §5.2–5.3) come later, in the same
-//! `handle` function.
+//! It runs the photo slideshow and the now-playing scene. Account selection
+//! is in [`select`]. The caller gives the Director a key for the scene that
+//! must be on the screen ([`Event::NowPlaying`]), and the Director decides
+//! when it goes to the panel. Anticipation and pre-render (plan §5.3) come
+//! later.
 
 pub mod select;
 pub mod slideshow;
@@ -33,6 +35,10 @@ pub enum Event {
     /// The owner asked for this photo now. If the panel is busy, the photo
     /// shows after the refresh in progress.
     ShowNow(PhotoId),
+    /// The now-playing scene that must be on the screen, as a key that
+    /// changes when the screen must change (a new item, pause, a new
+    /// layout). `None`: nothing plays, show photos.
+    NowPlaying(Option<String>),
     /// The time from [`Director::next_wakeup`] came.
     Tick,
 }
@@ -41,20 +47,41 @@ pub enum Event {
 pub enum Effect {
     /// Send this photo's frame to the panel worker with this request id.
     ShowPhoto { request: u64, photo: PhotoId },
+    /// Render the now-playing scene with this key and send it to the panel
+    /// worker with this request id.
+    ShowNowPlaying { request: u64, scene: String },
+}
+
+/// What a request shows.
+#[derive(Clone, Debug, PartialEq)]
+enum Shown {
+    Photo(PhotoId),
+    Scene(String),
 }
 
 /// After a failed refresh, wait this long before the next try.
 pub const RETRY_AFTER: Duration = Duration::from_secs(60);
 
+/// After a change of the now-playing scene, wait this long before the
+/// refresh. When the owner skips several tracks quickly, only the last one
+/// goes to the panel (plan §5.3, settle delay).
+pub const SETTLE: Duration = Duration::from_secs(3);
+
 #[derive(Debug)]
 pub struct Director {
     slideshow: slideshow::Slideshow,
-    /// The photo on the panel, after a successful refresh.
+    /// The last photo on the panel. While a scene shows, this is the photo
+    /// that the scene interrupted.
     current: Option<PhotoId>,
+    /// The now-playing scene that must show, and when it can go to the
+    /// panel.
+    scene: Option<(String, Instant)>,
+    /// The now-playing scene on the panel. `None`: a photo (or nothing).
+    scene_shown: Option<String>,
     /// When the next photo is due. `None`: nothing to do.
     due: Option<Instant>,
     /// The request that the panel worker has now.
-    in_flight: Option<(u64, PhotoId)>,
+    in_flight: Option<(u64, Shown)>,
     /// A photo the owner asked for, to show at the next step.
     wanted: Option<PhotoId>,
     next_request: u64,
@@ -66,6 +93,8 @@ impl Director {
         Self {
             slideshow: slideshow::Slideshow::new(settings, seed),
             current: None,
+            scene: None,
+            scene_shown: None,
             due: None,
             in_flight: None,
             wanted: None,
@@ -81,10 +110,18 @@ impl Director {
     /// refresh is in progress or when there is nothing to do.
     pub fn next_wakeup(&self) -> Option<Instant> {
         if self.in_flight.is_some() {
-            None
-        } else {
-            self.due
+            return None;
         }
+        match &self.scene {
+            Some((key, _)) if self.scene_shown.as_ref() == Some(key) => None,
+            Some((_, at)) => Some(*at),
+            None => self.due,
+        }
+    }
+
+    /// True when the panel shows a now-playing scene.
+    pub fn showing_scene(&self) -> bool {
+        self.scene_shown.is_some()
     }
 
     pub fn handle(&mut self, event: Event, now: Instant) -> Vec<Effect> {
@@ -115,16 +152,41 @@ impl Director {
                 }
             }
             Event::Refreshed { request, ok } => {
-                if let Some((_, photo)) = self.in_flight.take_if(|(id, _)| *id == request) {
-                    if ok {
-                        self.current = Some(photo);
-                        self.due = Some(now + self.slideshow.interval());
-                    } else {
-                        self.due = Some(now + RETRY_AFTER);
+                match self.in_flight.take_if(|(id, _)| *id == request) {
+                    Some((_, Shown::Photo(photo))) => {
+                        if ok {
+                            self.current = Some(photo);
+                            self.scene_shown = None;
+                            self.due = Some(now + self.slideshow.interval());
+                        } else {
+                            self.due = Some(now + RETRY_AFTER);
+                        }
+                        if self.wanted.is_some() {
+                            self.due = Some(now);
+                        }
                     }
-                    if self.wanted.is_some() {
-                        self.due = Some(now);
+                    Some((_, Shown::Scene(key))) => {
+                        if ok {
+                            self.scene_shown = Some(key);
+                        } else if let Some((_, at)) = &mut self.scene {
+                            *at = now + RETRY_AFTER;
+                        }
+                        if self.scene.is_none() {
+                            // Playback stopped during the refresh.
+                            self.photo_after_scene(now);
+                        }
                     }
+                    None => {}
+                }
+            }
+            Event::NowPlaying(Some(key)) => {
+                if self.scene.as_ref().is_none_or(|(k, _)| *k != key) {
+                    self.scene = Some((key, now + SETTLE));
+                }
+            }
+            Event::NowPlaying(None) => {
+                if self.scene.take().is_some() && self.scene_shown.is_some() {
+                    self.photo_after_scene(now);
                 }
             }
             Event::NextPhoto => {
@@ -143,8 +205,31 @@ impl Director {
         self.step(now)
     }
 
+    /// Playback ended: show the photo that the scene interrupted, now.
+    fn photo_after_scene(&mut self, now: Instant) {
+        if self.wanted.is_none() {
+            self.wanted = self.current.clone();
+        }
+        self.due = Some(now);
+    }
+
     fn step(&mut self, now: Instant) -> Vec<Effect> {
-        if self.in_flight.is_some() || self.due.is_none_or(|due| due > now) {
+        if self.in_flight.is_some() {
+            return Vec::new();
+        }
+        if let Some((key, at)) = &self.scene {
+            if self.scene_shown.as_ref() == Some(key) || *at > now {
+                return Vec::new();
+            }
+            let request = self.next_request;
+            self.next_request += 1;
+            self.in_flight = Some((request, Shown::Scene(key.clone())));
+            return vec![Effect::ShowNowPlaying {
+                request,
+                scene: key.clone(),
+            }];
+        }
+        if self.due.is_none_or(|due| due > now) {
             return Vec::new();
         }
         let wanted = self.wanted.take().filter(|p| self.slideshow.contains(p));
@@ -152,7 +237,7 @@ impl Director {
             Some(photo) => {
                 let request = self.next_request;
                 self.next_request += 1;
-                self.in_flight = Some((request, photo.clone()));
+                self.in_flight = Some((request, Shown::Photo(photo.clone())));
                 vec![Effect::ShowPhoto { request, photo }]
             }
             None => {
@@ -188,7 +273,10 @@ mod tests {
         let mut effects = d.handle(Event::Tick, start);
         let mut now = start;
         loop {
-            for Effect::ShowPhoto { request, photo } in std::mem::take(&mut effects) {
+            for e in std::mem::take(&mut effects) {
+                let Effect::ShowPhoto { request, photo } = e else {
+                    panic!("{e:?}")
+                };
                 shown.push((now - start, photo));
                 effects.extend(d.handle(Event::Refreshed { request, ok: true }, now));
             }
@@ -200,6 +288,75 @@ mod tests {
                 _ => return shown,
             }
         }
+    }
+
+    fn done(d: &mut Director, fx: &[Effect], now: Instant) -> Vec<Effect> {
+        let request = match fx {
+            [Effect::ShowPhoto { request, .. }] | [Effect::ShowNowPlaying { request, .. }] => {
+                *request
+            }
+            _ => panic!("{fx:?}"),
+        };
+        d.handle(Event::Refreshed { request, ok: true }, now)
+    }
+
+    #[test]
+    fn a_scene_settles_then_shows_and_the_photo_comes_back() {
+        let t0 = Instant::now();
+        let mut d = Director::new(settings(Order::Upload), 1);
+        let fx = d.handle(Event::Photos(ids(3)), t0);
+        assert!(done(&mut d, &fx, t0).is_empty());
+        // Play: nothing before the settle delay.
+        assert!(d.handle(Event::NowPlaying(Some("a".into())), t0).is_empty());
+        assert_eq!(d.next_wakeup(), Some(t0 + SETTLE));
+        // A skip during the settle delay starts the delay again.
+        let t1 = t0 + Duration::from_secs(2);
+        assert!(d.handle(Event::NowPlaying(Some("b".into())), t1).is_empty());
+        let fx = d.handle(Event::Tick, t1 + SETTLE);
+        assert_eq!(
+            fx,
+            [Effect::ShowNowPlaying {
+                request: 2,
+                scene: "b".into()
+            }]
+        );
+        let t2 = t1 + SETTLE;
+        assert!(done(&mut d, &fx, t2).is_empty());
+        assert!(d.showing_scene());
+        // The slideshow waits while the scene shows.
+        assert_eq!(d.next_wakeup(), None);
+        assert!(d.handle(Event::Tick, t2 + 60 * MIN).is_empty());
+        // The same key again: no refresh.
+        assert!(
+            d.handle(Event::NowPlaying(Some("b".into())), t2 + 61 * MIN)
+                .is_empty()
+        );
+        // Stop: the interrupted photo comes back at once.
+        let fx = d.handle(Event::NowPlaying(None), t2 + 62 * MIN);
+        assert_eq!(
+            fx,
+            [Effect::ShowPhoto {
+                request: 3,
+                photo: "p0".into()
+            }]
+        );
+        assert!(done(&mut d, &fx, t2 + 62 * MIN).is_empty());
+        assert!(!d.showing_scene());
+        assert_eq!(d.next_wakeup(), Some(t2 + 62 * MIN + 15 * MIN));
+    }
+
+    #[test]
+    fn playback_that_ends_before_the_settle_delay_changes_nothing() {
+        let t0 = Instant::now();
+        let mut d = Director::new(settings(Order::Upload), 1);
+        let fx = d.handle(Event::Photos(ids(2)), t0);
+        done(&mut d, &fx, t0);
+        d.handle(Event::NowPlaying(Some("a".into())), t0);
+        assert!(
+            d.handle(Event::NowPlaying(None), t0 + Duration::from_secs(1))
+                .is_empty()
+        );
+        assert_eq!(d.next_wakeup(), Some(t0 + 15 * MIN));
     }
 
     #[test]
@@ -265,7 +422,9 @@ mod tests {
         let mut d = Director::new(settings(Order::Shuffle), 42);
         let photos = ids(5);
         let mut fx = d.handle(Event::Photos(photos.clone()), t0);
-        let Effect::ShowPhoto { request, photo } = fx.remove(0);
+        let Effect::ShowPhoto { request, photo } = fx.remove(0) else {
+            panic!("not a photo")
+        };
         d.handle(Event::Refreshed { request, ok: true }, t0);
         let mut shown = vec![photo];
         shown.extend(run(&mut d, t0, 15 * MIN * 9).into_iter().map(|(_, p)| p));

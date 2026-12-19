@@ -104,8 +104,31 @@ crate gets the frame.
 
 The panel never shows account names. The names are for the web UI only.
 
-In this release, the Now screen shows what plays. The panel continues to
-show photos. The now-playing layouts on the panel come in the next release.
+## Now playing on the frame
+
+When an account plays music, the frame shows it in the layout that you
+select in **Settings**. When playback stops, the frame shows the photo that
+playback interrupted. The slideshow then continues.
+
+| Layout | What it shows |
+|---|---|
+| **Tour Bill** | A gig poster. The ground is one ink from the cover. The title is in very large capitals. NOW and NEXT are in a list at the bottom. |
+| **Centre Label** | A record half out of its sleeve. The cover is the sleeve. The title and the artist are on the centre label. The rim shows the service and the next track. |
+| **Riso Print** | Two inks on white, a small distance out of register. |
+| **Standard** | The cover in the centre, on a dark blur of the cover. |
+
+Each layout has a landscape version and a portrait version.
+
+- After a change of track, Gatefold waits 3 seconds before the refresh.
+  When you skip several tracks quickly, only the last track goes to the
+  panel.
+- A pause shows the word PAUSED. A change to the next track alone does not
+  cause a refresh.
+- Each now-playing refresh uses the now-playing speed (default 78).
+- The frame shows only the service name, for example "Navidrome". It never
+  shows the account name.
+- In this release, only music has layouts. For podcasts, films and TV, the
+  frame continues to show photos.
 
 ## Refresh speed
 
