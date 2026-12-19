@@ -247,7 +247,7 @@ A script, for example a home automation, can use the JSON API with a token.
    the token again.
 
 To stop a script, select **Revoke** next to its token, then select it again.
-Select **Done** to remove the new token from the screen. A token cannot change the password or the tokens. Read
+Select **Done** to hide the new token. A token cannot change the password or the tokens. Read
 `docs/usage/serve.md` for the API.
 
 ## Log out
