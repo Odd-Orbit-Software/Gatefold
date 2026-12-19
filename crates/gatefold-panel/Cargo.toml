@@ -1,0 +1,24 @@
+[package]
+name = "gatefold-panel"
+description = "Panel profiles, EEPROM detection, the EL133UF1 driver and a simulator for Gatefold"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license-file = "../../LICENCE.md"
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gpiocdev = "0.8.0"
+i2cdev = "0.6.2"
+png = "0.18.1"
+spidev = "0.7.1"
+thiserror = "2.0.21"
+
+[dev-dependencies]
+serde_json = "1.0.157"
+sha2 = "0.11.3"

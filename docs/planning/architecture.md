@@ -13,7 +13,7 @@ and the decisions. This document tells how the software parts work together.
   of scripted playback in milliseconds, with a fake clock.
 - **Slow and blocking work stays off the async runtime.** These tasks run on
   dedicated threads:
-  - the panel (SPI, and waits of 30 s for the busy line)
+  - the panel (SPI, and waits of 8–27 s for the busy line)
   - dithering
   - photo decode
 
@@ -92,11 +92,13 @@ and the decisions. This document tells how the software parts work together.
    3. It dithers the images.
    4. It draws the text into the palette buffer.
    5. It stores an `IndexedFrame` with a content hash.
-5. The Director sends a **ShowRequest { frame_id, not_before }**. The frame
+5. The Director sends a **ShowRequest { frame_id, speed, not_before }**. The
+   Director reads `speed` from the settings for the scene type (now playing or
+   photos). The frame
    slot of the panel worker keeps only the newest request. A new request
    replaces an older request that did not start.
-6. The **panel worker** controls the panel for approximately 28 s. Then it
-   sends `RefreshReport { frame_hash, started, finished }`.
+6. The **panel worker** controls the panel for approximately 10–28 s, by
+   speed. Then it sends `RefreshReport { frame_hash, speed, started, finished }`.
    - The Director updates `T_refresh` and the record of the frame on the
      screen.
    - SSE sends the new preview to each open browser.
@@ -120,8 +122,11 @@ The dependencies go in one direction only:
 
 - `gatefold` uses all other crates.
 - `gatefold-providers` uses `gatefold-core`.
-- `gatefold-render` uses `gatefold-core` (for the types).
-- `gatefold-panel` uses no other Gatefold crate.
+- `gatefold-render` uses `gatefold-core` (for the types) and `gatefold-panel`
+  (for `IndexedFrame` and the palette of the profile).
+- `gatefold-panel` uses no other Gatefold crate. It contains `IndexedFrame`,
+  `PanelProfile` and `RefreshSpeed`, because these types describe the
+  hardware.
 
 `gatefold-render` and `gatefold-core` can compile to WebAssembly if the UI
 needs an exact preview in the browser. The first release does not do this,
@@ -180,7 +185,7 @@ sends them back to the browser.
 ```rust
 pub trait Panel: Send {
     fn profile(&self) -> &PanelProfile;           // size, palette, button pins
-    fn show(&mut self, frame: &IndexedFrame) -> Result<RefreshStats, PanelError>;
+    fn show(&mut self, frame: &IndexedFrame, speed: RefreshSpeed) -> Result<RefreshStats, PanelError>;
 }
 ```
 

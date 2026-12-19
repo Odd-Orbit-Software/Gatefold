@@ -2,7 +2,7 @@
 
 Required Notice: Copyright 2026 Odd Orbit Software.
 
-The PolyForm Noncommercial License 1.0.0 applies to first-party Gatefold software, examples and documentation. Third-party components, artwork, fonts and data retain their own licences and notices. The EL133UF1 panel driver sequence is adapted from Pimoroni's inky library (MIT License, Copyright (c) 2018 Pimoroni Ltd.); that notice is reproduced in THIRD-PARTY-NOTICES.md once the driver exists.
+The PolyForm Noncommercial License 1.0.0 applies to first-party Gatefold software, examples and documentation. Third-party components, artwork, fonts and data retain their own licences and notices. The EL133UF1 panel driver sequence is adapted from Pimoroni's inky library (MIT License, Copyright (c) 2018 Pimoroni Ltd.). That notice is in THIRD-PARTY-NOTICES.md.
 
 # PolyForm Noncommercial License 1.0.0
 

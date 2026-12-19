@@ -57,9 +57,34 @@ The Pimoroni tables also list ID 27 for the same panel ("AC"). The Gatefold
 | Panel | Inky Impression 13.3", E Ink Spectra 6, EL133UF1 controller (two controllers, one for each half) |
 | Resolution | 1600 × 1200 (4:3). Landscape and portrait |
 | Colours | 6: black, white, yellow, red, blue, green (driver codes 0, 1, 2, 3, 5, 6) |
-| Refresh | Measured on the owner's Pi: 28.1 s for one full `show()` (reset, init, ~1 MB SPI at 10 MHz, refresh). CPU temperature: 34 °C. Pimoroni gives ~12 s panel time at 25–50 °C. Gatefold does not use partial refresh |
+| Refresh | Three speeds (PLL register 0x30). Measured on 2026-12-19 on the owner's Pi (table below). Gatefold does not use partial refresh |
 | Board | Raspberry Pi Zero 2 W, 512 MB RAM (415 MB available) |
 | Buttons | 4, active-low, with pull-ups. Measured on 2026-12-19: **A = BCM 5, B = BCM 6, C = BCM 25, D = BCM 24**. The older Inky map (5, 6, 16, 24) does not apply, because BCM 16 is the second chip select of the 13.3" |
+
+### Refresh speeds
+
+The init sequence sets the refresh speed in the PLL register (0x30). The
+driver does the init before each refresh, so Gatefold can select a speed for
+each refresh with no extra cost.
+
+| Speed | PLL value | Panel refresh | Full `show()` |
+|---|---|---|---|
+| NORMAL (Pimoroni default) | 0x08 | 26.35 s | 28.45 s |
+| MEDIUM | 0x04 | 12.12 s | 13.84 s |
+| FAST | 0x07 | 7.81 s | 9.53 s |
+
+- We measured these values with the Pimoroni Python driver. The CPU
+  temperature was 28.4 °C. We did not measure the room temperature.
+- The Pimoroni value of "~12 s" agrees with MEDIUM, not with the default.
+- The Pimoroni driver says: "faster speeds reduce colour saturation, especially
+  blue and green". We must compare the quality of the three speeds on the
+  panel, in daylight, with photos and album art.
+- 2026-12-19: the owner watched the panel during the speed tests, in warm
+  room light. The test image had six solid colour bands, with no dithering.
+  The owner saw only a small difference between FAST and NORMAL.
+- The SPI transfer takes approximately 0.9–1.3 s. The Rust driver can make
+  this a little shorter. The panel refresh is the largest part of the time,
+  and only the speed setting changes it.
 
 ### Panel profile
 
@@ -67,7 +92,7 @@ A **panel profile** contains these values:
 
 - `width` and `height`
 - `palette`: the measured colours and the driver codes
-- `typical_refresh`
+- the refresh speeds, with a typical time for each speed
 - `driver`
 - the button pins
 
@@ -81,7 +106,7 @@ Contributors can add these panels.
 
 ### Results of these limits
 
-- **Each change costs a full refresh of approximately 30 s.** The screen shows
+- **Each change costs a full refresh of approximately 10–28 s, by speed.** The screen shows
   a series of states. It is not a live screen. When the owner skips tracks
   quickly, Gatefold must combine the skips into one refresh of the latest
   state (§5.3).
@@ -216,7 +241,7 @@ only as bridges for services that have no now-playing API.
 ### 5.1a Polling and latency
 
 No service sends push updates, so Gatefold polls. Slow polling when idle makes
-the screen very late. Example: with a 30–60 s idle poll and a ~30 s refresh, a
+the screen very late. Example: with a 30–60 s idle poll and a ~28 s refresh, a
 song can play for one minute before it appears. A short track can be over
 before it appears. For this reason, the idle poll stays fast. The timing rules
 in §5.3 hide most of the panel delay.
@@ -244,8 +269,11 @@ the same rates for them.
 - Gatefold fetches `/me/player/queue` only when the track changes, not at each
   poll. Gatefold shows up next only after a track change, and it uses the queue
   for anticipation (§5.3).
-- **Longest delay from "play" to the art on the screen:** idle poll (≤10 s) +
-  render (~2 s, less with cached art) + panel (~20–35 s).
+- **Longest delay from "play" to the art on the screen:** the sum of these
+  times:
+  - idle poll: 10 s or less
+  - render: ~2 s, less with cached art
+  - panel: ~10 s at FAST, ~14 s at MEDIUM, ~28 s at NORMAL
 
 ### 5.2 Account selection (which account receives the screen)
 
@@ -268,17 +296,25 @@ the same rates for them.
   writes a new frame into this slot and replaces the old frame. When the panel
   is free, the worker shows the latest frame. Ten skips in 30 s cause two
   refreshes at most.
-- **Measured refresh time:** the worker records the time of each refresh
-  (`T_refresh`, moving average). This time changes with the temperature. The
-  timing rules below use it.
+- **Speed for each refresh:** each scene type has its own speed setting in
+  the Settings screen. The owner can select NORMAL, MEDIUM or FAST for each
+  scene type. The defaults:
+  - Now playing (music and video): FAST. A short delay is important here.
+    During the speed tests, the owner saw only a small difference between
+    FAST and NORMAL.
+  - Photos: NORMAL. The delay is not important, and colour quality is
+    important.
+- **Measured refresh time:** the worker records the time of each refresh for
+  each speed (`T_refresh`, moving average). This time changes with the
+  temperature. The timing rules below use the value for the selected speed.
 - **Pre-render:** when Gatefold knows up next, it renders and dithers its frame
   in the background and fetches its art. When the track changes, the refresh
   starts immediately, with no render delay.
 - **Anticipation (on by default):** Gatefold starts the refresh of the *next*
   track `T_refresh` seconds before the current track ends. This rule applies
   when the track plays without interruption and Gatefold knows up next.
-  - The panel completes the refresh when the next song starts, not 30 s after
-    it starts.
+  - The panel completes the refresh when the next song starts, not 10–28 s
+    after it starts.
   - The first poll after the change can show a different track (new shuffle
     order, skip, stop). In that case, the worker corrects the screen with one
     more refresh. This is the cost of a wrong prediction.
@@ -511,6 +547,9 @@ with a different accent colour.
    Last.fm or ListenBrainz flow.
 4. **Settings:**
    - screen: orientation, slideshow, now-playing layouts
+   - refresh speed: one setting for now playing (default FAST) and one for
+     photos (default NORMAL). Each setting has the values NORMAL, MEDIUM and
+     FAST, with the measured time of each value
    - playback: album and series mode, grace periods
    - schedule: quiet hours, time zone
    - device: name and password
@@ -538,7 +577,7 @@ now playing for a time, or read the current state.
 
 | # | Milestone | Done when |
 |---|---|---|
-| 0 | **Panel tests** | Partly done. 2026-12-18: EEPROM ID 21 read. A reference test image shown with the Pimoroni library. `show()` 28.1 s. Peak memory 79 MB (Python). 2026-12-19: buttons measured (A=5, B=6, C=25, D=24). The owner says the colours are clear but muted, as expected for Spectra 6. Open: a daylight photo of the panel, to measure the palette |
+| 0 | **Panel tests** | Partly done. 2026-12-19: refresh speeds measured (NORMAL 26.35 s, MEDIUM 12.12 s, FAST 7.81 s panel time). 2026-12-18: EEPROM ID 21 read. A reference test image shown with the Pimoroni library. `show()` 28.1 s. Peak memory 79 MB (Python). 2026-12-19: buttons measured (A=5, B=6, C=25, D=24). The owner says the colours are clear but muted, as expected for Spectra 6. Open: a daylight photo of the panel, to measure the palette. A daylight comparison of the three speeds, to check the default speeds |
 | 1 | **Skeleton + Rust driver + simulator** | Rust workspace. The `gatefold-panel` EL133UF1 driver shows the same test image as milestone 0. EEPROM detection. The simulator writes PNG files. Panel worker with one frame slot. systemd unit |
 | 2 | **Photos** | Upload (JPEG, PNG, WebP, HEIC). Processing in a queue. The two orientations. Dithering compared on the real panel. Slideshow. Photos screen |
 | 3 | **Navidrome** | The Subsonic provider works from login to screen. It is the easiest first provider, because it needs no OAuth. Music layouts in the two orientations |
@@ -587,6 +626,11 @@ now playing for a time, or read the current state.
   The owner pushed the buttons from D to A, and we recorded the pins.
 - **2026-12-19: write all documentation in Simplified Technical English
   (ASD-STE100).**
+- **2026-12-19: the refresh speed is a setting for each scene type.** The
+  defaults are FAST for now playing and NORMAL for photos. (The first default
+  for now playing was MEDIUM. The owner changed it to FAST on the same day.) A comparison of
+  the speeds on the panel in daylight, with photos and album art, can change
+  these defaults.
 
 ## 11. Open questions for the owner
 

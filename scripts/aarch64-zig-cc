@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Linker wrapper: link aarch64-unknown-linux-gnu binaries with `zig cc`.
+
+Targets glibc 2.41 (Raspberry Pi OS based on Debian 13 "trixie").
+Set GATEFOLD_ZIG to the zig binary, or put zig on PATH.
+"""
+import os
+import shutil
+import sys
+
+zig = os.environ.get("GATEFOLD_ZIG") or shutil.which("zig")
+if not zig:
+    sys.exit("aarch64-zig-cc: set GATEFOLD_ZIG or put zig (0.15) on PATH")
+here = os.path.dirname(os.path.abspath(__file__))
+os.environ.setdefault("ZIG_GLOBAL_CACHE_DIR", os.path.join(here, "..", "target", "zig-cache"))
+args = [a for a in sys.argv[1:] if not a.startswith("--target=")]
+os.execv(zig, [zig, "cc", "-target", "aarch64-linux-gnu.2.41", *args])
