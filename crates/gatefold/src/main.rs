@@ -167,6 +167,7 @@ fn main() -> Result<()> {
                         .unwrap_or_else(|_| "info".into()),
                 )
                 .init();
+            let buttons = simulator.is_none();
             let panel: Box<dyn Panel> = match simulator {
                 Some(path) => {
                     let mut sim = Simulator::new(PanelProfile::inky_impression_13(), path);
@@ -180,7 +181,14 @@ fn main() -> Result<()> {
                 .worker_threads(2)
                 .enable_all()
                 .build()?;
-            runtime.block_on(server::serve(server::ServeOptions { data, listen }, panel))
+            runtime.block_on(server::serve(
+                server::ServeOptions {
+                    data,
+                    listen,
+                    buttons,
+                },
+                panel,
+            ))
         }
         Command::Panel {
             command: PanelCommand::Info { i2c },

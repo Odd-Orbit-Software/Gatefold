@@ -259,6 +259,34 @@ The web UI receives each change from the frame at once, for example the end
 of a refresh. If the connection stops, the top bar shows "Connecting to the
 frame". The web UI connects again without your help.
 
+## Buttons
+
+The frame has four buttons on its side, A to D. Each button can do one
+action.
+
+1. Open **Settings**.
+2. In **Buttons**, select an action for each button. The default is **No
+   action**.
+
+| Action | What the button does |
+|---|---|
+| Next photo | Shows the next photo |
+| Previous photo | Shows the photo before the current photo. Gatefold goes back up to 50 photos |
+| Show photos for 30 minutes | Now playing stops for 30 minutes, and the frame shows photos. Push the button again to end this early |
+| Next now-playing layout | Changes to the next layout for what plays now: music, audiobooks, podcasts, or films and TV. Gatefold saves the layout in Settings |
+| Refresh the screen | Draws the current picture again, for example to clear a ghost image |
+| Change the orientation | Changes between landscape and portrait. Turn the frame first |
+| Start quiet hours now | Quiet hours start now and stop at the end time |
+| Stop quiet hours now | Quiet hours stop now and start again at the start time |
+
+When you push a button, its letter is black in Settings for 10 minutes.
+Thus you can find each button on the frame. The line under the menus tells
+you if Gatefold cannot do the action now, and why. For example, **Next
+now-playing layout** does nothing when nothing plays.
+
+A refresh takes 14 to 26 seconds. If you push a button during a refresh,
+Gatefold does the action after the refresh.
+
 ## API tokens
 
 A script, for example a home automation, can use the JSON API with a token.

@@ -112,6 +112,11 @@ export interface State {
   last_refresh: RefreshInfo | null;
   /** Quiet hours now: off, photos (the slideshow stops) or all (no refreshes). */
   quiet: 'off' | 'photos' | 'all';
+  /** Unix seconds: a button changed quiet hours until this time. */
+  quiet_until: number | null;
+  /** Unix seconds: a button stopped now playing until this time. */
+  photos_until: number | null;
+  last_button: { button: string; action: ButtonAction; at: number; done: boolean } | null;
   current: { id: string; number: number; name: string } | null;
   photos: { total: number; ready: number; queued: number; failed: number };
 }
@@ -145,7 +150,11 @@ export interface Settings {
   dither: DitherMode;
   now_playing: { anticipate: boolean; audiobook: AudiobookLayout; podcast: PodcastLayout; video: VideoLayout };
   quiet: { enabled: boolean; start: string; end: string; now_playing: boolean; time_zone: string };
+  buttons: Record<ButtonLetter, ButtonAction>;
 }
+
+export type ButtonLetter = 'a' | 'b' | 'c' | 'd';
+export type ButtonAction = 'none' | 'play_pause' | 'next' | 'previous' | 'refresh' | 'quiet_start' | 'quiet_stop' | 'show_photos' | 'next_layout' | 'orientation' | 'show_address';
 
 export type AudiobookLayout = 'listing' | 'shelf';
 export type PodcastLayout = 'ticket' | 'listing';

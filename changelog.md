@@ -4,6 +4,25 @@
 
 ### Added
 
+- Side buttons. Settings has a Buttons group with a menu of actions for
+  each button (A to D). The default is no action.
+  - Photo actions: next photo, previous photo, show photos for 30 minutes.
+  - Screen actions: next now-playing layout, refresh the screen, change
+    the orientation.
+  - Quiet-hours actions: start quiet hours now, stop quiet hours now.
+  The pushed letter shows in Settings, so the owner can find each button.
+  `POST /api/v1/actions/button/{a,b,c,d}` does the action of a button.
+  - The Director keeps the last 50 photos for "previous", and can draw the
+    current photo or scene again.
+  - The button reader uses the kernel debounce (30 ms). It also ignores a
+    second push of the same button within 250 ms.
+  - Desktop checks: Director tests (previous, redraw), settings tests (the
+    next start and end of quiet hours, the layout cycle), a debounce test.
+    Each action through the API on a local server. Phone and desktop
+    captures, with a finish review.
+  - Pi checks: the service claims the four button lines ("reading the
+    buttons" in the log).
+
 - Last.fm and ListenBrainz accounts (bridges). Gatefold reads the track
   that the owner's player scrobbles as now playing. Then services with no
   now-playing API (TIDAL, YouTube Music, Amazon Music, Deezer) can show on

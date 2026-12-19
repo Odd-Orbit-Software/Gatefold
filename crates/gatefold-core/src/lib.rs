@@ -14,6 +14,7 @@
 pub mod select;
 pub mod slideshow;
 
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 pub use slideshow::{Order, SlideshowSettings};
@@ -36,6 +37,11 @@ pub enum Event {
     /// The owner asked for this photo now. If the panel is busy, the photo
     /// shows after the refresh in progress.
     ShowNow(PhotoId),
+    /// The owner asked for the photo before the current one (a button).
+    PreviousPhoto,
+    /// The owner asked to draw the screen again, for example to clear a
+    /// ghost image (a button).
+    Redraw,
     /// The now-playing scene that must be on the screen, as a key that
     /// changes when the screen must change (a new item, pause, a new
     /// layout). `None`: nothing plays, show photos.
@@ -95,6 +101,9 @@ enum Shown {
     Scene(String),
 }
 
+/// The number of shown photos that [`Event::PreviousPhoto`] can go back.
+pub const HISTORY: usize = 50;
+
 /// After a failed refresh, wait this long before the next try.
 pub const RETRY_AFTER: Duration = Duration::from_secs(60);
 
@@ -126,6 +135,13 @@ pub struct Director {
     /// this one photo through.
     asked: bool,
     hold: Hold,
+    /// The photos shown before the current one, oldest first.
+    history: VecDeque<PhotoId>,
+    /// The photo in flight goes back in the history: do not add the current
+    /// photo to the history when it shows.
+    going_back: bool,
+    /// `wanted` goes back in the history (previous photo, redraw).
+    wanted_back: bool,
     next_request: u64,
 }
 
@@ -143,6 +159,9 @@ impl Director {
             wanted: None,
             asked: false,
             hold: Hold::Off,
+            history: VecDeque::new(),
+            going_back: false,
+            wanted_back: false,
             next_request: 1,
         }
     }
@@ -218,7 +237,17 @@ impl Director {
             Event::Refreshed { request, ok } => {
                 match self.in_flight.take_if(|(id, _)| *id == request) {
                     Some((_, Shown::Photo(photo))) => {
+                        let back = std::mem::take(&mut self.going_back);
                         if ok {
+                            if let Some(old) = self.current.take()
+                                && !back
+                                && old != photo
+                            {
+                                self.history.push_back(old);
+                                if self.history.len() > HISTORY {
+                                    self.history.pop_front();
+                                }
+                            }
                             self.current = Some(photo);
                             self.scene_shown = None;
                             self.due = Some(now + self.slideshow.interval());
@@ -271,6 +300,33 @@ impl Director {
             Event::ShowNow(photo) => {
                 if self.slideshow.contains(&photo) {
                     self.wanted = Some(photo);
+                    self.wanted_back = false;
+                    self.due = Some(now);
+                    self.asked = true;
+                }
+            }
+            Event::PreviousPhoto => {
+                while let Some(p) = self.history.pop_back() {
+                    if self.slideshow.contains(&p) {
+                        self.wanted = Some(p);
+                        self.wanted_back = true;
+                        self.due = Some(now);
+                        self.asked = true;
+                        break;
+                    }
+                }
+            }
+            Event::Redraw => {
+                if let (Some(shown), Some((key, at))) = (&self.scene_shown, &mut self.scene)
+                    && shown == key
+                {
+                    // Draw the scene again.
+                    *at = now;
+                    self.scene_shown = None;
+                    self.asked = true;
+                } else if self.scene.is_none() && self.current.is_some() {
+                    self.wanted = self.current.clone();
+                    self.wanted_back = true;
                     self.due = Some(now);
                     self.asked = true;
                 }
@@ -330,6 +386,7 @@ impl Director {
         }
         self.asked = false;
         let wanted = self.wanted.take().filter(|p| self.slideshow.contains(p));
+        self.going_back = std::mem::take(&mut self.wanted_back) && wanted.is_some();
         match wanted.or_else(|| self.slideshow.next(self.current.as_deref())) {
             Some(photo) => {
                 let request = self.next_request;
@@ -395,6 +452,64 @@ mod tests {
             _ => panic!("{fx:?}"),
         };
         d.handle(Event::Refreshed { request, ok: true }, now)
+    }
+
+    fn shown_photo(fx: &[Effect]) -> PhotoId {
+        match fx {
+            [Effect::ShowPhoto { photo, .. }] => photo.clone(),
+            _ => panic!("{fx:?}"),
+        }
+    }
+
+    #[test]
+    fn previous_goes_back_through_the_history() {
+        let t0 = Instant::now();
+        let mut d = Director::new(settings(Order::Upload), 1);
+        let fx = d.handle(Event::Photos(ids(4)), t0);
+        let first = shown_photo(&fx);
+        assert!(done(&mut d, &fx, t0).is_empty());
+        let fx = d.handle(Event::NextPhoto, t0);
+        let second = shown_photo(&fx);
+        assert!(done(&mut d, &fx, t0).is_empty());
+        let fx = d.handle(Event::NextPhoto, t0);
+        let third = shown_photo(&fx);
+        assert!(done(&mut d, &fx, t0).is_empty());
+        // Back twice: the second photo, then the first.
+        let fx = d.handle(Event::PreviousPhoto, t0);
+        assert_eq!(shown_photo(&fx), second);
+        assert!(done(&mut d, &fx, t0).is_empty());
+        let fx = d.handle(Event::PreviousPhoto, t0);
+        assert_eq!(shown_photo(&fx), first);
+        assert!(done(&mut d, &fx, t0).is_empty());
+        // No more history: nothing happens.
+        assert!(d.handle(Event::PreviousPhoto, t0).is_empty());
+        assert_ne!(first, third);
+    }
+
+    #[test]
+    fn redraw_shows_the_same_picture_again() {
+        let t0 = Instant::now();
+        let mut d = Director::new(settings(Order::Upload), 1);
+        let fx = d.handle(Event::Photos(ids(3)), t0);
+        let first = shown_photo(&fx);
+        assert!(done(&mut d, &fx, t0).is_empty());
+        let fx = d.handle(Event::Redraw, t0);
+        assert_eq!(shown_photo(&fx), first);
+        assert!(done(&mut d, &fx, t0).is_empty());
+        // The redraw does not add the photo to the history.
+        assert!(d.handle(Event::PreviousPhoto, t0).is_empty());
+        // A scene on the panel draws again at once, with no settle delay.
+        d.handle(Event::NowPlaying(Some(SceneInfo::new("a"))), t0);
+        let fx = d.handle(Event::Tick, t0 + SETTLE);
+        assert!(done(&mut d, &fx, t0 + SETTLE).is_empty());
+        let fx = d.handle(Event::Redraw, t0 + SETTLE);
+        assert_eq!(
+            fx,
+            vec![Effect::ShowNowPlaying {
+                request: 4,
+                scene: "a".into()
+            }]
+        );
     }
 
     #[test]

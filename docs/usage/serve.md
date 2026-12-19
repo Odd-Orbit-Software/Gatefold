@@ -162,6 +162,7 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `GET /api/v1/photos/{id}/thumb.png` | Preview. Add `?orientation=portrait` for the other orientation |
 | `GET /api/v1/preview/current.png` | The frame on the panel, in the palette colours |
 | `POST /api/v1/actions/next-photo` | Show the next photo now |
+| `POST /api/v1/actions/button/{a,b,c,d}` | Do the action of this button, as if you pushed it |
 | `GET /api/v1/time-zones` | The time zones for quiet hours |
 | `GET /api/v1/tokens` | The API tokens, without their secrets. Session only |
 | `POST /api/v1/tokens` | Make a token: `{"name": "..."}`. The response has the secret. Session only |
@@ -186,6 +187,7 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `now_playing.audiobook` | `listing`, `shelf`: the layout for audiobooks | `listing` |
 | `now_playing.podcast` | `ticket`, `listing`: the layout for podcast episodes | `ticket` |
 | `now_playing.video` | `pick`, `one-sheet`, `rental`: the layout for films and TV episodes | `pick` |
+| `buttons.a` to `buttons.d` | `none`, `next`, `previous`, `show_photos`, `next_layout`, `refresh`, `quiet_start`, `quiet_stop`, `orientation` | `none` |
 | `quiet.enabled` | `true`, `false`: use quiet hours | `false` |
 | `quiet.start` | A time as `HH:MM`, 24-hour | `23:00` |
 | `quiet.end` | A time as `HH:MM`. An end before the start is on the next day | `07:00` |

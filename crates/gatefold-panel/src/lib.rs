@@ -14,6 +14,7 @@
 //! The EL133UF1 sequence is adapted from Pimoroni's `inky` library
 //! (MIT License, Copyright (c) 2018 Pimoroni Ltd.).
 
+pub mod buttons;
 pub mod colour;
 pub mod eeprom;
 pub mod el133uf1;

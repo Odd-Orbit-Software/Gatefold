@@ -210,6 +210,57 @@ pub struct Settings {
     pub dither: DitherMode,
     pub now_playing: NowPlayingConfig,
     pub quiet: QuietConfig,
+    pub buttons: ButtonsConfig,
+}
+
+/// What a push of a side button does (plan §5.7).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonAction {
+    #[default]
+    None,
+    /// Play or pause the account that has the frame.
+    PlayPause,
+    /// The next photo. During now playing: the next track or episode.
+    Next,
+    /// The previous photo. During now playing: the previous track or episode.
+    Previous,
+    /// Draw the current picture again.
+    Refresh,
+    /// Quiet hours start now and stop at the next end time.
+    QuietStart,
+    /// Quiet hours stop now and start again at the next start time.
+    QuietStop,
+    /// Stop now playing for 30 minutes and show photos.
+    ShowPhotos,
+    /// The next now-playing layout for the scene on the frame.
+    NextLayout,
+    /// Change between landscape and portrait.
+    Orientation,
+    /// Show the web address and a QR code for the web UI.
+    ShowAddress,
+}
+
+/// The action of each button. All are `none` by default.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ButtonsConfig {
+    pub a: ButtonAction,
+    pub b: ButtonAction,
+    pub c: ButtonAction,
+    pub d: ButtonAction,
+}
+
+impl ButtonsConfig {
+    pub fn action(&self, button: gatefold_panel::buttons::Button) -> ButtonAction {
+        use gatefold_panel::buttons::Button;
+        match button {
+            Button::A => self.a,
+            Button::B => self.b,
+            Button::C => self.c,
+            Button::D => self.d,
+        }
+    }
 }
 
 /// Quiet hours: no refreshes at night (plan §5.3). Off by default.
@@ -282,6 +333,43 @@ impl QuietConfig {
         }
     }
 
+    /// The next time after `at` at which the local clock shows `hhmm`.
+    fn next_at(&self, hhmm: &str, at: jiff::Timestamp) -> Option<jiff::Timestamp> {
+        let minutes = clock_minutes(hhmm)?;
+        let zone = self.zone().ok()?;
+        let local = zone.to_datetime(at);
+        let mut date = local.date();
+        for _ in 0..3 {
+            let dt = date.at((minutes / 60) as i8, (minutes % 60) as i8, 0, 0);
+            if let Ok(t) = zone.to_timestamp(dt)
+                && t > at
+            {
+                return Some(t);
+            }
+            date = date.tomorrow().ok()?;
+        }
+        None
+    }
+
+    /// The next end time of quiet hours after `at`.
+    pub fn next_end(&self, at: jiff::Timestamp) -> Option<jiff::Timestamp> {
+        self.next_at(&self.end, at)
+    }
+
+    /// The next start time of quiet hours after `at`.
+    pub fn next_start(&self, at: jiff::Timestamp) -> Option<jiff::Timestamp> {
+        self.next_at(&self.start, at)
+    }
+
+    /// The hold that quiet hours give when they are on.
+    pub fn quiet_hold(&self) -> gatefold_core::Hold {
+        if self.now_playing {
+            gatefold_core::Hold::All
+        } else {
+            gatefold_core::Hold::Photos
+        }
+    }
+
     /// What the hold is at this instant.
     pub fn hold_at(&self, at: jiff::Timestamp) -> gatefold_core::Hold {
         match (self.active_at(at), self.now_playing) {
@@ -342,7 +430,51 @@ pub enum VideoLayout {
     Rental,
 }
 
+/// The value after `v` in `all`, from the start after the end.
+fn after<T: Copy + PartialEq>(all: &[T], v: T) -> T {
+    let i = all.iter().position(|x| *x == v).unwrap_or(0);
+    all[(i + 1) % all.len()]
+}
+
 impl Settings {
+    /// Change to the next layout for this kind of item (a button).
+    pub fn next_layout(&mut self, kind: gatefold_providers::MediaKind) {
+        use gatefold_providers::MediaKind as K;
+        let np = &mut self.now_playing;
+        match kind {
+            K::Audiobook => {
+                np.audiobook = after(
+                    &[AudiobookLayout::Listing, AudiobookLayout::Shelf],
+                    np.audiobook,
+                )
+            }
+            K::PodcastEpisode => {
+                np.podcast = after(&[PodcastLayout::Ticket, PodcastLayout::Listing], np.podcast)
+            }
+            K::Movie | K::TvEpisode => {
+                np.video = after(
+                    &[
+                        VideoLayout::Pick,
+                        VideoLayout::OneSheet,
+                        VideoLayout::Rental,
+                    ],
+                    np.video,
+                )
+            }
+            K::Track | K::Other => {
+                self.layout = after(
+                    &[
+                        Layout::TourBill,
+                        Layout::CentreLabel,
+                        Layout::RisoPrint,
+                        Layout::Standard,
+                    ],
+                    self.layout,
+                )
+            }
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         if !(2..=24 * 60).contains(&self.slideshow.interval_minutes) {
             bail!("the slideshow interval must be from 2 to 1440 minutes");
@@ -714,6 +846,56 @@ mod tests {
             ..q.clone()
         };
         assert!(!off.active_at(at("2026-12-19T23:30:00Z")));
+    }
+
+    #[test]
+    fn next_layout_cycles_for_each_kind() {
+        use gatefold_providers::MediaKind as K;
+        let mut s = Settings::default();
+        s.next_layout(K::Track);
+        assert_eq!(s.layout, Layout::CentreLabel);
+        for _ in 0..3 {
+            s.next_layout(K::Track);
+        }
+        assert_eq!(s.layout, Layout::TourBill);
+        s.next_layout(K::TvEpisode);
+        assert_eq!(s.now_playing.video, VideoLayout::OneSheet);
+        s.next_layout(K::Audiobook);
+        s.next_layout(K::Audiobook);
+        assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);
+        assert_eq!(
+            s.buttons.action(gatefold_panel::buttons::Button::C),
+            ButtonAction::None
+        );
+    }
+
+    #[test]
+    fn finds_the_next_start_and_end() {
+        let q = QuietConfig {
+            enabled: true,
+            time_zone: "Europe/Dublin".into(),
+            ..QuietConfig::default()
+        };
+        let at = |t: &str| t.parse::<jiff::Timestamp>().unwrap();
+        // At 23:30 the next end is 07:00 the next morning.
+        assert_eq!(
+            q.next_end(at("2026-12-19T23:30:00Z")),
+            Some(at("2026-12-20T07:00:00Z"))
+        );
+        // At 06:00 it is 07:00 the same morning. The next start is 23:00.
+        assert_eq!(
+            q.next_end(at("2026-12-20T06:00:00Z")),
+            Some(at("2026-12-20T07:00:00Z"))
+        );
+        assert_eq!(
+            q.next_start(at("2026-12-20T06:00:00Z")),
+            Some(at("2026-12-20T23:00:00Z"))
+        );
+        // Summer time: 07:00 in Dublin is 06:00 UTC.
+        assert_eq!(
+            q.next_end(at("2026-07-01T12:00:00Z")),
+            Some(at("2026-07-02T06:00:00Z"))
+        );
     }
 
     #[test]

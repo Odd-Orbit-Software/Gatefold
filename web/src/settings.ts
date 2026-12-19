@@ -1,7 +1,7 @@
-// Settings: frame, slideshow, quiet hours, refresh speed, layout, colour,
+// Settings: frame, slideshow, quiet hours, buttons, refresh speed, layout, colour,
 // password, API tokens.
 
-import { api, type AudiobookLayout, type DitherMode, type Layout, type Orientation, type PodcastLayout, type Settings, type VideoLayout, type Speed } from './api';
+import { api, type AudiobookLayout, type ButtonAction, type ButtonLetter, type DitherMode, type Layout, type Orientation, type PodcastLayout, type Settings, type VideoLayout, type Speed } from './api';
 import { data, setSettings, stopLive } from './data';
 import { h, replace, svg, type Child } from './dom';
 import { DITHER, SPEEDS, agoText, intervalText, plural } from './format';
@@ -249,6 +249,30 @@ function tokenGroup(): HTMLElement {
   return g.el;
 }
 
+/** The actions in the button menus, in menu order. */
+const BUTTON_ACTIONS: { value: ButtonAction; name: string }[] = [
+  { value: 'none', name: 'No action' },
+  { value: 'next', name: 'Next photo' },
+  { value: 'previous', name: 'Previous photo' },
+  { value: 'show_photos', name: 'Show photos for 30 minutes' },
+  { value: 'next_layout', name: 'Next now-playing layout' },
+  { value: 'refresh', name: 'Refresh the screen' },
+  { value: 'orientation', name: 'Change the orientation' },
+  { value: 'quiet_start', name: 'Start quiet hours now' },
+  { value: 'quiet_stop', name: 'Stop quiet hours now' },
+];
+
+/** Why an action did not work. The server refuses these for one reason each. */
+const WHY_NOT: Partial<Record<ButtonAction, string>> = {
+  next: 'Next photo does nothing while now playing shows.',
+  previous: 'Previous photo does nothing while now playing shows.',
+  next_layout: 'Next now-playing layout works only when something plays.',
+};
+
+export function buttonActionName(a: ButtonAction): string {
+  return BUTTON_ACTIONS.find(x => x.value === a)?.name ?? a;
+}
+
 let zoneList: Promise<{ system: string; zones: string[] }> | null = null;
 /** The time zones of the frame, fetched once. */
 function timeZones(): Promise<{ system: string; zones: string[] }> {
@@ -413,6 +437,35 @@ export function settingsScreen(): Screen {
       );
     }
 
+    // Buttons
+    const buttons = group('Buttons', 'Each button on the side of the frame can do one action. After you push a button, its letter here is black for 10 minutes.');
+    const last = data.state?.last_button;
+    for (const letter of ['a', 'b', 'c', 'd'] as ButtonLetter[]) {
+      const id = `button-${letter}`;
+      const sel = h(
+        'select',
+        { id, onchange: () => void save({ buttons: { [letter]: sel.value as ButtonAction } }, buttons) },
+        BUTTON_ACTIONS.map(a => h('option', { value: a.value, selected: s.buttons[letter] === a.value }, a.name)),
+      );
+      const pushed = last && last.button.toLowerCase() === letter && Date.now() / 1000 - last.at < 600;
+      buttons.body.append(
+        h(
+          'div',
+          { class: `field button-row${pushed ? ' pushed' : ''}` },
+          h('label', { for: id }, h('span', { class: 'button-key', 'aria-hidden': 'true' }, letter.toUpperCase()), `Button ${letter.toUpperCase()}`),
+          sel,
+        ),
+      );
+    }
+    if (last && Date.now() / 1000 - last.at < 600) {
+      const what = buttonActionName(last.action);
+      const result = last.action === 'none' ? `Button ${last.button} has no action.` : last.done ? `Action: ${what}.` : (WHY_NOT[last.action] ?? `Gatefold cannot do “${what}” now.`);
+      buttons.body.append(
+        // Announce the line only when it is new, not at each minute.
+        h('p', { class: 'help small', role: Date.now() / 1000 - last.at < 60 ? 'status' : undefined }, `Last push: button ${last.button}, ${agoText(last.at)}. ${result}`),
+      );
+    }
+
     // Refresh speed
     const speed = group(
       'Refresh speed',
@@ -492,7 +545,7 @@ export function settingsScreen(): Screen {
       h('p', { class: 'help small mute' }, 'You can also set the method for one photo, on its page.'),
     );
 
-    replace(live, frame.el, show.el, quiet.el, speed.el, layout.el, spoken.el, video.el, colour.el);
+    replace(live, frame.el, show.el, quiet.el, buttons.el, speed.el, layout.el, spoken.el, video.el, colour.el);
   }
 
   function renderFixed(): void {
@@ -554,10 +607,16 @@ export function settingsScreen(): Screen {
   }
 
   let lastKey = '';
+  let pushTimer = 0;
   function update(): void {
     const s = data.settings;
     if (!s || !data.state) return;
-    const key = JSON.stringify([s, data.photos?.length ?? 0, data.state.panel.refresh_times]);
+    const push = data.state.last_button;
+    const age = push ? Date.now() / 1000 - push.at : 1e9;
+    // The pushed letter and the "ago" text change each minute for 10 minutes.
+    window.clearTimeout(pushTimer);
+    if (age < 600) pushTimer = window.setTimeout(update, 60_000 - (age % 60) * 1000);
+    const key = JSON.stringify([s, data.photos?.length ?? 0, data.state.panel.refresh_times, push, age < 600 ? Math.floor(age / 60) : -1]);
     if (key === lastKey) return;
     // Keep keyboard focus on the control that the owner used.
     const focused = document.activeElement as HTMLInputElement | null;

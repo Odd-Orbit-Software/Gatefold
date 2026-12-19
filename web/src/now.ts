@@ -188,8 +188,12 @@ export function nowScreen(): Screen {
     const rows: [string, Node | string][] = [];
     const q = data.settings?.quiet;
     const quiet = s.quiet !== 'off' && q;
+    const until = s.quiet_until ? clockText(s.quiet_until) : q ? q.end : '';
     if (quiet) {
-      rows.push(['Quiet hours', s.quiet === 'all' ? `No refreshes until ${q.end}` : `No new photos until ${q.end}`]);
+      rows.push(['Quiet hours', s.quiet === 'all' ? `No refreshes until ${until}` : `No new photos until ${until}`]);
+    }
+    if (s.photos_until) {
+      rows.push(['Now playing', `Off until ${clockText(s.photos_until)} · Push the button again to turn it on`]);
     }
     if (quiet && !s.showing_now_playing) {
       // Nothing more: the quiet-hours row says when the slideshow continues.

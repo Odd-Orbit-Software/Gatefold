@@ -36,7 +36,10 @@ use tokio::sync::{mpsc, watch};
 use crate::accounts::{Accounts, NowPlaying, StepReply, valid_account_id};
 use crate::auth::{self, Auth, AuthError};
 use crate::photos::{self, PhotoQueue};
-use crate::store::{DitherMode, Orientation, PhotoMeta, PhotoStatus, Settings, Store, valid_id};
+use crate::store::{
+    ButtonAction, DitherMode, Orientation, PhotoMeta, PhotoStatus, Settings, Store, valid_id,
+};
+use gatefold_panel::buttons::Button;
 
 /// The largest photo upload.
 pub const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024;
@@ -44,6 +47,8 @@ pub const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024;
 pub struct ServeOptions {
     pub data: PathBuf,
     pub listen: SocketAddr,
+    /// Read the side buttons (on the Pi, not with the simulator).
+    pub buttons: bool,
 }
 
 // ------------------------------------------------------------ shared state
@@ -73,6 +78,18 @@ pub enum Quiet {
     All,
 }
 
+/// The last push of a button, for the web UI.
+#[derive(Clone, Debug, Serialize)]
+pub struct ButtonPush {
+    pub button: char,
+    pub action: ButtonAction,
+    /// Unix seconds.
+    pub at: u64,
+    /// False if the action cannot work now, for example play or pause for
+    /// a service that Gatefold cannot control.
+    pub done: bool,
+}
+
 /// What the UI shows about the panel.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Status {
@@ -90,6 +107,11 @@ pub struct Status {
     pub last_refresh: Option<RefreshInfo>,
     /// Quiet hours: off, photos (the slideshow stops) or all.
     pub quiet: Quiet,
+    /// Unix seconds when a button changed quiet hours until.
+    pub quiet_until: Option<u64>,
+    /// Unix seconds: a button stopped now playing until this time.
+    pub photos_until: Option<u64>,
+    pub last_button: Option<ButtonPush>,
     #[serde(skip)]
     frame: Option<(Arc<IndexedFrame>, Orientation)>,
     /// When the last refresh finished: the panel is slower after idle time.
@@ -136,15 +158,30 @@ enum Msg {
         orientation_changed: bool,
     },
     Report(RefreshReport),
+    /// A push of a side button, or of its test in the web UI.
+    Button(Button),
     /// Stop: complete the refresh in progress, then end the loop.
     Shutdown,
 }
+
+/// "Show photos" stops now playing for this time.
+const SHOW_PHOTOS_FOR: Duration = Duration::from_secs(30 * 60);
 
 // ------------------------------------------------------------------- serve
 
 pub async fn serve(options: ServeOptions, panel: Box<dyn Panel>) -> Result<()> {
     let (stop_tx, stop_rx) = watch::channel(false);
     let (state, director) = start(&options.data, panel, stop_rx)?;
+    if options.buttons {
+        let tx = state.director.clone();
+        let chip = gatefold_panel::hal::Wiring::default().gpio_chip;
+        match gatefold_panel::buttons::spawn(&chip, state.profile.buttons, move |b| {
+            let _ = tx.send(Msg::Button(b));
+        }) {
+            Ok(()) => tracing::info!("reading the buttons"),
+            Err(e) => tracing::warn!("cannot read the buttons: {e}"),
+        }
+    }
     let listener = tokio::net::TcpListener::bind(options.listen)
         .await
         .with_context(|| format!("listening on {}", options.listen))?;
@@ -273,6 +310,9 @@ async fn director_loop(
     let mut director = Director::new(lp.store.settings().director(), seed);
     let playback = lp.accounts.playback();
     let mut hold = gatefold_core::Hold::Off;
+    // A button can start or stop quiet hours until the next end or start.
+    let mut quiet_override: Option<(gatefold_core::Hold, jiff::Timestamp)> = None;
+    let mut photos_until: Option<(Instant, u64)> = None;
     let mut check = tokio::time::interval(PLAYBACK_CHECK);
     check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -306,6 +346,99 @@ async fn director_loop(
                     Event::Tick
                 }
             }
+            Msg::Button(button) => {
+                let settings = lp.store.settings();
+                let action = settings.buttons.action(button);
+                let wall = jiff::Timestamp::now();
+                let playing = lp
+                    .accounts
+                    .now_playing()
+                    .filter(|_| director.showing_scene());
+                let mut done = true;
+                let event = match action {
+                    ButtonAction::None => Event::Tick,
+                    ButtonAction::Next | ButtonAction::Previous | ButtonAction::PlayPause
+                        if playing.is_some() =>
+                    {
+                        // Media control comes with the service support.
+                        done = false;
+                        Event::Tick
+                    }
+                    ButtonAction::Next => Event::NextPhoto,
+                    ButtonAction::Previous => Event::PreviousPhoto,
+                    ButtonAction::PlayPause => {
+                        done = false;
+                        Event::Tick
+                    }
+                    ButtonAction::Refresh => Event::Redraw,
+                    ButtonAction::QuietStart => {
+                        quiet_override = settings
+                            .quiet
+                            .next_end(wall)
+                            .map(|t| (settings.quiet.quiet_hold(), t));
+                        done = quiet_override.is_some();
+                        Event::Tick
+                    }
+                    ButtonAction::QuietStop => {
+                        let until = settings
+                            .quiet
+                            .next_start(wall)
+                            .unwrap_or(wall + jiff::SignedDuration::from_hours(24));
+                        quiet_override = Some((gatefold_core::Hold::Off, until));
+                        Event::Tick
+                    }
+                    ButtonAction::ShowPhotos => {
+                        // A second push ends the time early.
+                        photos_until = match photos_until {
+                            Some(_) => None,
+                            None => Some((
+                                now + SHOW_PHOTOS_FOR,
+                                unix_now() + SHOW_PHOTOS_FOR.as_secs(),
+                            )),
+                        };
+                        Event::Tick
+                    }
+                    ButtonAction::NextLayout | ButtonAction::Orientation => {
+                        let mut new = settings.clone();
+                        if action == ButtonAction::Orientation {
+                            new.orientation = match new.orientation {
+                                Orientation::Landscape => Orientation::Portrait,
+                                Orientation::Portrait => Orientation::Landscape,
+                            };
+                        } else if let Some(np) = &playing {
+                            new.next_layout(np.item.kind);
+                        } else {
+                            done = false;
+                        }
+                        if new != settings {
+                            match lp.store.set_settings(new.clone()) {
+                                Ok(_) => {}
+                                Err(e) => {
+                                    tracing::warn!("cannot save the settings: {e:#}");
+                                    done = false;
+                                }
+                            }
+                        }
+                        if action == ButtonAction::Orientation && !director.showing_scene() {
+                            Event::Redraw
+                        } else {
+                            Event::Tick
+                        }
+                    }
+                    ButtonAction::ShowAddress => {
+                        done = false;
+                        Event::Tick
+                    }
+                };
+                tracing::info!(button = %button.letter(), ?action, done, "button");
+                lp.status.write().expect("status lock").last_button = Some(ButtonPush {
+                    button: button.letter(),
+                    action,
+                    at: unix_now(),
+                    done,
+                });
+                event
+            }
             Msg::Shutdown => unreachable!("handled above"),
             Msg::Report(report) => {
                 let ok = record_report(&report, &mut lp.pending, &lp.status);
@@ -317,7 +450,17 @@ async fn director_loop(
         };
         // Quiet hours. The playback check wakes the loop every 15 s, so a
         // hold starts and ends on time.
-        let new_hold = lp.store.settings().quiet.hold_at(jiff::Timestamp::now());
+        let wall = jiff::Timestamp::now();
+        if quiet_override.is_some_and(|(_, until)| wall >= until) {
+            quiet_override = None;
+        }
+        if photos_until.is_some_and(|(until, _)| now >= until) {
+            photos_until = None;
+        }
+        let new_hold = match quiet_override {
+            Some((h, _)) => h,
+            None => lp.store.settings().quiet.hold_at(wall),
+        };
         if new_hold != hold {
             hold = new_hold;
             tracing::info!(?hold, "quiet hours changed");
@@ -329,7 +472,8 @@ async fn director_loop(
             lp.accounts.now_playing().as_ref(),
             &lp.store.settings(),
             &lp.profile,
-        );
+        )
+        .filter(|_| photos_until.is_none());
         let effects = director.handle(Event::NowPlaying(info), now);
         lp.apply(&mut director, effects).await;
         let effects = director.handle(event, now);
@@ -347,6 +491,8 @@ async fn director_loop(
                 gatefold_core::Hold::Photos => Quiet::Photos,
                 gatefold_core::Hold::All => Quiet::All,
             };
+            st.quiet_until = quiet_override.map(|(_, t)| t.as_second().max(0) as u64);
+            st.photos_until = photos_until.map(|(_, u)| u);
         }
         changes.send_modify(|v| *v += 1);
     }
@@ -605,6 +751,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/photos/{id}/show", post(show_photo))
         .route("/api/v1/preview/current.png", get(preview_current))
         .route("/api/v1/actions/next-photo", post(next_photo))
+        .route("/api/v1/actions/button/{button}", post(push_button))
         .route("/api/v1/accounts", get(list_accounts))
         .route("/api/v1/accounts/order", axum::routing::put(order_accounts))
         .route("/api/v1/accounts/link", post(link_start))
@@ -1642,6 +1789,17 @@ async fn preview_current(
         png,
     )
         .into_response())
+}
+
+/// Do the action of a button, as if the owner pushed it. The web UI uses
+/// this to test the settings, and scripts can use it.
+async fn push_button(
+    State(app): State<AppState>,
+    Path(button): Path<String>,
+) -> ApiResult<StatusCode> {
+    let b = Button::parse(&button).ok_or_else(not_found)?;
+    let _ = app.director.send(Msg::Button(b));
+    Ok(StatusCode::ACCEPTED)
 }
 
 async fn next_photo(State(app): State<AppState>) -> StatusCode {
