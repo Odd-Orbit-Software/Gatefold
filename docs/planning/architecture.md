@@ -115,7 +115,7 @@ crates/
   gatefold-render/     layouts, text, scaling, palette, dithering (no I/O)
   gatefold-panel/      Panel trait, EL133UF1 driver, EEPROM detection, simulator, profiles
   gatefold-providers/  Provider + LinkFlow traits, Spotify, Subsonic, Jellyfin, Plex, Last.fm, ListenBrainz
-web/                   TypeScript UI (esbuild), embedded into crates/gatefold at compile time
+web/                   TypeScript UI (esbuild, no framework). web/dist is committed and embedded into crates/gatefold at compile time
 ```
 
 The dependencies go in one direction only:

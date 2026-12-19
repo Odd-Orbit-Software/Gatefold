@@ -1,0 +1,414 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T13:56:37+00:00",
+  "title": "Design System: Gatefold",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Sleeve White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#141414",
+          "#2e2e2e",
+          "#595959",
+          "#8a8a8a",
+          "#b4b4b4",
+          "#d8d8d8",
+          "#f2f2f2",
+          "#ffffff"
+        ]
+      },
+      "paper-2": {
+        "role": "neutral",
+        "displayName": "Inner Sleeve",
+        "canonical": "#f2f2f2",
+        "tonalRamp": [
+          "#141414",
+          "#2e2e2e",
+          "#595959",
+          "#8a8a8a",
+          "#b4b4b4",
+          "#d8d8d8",
+          "#f2f2f2",
+          "#ffffff"
+        ]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Record Black",
+        "canonical": "#141414",
+        "tonalRamp": [
+          "#141414",
+          "#2e2e2e",
+          "#595959",
+          "#8a8a8a",
+          "#b4b4b4",
+          "#d8d8d8",
+          "#f2f2f2",
+          "#ffffff"
+        ]
+      },
+      "mute": {
+        "role": "neutral",
+        "displayName": "Pencil Grey",
+        "canonical": "#595959",
+        "tonalRamp": [
+          "#141414",
+          "#2e2e2e",
+          "#595959",
+          "#8a8a8a",
+          "#b4b4b4",
+          "#d8d8d8",
+          "#f2f2f2",
+          "#ffffff"
+        ]
+      },
+      "hair": {
+        "role": "neutral",
+        "displayName": "Hairline Grey",
+        "canonical": "#d8d8d8",
+        "tonalRamp": [
+          "#141414",
+          "#2e2e2e",
+          "#595959",
+          "#8a8a8a",
+          "#b4b4b4",
+          "#d8d8d8",
+          "#f2f2f2",
+          "#ffffff"
+        ]
+      },
+      "ink-red": {
+        "role": "secondary",
+        "displayName": "Signal Red",
+        "canonical": "#c3312d",
+        "tonalRamp": [
+          "#3b0f0e",
+          "#621816",
+          "#88221f",
+          "#b02c28",
+          "#cf5a57",
+          "#de8e8c",
+          "#edc1c0",
+          "#f9eaea"
+        ]
+      },
+      "ink-yellow": {
+        "role": "secondary",
+        "displayName": "Status Yellow",
+        "canonical": "#e6c02a",
+        "tonalRamp": [
+          "#453a0d",
+          "#736015",
+          "#a1861d",
+          "#cfad26",
+          "#ebcd55",
+          "#f1dc8a",
+          "#f8ecbf",
+          "#fcf9ea"
+        ]
+      },
+      "ink-green": {
+        "role": "secondary",
+        "displayName": "Status Green",
+        "canonical": "#2c7a41",
+        "tonalRamp": [
+          "#0d2514",
+          "#163d20",
+          "#1f552e",
+          "#286e3a",
+          "#569567",
+          "#8bb696",
+          "#c0d7c6",
+          "#eaf2ec"
+        ]
+      },
+      "ink-blue": {
+        "role": "secondary",
+        "displayName": "Focus Blue",
+        "canonical": "#2747b3",
+        "tonalRamp": [
+          "#0c1536",
+          "#14245a",
+          "#1b327d",
+          "#2340a1",
+          "#526cc2",
+          "#889ad5",
+          "#bec8e8",
+          "#e9edf7"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The catalogue number of the photo on the frame, on the Now screen."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Screen titles, uppercase."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section titles, uppercase."
+      },
+      "title-sm": {
+        "displayName": "Title small",
+        "purpose": "Sub-sections, sentence case."
+      },
+      "catalogue": {
+        "displayName": "Catalogue",
+        "purpose": "The GF number under each photo tile."
+      },
+      "spine": {
+        "displayName": "Spine",
+        "purpose": "The service name on a record spine, uppercase."
+      },
+      "rpm": {
+        "displayName": "RPM",
+        "purpose": "The 33⅓ / 45 / 78 figures in the speed switch."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All running text, max 65ch."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Help text, sub-titles, counts."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "The term column of a credits list, uppercase."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Preview captions, uppercase. Tab labels use the size at weight 600."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "The GATEFOLD name in the top bar."
+      }
+    },
+    "shadows": [
+      {
+        "name": "frame-lift",
+        "value": "0 1px 2px rgb(20 20 19 / 0.08), 0 10px 30px rgb(20 20 19 / 0.12)",
+        "purpose": "The Now panel preview only. It reads as a frame on a wall."
+      },
+      {
+        "name": "toast-float",
+        "value": "0 6px 20px rgb(20 20 19 / 0.25)",
+        "purpose": "The toast only."
+      },
+      {
+        "name": "crop-veil",
+        "value": "0 0 0 100vmax rgb(255 255 255 / 0.62)",
+        "purpose": "Whitens the photo outside the crop window. Not depth."
+      },
+      {
+        "name": "inset-rule",
+        "value": "inset 0 0 0 1.5px #141414",
+        "purpose": "A second border on a selected layout card or swatch, and the off mark."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The one easing curve for all state changes."
+      },
+      {
+        "name": "state",
+        "value": "150ms",
+        "purpose": "Colour and background changes on hover, selection and press."
+      },
+      {
+        "name": "switch-knob",
+        "value": "200ms",
+        "purpose": "The switch knob slide."
+      },
+      {
+        "name": "toast-in",
+        "value": "220ms",
+        "purpose": "Toast and Saved label: fade in and rise 8 px."
+      },
+      {
+        "name": "preview-fade",
+        "value": "400ms",
+        "purpose": "The panel preview image fades in after a refresh."
+      },
+      {
+        "name": "record-spin",
+        "value": "1.8s / 1.33s / 0.77s linear",
+        "purpose": "The refresh record turns once per period of 33⅓, 45 or 78 rpm. Stops with reduced motion."
+      },
+      {
+        "name": "skeleton",
+        "value": "1.6s linear",
+        "purpose": "Shimmer on a photo tile that loads. Stops with reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "grid-3",
+        "value": "600px"
+      },
+      {
+        "name": "layouts-4",
+        "value": "700px"
+      },
+      {
+        "name": "desktop",
+        "value": "900px"
+      },
+      {
+        "name": "grid-5",
+        "value": "1100px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action on a screen, for example Next photo or Add photos.",
+      "html": "<button class=\"ds-btn-primary\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 5.5v13l9-6.5-9-6.5Z\"/><path d=\"M18 5.5v13\"/></svg>Next photo</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1.5px solid var(--ink,#141414);border-radius:2px;font:inherit;font-weight:650;font-size:1rem;cursor:pointer;transition:background-color 150ms cubic-bezier(0.16,1,0.3,1),color 150ms cubic-bezier(0.16,1,0.3,1),transform 150ms cubic-bezier(0.16,1,0.3,1);background:var(--ink,#141414);color:var(--paper,#fff)}.ds-btn-primary:hover{background:#2e2e2e}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:2px solid var(--ink-blue,#2747b3);outline-offset:2px;}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A second action next to a primary button.",
+      "html": "<button class=\"ds-btn-secondary\">All 12 photos</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1.5px solid var(--ink,#141414);border-radius:2px;font:inherit;font-weight:650;font-size:1rem;cursor:pointer;transition:background-color 150ms cubic-bezier(0.16,1,0.3,1),color 150ms cubic-bezier(0.16,1,0.3,1),transform 150ms cubic-bezier(0.16,1,0.3,1);background:var(--paper,#fff);color:var(--ink,#141414)}.ds-btn-secondary:hover{background:var(--paper-2,#f2f2f2)}.ds-btn-secondary:active{transform:translateY(1px)}.ds-btn-secondary:focus-visible{outline:2px solid var(--ink-blue,#2747b3);outline-offset:2px;}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Delete, in two steps. The second step is a filled red confirm.",
+      "html": "<div style=\"display:flex;gap:12px;flex-wrap:wrap\"><button class=\"ds-btn-danger\">Delete photo</button><button class=\"ds-btn-danger ds-confirm\">Delete it. This cannot be undone</button></div>",
+      "css": ".ds-btn-danger{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1.5px solid var(--ink,#141414);border-radius:2px;font:inherit;font-weight:650;font-size:1rem;cursor:pointer;transition:background-color 150ms cubic-bezier(0.16,1,0.3,1),color 150ms cubic-bezier(0.16,1,0.3,1),transform 150ms cubic-bezier(0.16,1,0.3,1);background:var(--paper,#fff);color:var(--ink-red,#c3312d);border-color:var(--ink-red,#c3312d)}.ds-btn-danger:hover{background:#fbefee}.ds-btn-danger.ds-confirm{background:var(--ink-red,#c3312d);color:var(--paper,#fff)}.ds-btn-danger:focus-visible{outline:2px solid var(--ink-blue,#2747b3);outline-offset:2px;}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text, password and number fields, and selects.",
+      "html": "<label class=\"ds-field\"><span>Password</span><input class=\"ds-input\" type=\"password\" placeholder=\"At least 8 characters\"></label>",
+      "css": ".ds-field{display:grid;gap:8px;font-weight:650}.ds-input{width:100%;min-height:44px;padding:0 12px;border:1.5px solid var(--ink,#141414);border-radius:2px;background:var(--paper,#fff);color:var(--ink,#141414);font:inherit;font-weight:400;caret-color:var(--ink-blue,#2747b3)}.ds-input::placeholder{color:var(--mute,#595959)}.ds-input:focus-visible{outline:2px solid var(--ink-blue,#2747b3);outline-offset:1px}"
+    },
+    {
+      "name": "Speed Switch",
+      "kind": "custom",
+      "refersTo": "segmented-option-selected",
+      "description": "The refresh speed as a 33⅓ / 45 / 78 segmented control.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"Refresh speed\"><label><input type=\"radio\" name=\"ds-s\" checked><span class=\"ds-rpm\">33<small>⅓</small></span><span class=\"ds-what\">Best colour</span></label><label><input type=\"radio\" name=\"ds-s\"><span class=\"ds-rpm\">45</span><span class=\"ds-what\">Balanced</span></label><label><input type=\"radio\" name=\"ds-s\"><span class=\"ds-rpm\">78</span><span class=\"ds-what\">Fastest</span></label></div>",
+      "css": ".ds-seg{display:grid;grid-auto-columns:1fr;grid-auto-flow:column;border:1.5px solid var(--ink,#141414);border-radius:2px;overflow:hidden}.ds-seg label{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:44px;padding:12px 8px;font-weight:600;cursor:pointer;transition:background-color 150ms cubic-bezier(0.16,1,0.3,1),color 150ms cubic-bezier(0.16,1,0.3,1)}.ds-seg label+label{border-left:1px solid var(--ink,#141414)}.ds-seg input{position:absolute;opacity:0;pointer-events:none}.ds-seg label:hover{background:var(--paper-2,#f2f2f2)}.ds-seg label:has(input:checked){background:var(--ink,#141414);color:var(--paper,#fff)}.ds-seg label:has(input:focus-visible){outline:2px solid var(--ink-blue,#2747b3);outline-offset:-4px}.ds-rpm{font-stretch:70%;font-weight:800;font-size:1.75rem;line-height:1}.ds-rpm small{font-size:.5em;vertical-align:.6em}.ds-what{font-size:.8125rem}"
+    },
+    {
+      "name": "Tab Bar",
+      "kind": "nav",
+      "refersTo": "tab-bar",
+      "description": "The phone tab bar for Now, Photos, Services and Settings.",
+      "html": "<nav class=\"ds-tabs\"><a class=\"ds-tab\" aria-current=\"page\" href=\"#\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 5.5 12 3l3 2.5\"/><rect x=\"3\" y=\"5.5\" width=\"18\" height=\"14.5\" rx=\"0.5\"/><rect x=\"6\" y=\"8.5\" width=\"12\" height=\"8.5\"/></svg><span>Now</span></a><a class=\"ds-tab\" href=\"#\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"6.5\" y=\"3\" width=\"14.5\" height=\"11.5\"/><path d=\"M3 7v13.5h14.5\"/><path d=\"m9 12 3-3 3 2.5 3-3\"/></svg><span>Photos</span></a><a class=\"ds-tab\" href=\"#\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 9v11.5h18V9\"/><path d=\"M6.5 18.5V5M10.5 18.5V3.5M14.5 18.5V6\"/><path d=\"M17.5 18.5 19.5 7\"/></svg><span>Services</span></a><a class=\"ds-tab\" href=\"#\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 3v18M17 3v18\"/><rect x=\"4.5\" y=\"13\" width=\"5\" height=\"3.5\" fill=\"currentColor\"/><rect x=\"14.5\" y=\"6\" width=\"5\" height=\"3.5\" fill=\"currentColor\"/></svg><span>Settings</span></a></nav>",
+      "css": ".ds-tabs{display:grid;grid-template-columns:repeat(4,1fr);height:64px;background:var(--paper,#fff);border-top:1px solid var(--ink,#141414)}.ds-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--mute,#595959);text-decoration:none;font-size:.8125rem;font-weight:600;letter-spacing:.02em;transition:color 150ms cubic-bezier(0.16,1,0.3,1)}.ds-tab svg{width:24px;height:24px}.ds-tab:hover{color:var(--ink,#141414)}.ds-tab[aria-current=page]{color:var(--ink,#141414)}.ds-tab[aria-current=page] svg{stroke-width:2.25}.ds-tab[aria-current=page] span{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}.ds-tab:focus-visible{outline:2px solid var(--ink-blue,#2747b3);outline-offset:2px;}"
+    },
+    {
+      "name": "Status Mark",
+      "kind": "chip",
+      "refersTo": "status-mark",
+      "description": "A 10 px ink square with words. Green ok, yellow busy, red error, outline off.",
+      "html": "<div style=\"display:grid;gap:8px\"><p class=\"ds-status\"><span class=\"ds-mark ds-ok\"></span>Showing your photos</p><p class=\"ds-status\"><span class=\"ds-mark ds-busy\"></span>Refreshing the panel</p><p class=\"ds-status\"><span class=\"ds-mark ds-error\"></span>The last refresh failed</p><p class=\"ds-status\"><span class=\"ds-mark ds-off\"></span>No photos yet</p></div>",
+      "css": ".ds-status{display:inline-flex;align-items:center;gap:8px;margin:0;font-weight:650}.ds-mark{display:inline-block;flex:none;width:10px;height:10px;border-radius:1px;background:var(--ink,#141414)}.ds-ok{background:var(--ink-green,#2c7a41)}.ds-busy{background:var(--ink-yellow,#e6c02a);box-shadow:inset 0 0 0 1px rgb(20 20 19 / .35)}.ds-error{background:var(--ink-red,#c3312d)}.ds-off{background:var(--paper,#fff);box-shadow:inset 0 0 0 1.5px var(--ink,#141414)}"
+    },
+    {
+      "name": "Record Crate",
+      "kind": "custom",
+      "refersTo": "spine",
+      "description": "Accounts as record spines in a crate, in priority order.",
+      "html": "<ol class=\"ds-crate\"><li class=\"ds-spine\"><span class=\"ds-slot\">1</span><strong>Spotify</strong><span class=\"ds-what\">Music</span></li><li class=\"ds-spine\"><span class=\"ds-slot\">2</span><strong>Jellyfin</strong><span class=\"ds-what\">Music, films and TV</span></li><li class=\"ds-spine ds-future\"><span class=\"ds-slot\">3</span><strong>Plex</strong><span class=\"ds-what\">Music, films and TV</span></li></ol>",
+      "css": ".ds-crate{display:grid;gap:8px;margin:0;padding:12px;border:2px solid var(--ink,#141414);border-top-width:6px;list-style:none}.ds-spine{display:grid;grid-template-columns:36px auto minmax(0,1fr);align-items:center;gap:12px;min-height:48px;padding:0 12px 0 0;border:1px solid var(--ink,#141414);background:var(--paper,#fff)}.ds-slot{align-self:stretch;display:grid;place-items:center;border-right:1px solid var(--ink,#141414);font-stretch:68%;font-weight:800;font-size:1.1875rem}.ds-spine strong{font-stretch:72%;font-weight:800;font-size:1.1875rem;letter-spacing:.04em;text-transform:uppercase}.ds-spine .ds-what{overflow:hidden;font-size:.875rem;text-overflow:ellipsis;white-space:nowrap}.ds-future{color:var(--mute,#595959);border-color:var(--mute,#595959)}.ds-future .ds-slot{border-right-color:var(--mute,#595959)}"
+    },
+    {
+      "name": "Photo Tile",
+      "kind": "card",
+      "refersTo": "photo-tag",
+      "description": "A photo in its real aspect with its catalogue number.",
+      "html": "<a class=\"ds-tile\" href=\"#\"><div class=\"ds-pic\"><span class=\"ds-tag\">On the frame</span></div><div class=\"ds-cat\">GF-0012</div><div class=\"ds-file\">luna-sofa.jpg</div></a>",
+      "css": ".ds-tile{display:grid;gap:8px;width:200px;color:inherit;text-decoration:none}.ds-pic{position:relative;aspect-ratio:4/3;border:1px solid var(--ink,#141414);background:linear-gradient(135deg,#2747b3,#e6c02a)}.ds-tag{position:absolute;top:8px;left:8px;padding:2px 6px;background:var(--ink,#141414);color:var(--paper,#fff);font-size:.8125rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.ds-cat{font-stretch:68%;font-weight:800;font-size:1.4375rem;line-height:1;letter-spacing:.01em}.ds-file{color:var(--mute,#595959);font-size:.875rem}.ds-tile:hover .ds-pic{outline:2px solid var(--ink,#141414);outline-offset:2px}.ds-tile:hover .ds-cat{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}.ds-tile:focus-visible{outline:2px solid var(--ink-blue,#2747b3);outline-offset:2px;}"
+    },
+    {
+      "name": "Toast",
+      "kind": "custom",
+      "refersTo": "toast",
+      "description": "A short confirmation over the content. Red fill for an error.",
+      "html": "<div style=\"display:grid;gap:12px;justify-items:start\"><div class=\"ds-toast\">The next photo is on its way.</div><div class=\"ds-toast ds-toast-error\">The upload failed.</div></div>",
+      "css": ".ds-toast{padding:12px 16px;border-radius:2px;background:var(--ink,#141414);color:var(--paper,#fff);font-weight:600;font-size:.875rem;box-shadow:0 6px 20px rgb(20 20 19 / .25)}.ds-toast-error{background:var(--ink-red,#c3312d)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Record-Shop Back Room",
+    "overview": "The Gatefold web UI is a quiet back room behind a colourful shop window. The frame is the window. The UI is white paper, black type and black rules. The photos and the panel previews carry all the colour. The UI gives them no competition.\n\nThe grammar comes from a record crate. Accounts are record spines in a stack. Each photo has a catalogue number (GF-0001). The refresh speed control is a 33⅓ / 45 / 78 switch. The brand mark is a record half out of its sleeve. A small record turns at the chosen speed while the panel refreshes. The type is Archivo in condensed widths for names and numbers. This gives the look of a printed sleeve or a shop label.\n\nThe density is calm and phone first. Controls are 44 px tall or more. Black rules separate the sections. There are no cards. The UI rejects the warm paper of Paperphase. It also rejects a dark streaming-app shell. This DESIGN.md is for the owner web UI only. The panel layouts (`crates/gatefold-render`) are a different world. They are out of scope here.",
+    "keyCharacteristics": [
+      "White ground, black type, black rules. No tint, no warm paper, no dark mode.",
+      "Panel inks appear only as small solid marks, with two documented exceptions.",
+      "Condensed, heavy Archivo for catalogue numbers, record spines and speeds.",
+      "Flat at rest. The panel preview is the one lifted object.",
+      "Square corners (2 px) on all controls."
+    ],
+    "rules": [
+      {
+        "name": "The Window Rule",
+        "body": "The UI is black and white. The photos and the panel previews carry all the colour. Do not tint a surface, a heading or a button with a panel ink.",
+        "section": "colors"
+      },
+      {
+        "name": "The Small Mark Rule",
+        "body": "A panel ink appears only as a small solid mark. The marks are the 10 px status square and the round label in the brand mark and the refresh record. There are exactly two exceptions. Blue is the focus ring and the caret, for accessibility. Red is for error notices: the border of an error notice, the error toast, error text and an invalid field. Red is also for the delete button and its filled red confirm step.",
+        "section": "colors"
+      },
+      {
+        "name": "The Words Too Rule",
+        "body": "A status mark never stands alone. Each mark has words next to it, or an `aria-label`.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sleeve Print Rule",
+        "body": "Names and numbers that identify a thing (catalogue numbers, spines, speeds, titles) use weight 800 at 68 % to 75 % width. Running text stays at 100 % width. Do not set running text condensed.",
+        "section": "typography"
+      },
+      {
+        "name": "The Steady Figures Rule",
+        "body": "Tabular figures are always on. A countdown or a count must not change width when it updates.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Lifted Object Rule",
+        "body": "The panel preview is the one object that lifts off the page. Do not give a shadow to a card, a list or a button.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep every surface white (#ffffff) or Inner Sleeve (#f2f2f2), with black type and black rules.",
+      "Do show status as a 10 px ink mark with words next to it.",
+      "Do use Focus Blue for the focus ring on every control (2 px outline).",
+      "Do use red for error notices and for delete, and use a two-step confirm with a filled red second step.",
+      "Do give every photo a catalogue number (GF-0001) in the Catalogue type.",
+      "Do keep controls 44 px high or more, with 2 px corners.",
+      "Do show panel previews and photo tiles in their real panel aspect (4 : 3 or 3 : 4).",
+      "Do stop the refresh record and the progress bar when the user prefers reduced motion."
+    ],
+    "donts": [
+      "Don't use a panel ink as a fill for a surface, a heading, a primary button or a large area. The filled red confirm step and the error toast are the two red fills.",
+      "Don't use the warm paper of Paperphase or a dark streaming-app shell.",
+      "Don't give a card, a list or a button a shadow. Only the panel preview and the toast have one.",
+      "Don't round the corners of a photo or a panel preview.",
+      "Don't set running text in a condensed width.",
+      "Don't use this system for the panel layouts in `crates/gatefold-render`. They are a different world."
+    ]
+  }
+}

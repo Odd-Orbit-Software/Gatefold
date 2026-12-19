@@ -175,6 +175,10 @@ fn process(store: &Store, profile: &PanelProfile, id: &str) -> Result<bool> {
         m.error = None;
         m.colourfulness = Some(colourfulness);
         m.dither_used = Some(method);
+        m.prepared = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
     })?;
     Ok(done.is_some())
 }

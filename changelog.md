@@ -53,6 +53,16 @@
 - `/api/v1/events` (server-sent events), catalogue numbers for photos, a
   whole-photo preview for the focus point, and `POST /api/v1/photos/{id}/show`.
 - `serve` listens on `0.0.0.0:8080` by default.
+- The web UI (`web/`), phone first, embedded in the binary:
+  - Now: the frame preview, the state in words, the next photo, and a
+    refresh band with a record that turns at the chosen speed.
+  - Photos: upload from the camera roll, and catalogue numbers (GF-0001).
+  - A page for each photo: a crop editor for the focus point, the two
+    frames, the slideshow switch, the colour method and delete.
+  - Settings: orientation, slideshow, refresh speed as 33⅓ / 45 / 78, the
+    now-playing layout, the photo colour and the password.
+  - Services: the crate, ready for the next release.
+  - Read `docs/usage/web-ui.md`.
 - Warm and cold refresh times in the panel profile, and
   `PanelProfile::expected_refresh`. A refresh within 20 s after the previous
   refresh uses the warm time. `gatefold panel info` shows the two times. The

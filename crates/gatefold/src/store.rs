@@ -283,6 +283,10 @@ pub struct PhotoMeta {
     /// The method of the frames on disk (never `auto`).
     #[serde(default)]
     pub dither_used: Option<DitherMode>,
+    /// Unix milliseconds of the last processing. The UI puts it in image
+    /// URLs, so a browser can keep an image until the photo changes.
+    #[serde(default)]
+    pub prepared: u64,
 }
 
 // ------------------------------------------------------------------- store
@@ -455,6 +459,7 @@ impl Store {
             dither: None,
             colourfulness: None,
             dither_used: None,
+            prepared: 0,
         };
         self.save_meta(&meta)?;
         self.lock().photos.insert(meta.id.clone(), meta.clone());

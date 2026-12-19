@@ -610,7 +610,10 @@ const STATIC: &[(&str, &str, &[u8])] = &[
     ),
 ];
 
-const FONTS: &[(&str, &[u8])] = &[];
+const FONTS: &[(&str, &[u8])] = &[(
+    "archivo-latin.woff2",
+    include_bytes!("../../../web/dist/fonts/archivo-latin.woff2"),
+)];
 
 async fn index_file() -> Response {
     static_response("index.html")
@@ -1152,6 +1155,9 @@ async fn delete_photo(
 #[derive(Deserialize)]
 struct ThumbQuery {
     orientation: Option<Orientation>,
+    /// The photo's `prepared` time. With it, the URL names one version of the
+    /// image, so the browser can keep it.
+    v: Option<u64>,
 }
 
 async fn photo_thumb(
@@ -1163,10 +1169,15 @@ async fn photo_thumb(
     let o = q.orientation.unwrap_or(app.store.settings().orientation);
     let path = app.store.photo_dir(&id).join(photos::thumb_file(o));
     let bytes = tokio::fs::read(path).await.map_err(|_| not_found())?;
+    let cache = if q.v.is_some() {
+        "private, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
     Ok((
         [
             (header::CONTENT_TYPE, "image/png"),
-            (header::CACHE_CONTROL, "no-cache"),
+            (header::CACHE_CONTROL, cache),
         ],
         bytes,
     )
@@ -1200,7 +1211,18 @@ async fn show_photo(State(app): State<AppState>, Path(id): Path<String>) -> ApiR
     Ok(StatusCode::ACCEPTED)
 }
 
-async fn preview_current(State(app): State<AppState>) -> ApiResult<Response> {
+#[derive(Deserialize)]
+struct PreviewQuery {
+    /// The width in pixels. Gatefold scales the frame with an averaging
+    /// filter: a browser that scales the dithered frame itself can show
+    /// moiré patterns.
+    w: Option<u32>,
+}
+
+async fn preview_current(
+    State(app): State<AppState>,
+    Query(q): Query<PreviewQuery>,
+) -> ApiResult<Response> {
     let frame = app.status.read().expect("status lock").frame.clone();
     let Some((frame, orientation)) = frame else {
         return Err(ApiError(
@@ -1210,11 +1232,14 @@ async fn preview_current(State(app): State<AppState>) -> ApiResult<Response> {
     };
     let profile = app.profile.clone();
     let png = tokio::task::spawn_blocking(move || {
-        gatefold_render::png(&gatefold_render::preview(
-            &frame,
-            &profile,
-            orientation.render(),
-        ))
+        let full = orientation.render().view_size(&profile).0;
+        let image = match q.w.map(|w| w.max(160)) {
+            Some(w) if w < full => {
+                gatefold_render::thumbnail(&frame, &profile, orientation.render(), w)
+            }
+            _ => gatefold_render::preview(&frame, &profile, orientation.render()),
+        };
+        gatefold_render::png(&image)
     })
     .await
     .map_err(anyhow::Error::from)?;
@@ -1401,6 +1426,40 @@ mod tests {
         .await;
         assert_eq!(code, StatusCode::NO_CONTENT);
 
+        let _ = state.director.send(Msg::Shutdown);
+        director.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn serves_the_web_ui_with_security_headers() {
+        let dir = tempfile::tempdir().unwrap();
+        let sim = gatefold_panel::Simulator::new(
+            PanelProfile::inky_impression_13(),
+            dir.path().join("panel.png"),
+        );
+        let (_stop, stopping) = watch::channel(false);
+        let (state, director) = start(&dir.path().join("data"), Box::new(sim), stopping).unwrap();
+        let app = router(state.clone());
+        for (uri, mime) in [
+            ("/", "text/html; charset=utf-8"),
+            ("/app.js", "text/javascript; charset=utf-8"),
+            ("/fonts/archivo-latin.woff2", "font/woff2"),
+        ] {
+            let res = app
+                .clone()
+                .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK, "{uri}");
+            assert_eq!(res.headers()[header::CONTENT_TYPE], mime, "{uri}");
+            assert!(res.headers().contains_key(header::CONTENT_SECURITY_POLICY));
+        }
+        let res = app
+            .clone()
+            .oneshot(Request::get("/nothing.js").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
         let _ = state.director.send(Msg::Shutdown);
         director.await.unwrap();
     }

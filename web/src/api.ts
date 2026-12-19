@@ -1,0 +1,153 @@
+// The Gatefold API (/api/v1). Types follow crates/gatefold/src/server.rs.
+
+export type Orientation = 'landscape' | 'portrait';
+export type Speed = 'normal' | 'medium' | 'fast';
+export type DitherMode = 'auto' | 'pimoroni' | 'gatefold';
+export type Layout = 'tour-bill' | 'centre-label' | 'riso-print' | 'standard';
+export type PhotoStatus = 'queued' | 'processing' | 'ready' | 'failed';
+
+export interface AuthStatus {
+  password_set: boolean;
+  logged_in: boolean;
+  min_password: number;
+}
+
+export interface RefreshInfo {
+  photo: string;
+  ok: boolean;
+  skipped: boolean;
+  error: string | null;
+  speed: Speed | '';
+  seconds: number;
+  idle_before: number | null;
+}
+
+export interface State {
+  version: string;
+  mode: 'photos';
+  panel: {
+    profile: string;
+    name: string;
+    width: number;
+    height: number;
+    refresh_times: { speed: Speed; cold: number; warm: number }[];
+  };
+  orientation: Orientation;
+  current_photo: string | null;
+  shown_at: number | null;
+  refreshing: { photo: string; started_ms: number; expected_seconds: number; speed: Speed } | null;
+  next_photo_at: number | null;
+  last_refresh: RefreshInfo | null;
+  current: { id: string; number: number; name: string } | null;
+  photos: { total: number; ready: number; queued: number; failed: number };
+}
+
+export interface Photo {
+  id: string;
+  number: number;
+  name: string;
+  added: number;
+  enabled: boolean;
+  focus: { landscape: [number, number]; portrait: [number, number] };
+  status: PhotoStatus;
+  error?: string;
+  dither: DitherMode | null;
+  colourfulness: number | null;
+  dither_used: DitherMode | null;
+  prepared: number;
+  thumb: string | null;
+}
+
+export interface Settings {
+  orientation: Orientation;
+  slideshow: {
+    interval_minutes: number;
+    order: 'shuffle' | 'upload';
+    fit: 'fill' | 'fit';
+    border: [number, number, number];
+  };
+  refresh: { photos: Speed; now_playing: Speed };
+  layout: Layout;
+  dither: DitherMode;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Called when the server says the session ended. */
+export let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(f: () => void): void {
+  onUnauthorized = f;
+}
+
+export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1${path}`, {
+      method,
+      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new ApiError(0, 'Gatefold does not answer. Check that the frame is on and on your network.');
+  }
+  if (res.status === 401 && !path.startsWith('/auth/')) {
+    onUnauthorized();
+  }
+  if (!res.ok) {
+    let message = `The request failed (${res.status}).`;
+    try {
+      const j = (await res.json()) as { error?: string };
+      if (j.error) message = sentence(j.error);
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, message);
+  }
+  if (res.status === 204 || res.status === 202) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** The server writes messages in lower case without a full stop. */
+export function sentence(s: string): string {
+  const t = s.trim();
+  if (!t) return t;
+  const first = t.charAt(0).toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(first) ? first : `${first}.`;
+}
+
+export interface UploadProgress {
+  loaded: number;
+  total: number;
+}
+
+/** Upload files with progress. Resolves with the new photos. */
+export function upload(files: File[], progress: (p: UploadProgress) => void): Promise<Photo[]> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    for (const f of files) form.append('file', f, f.name);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/v1/photos');
+    xhr.responseType = 'json';
+    xhr.upload.onprogress = e => progress({ loaded: e.loaded, total: e.total });
+    xhr.onload = () => {
+      if (xhr.status === 401) onUnauthorized();
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(xhr.response as Photo[]);
+      } else {
+        const msg = (xhr.response as { error?: string } | null)?.error;
+        reject(new ApiError(xhr.status, msg ? sentence(msg) : `The upload failed (${xhr.status}).`));
+      }
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'The upload stopped. Check the connection to the frame.'));
+    xhr.send(form);
+  });
+}

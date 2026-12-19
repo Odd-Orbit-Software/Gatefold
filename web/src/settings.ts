@@ -1,0 +1,324 @@
+// Settings: frame, slideshow, refresh speed, layout, colour, password.
+
+import { api, type DitherMode, type Layout, type Orientation, type Settings, type Speed } from './api';
+import { data, setSettings, stopLive } from './data';
+import { h, replace, svg, type Child } from './dom';
+import { DITHER, SPEEDS, intervalText, plural } from './format';
+import { icons } from './icons';
+import { busy, segmented, toast, type Screen } from './ui';
+
+type Patch = { [K in keyof Settings]?: Settings[K] extends object ? Partial<Settings[K]> : Settings[K] };
+
+const INTERVALS = [2, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440];
+
+/** Small drawings of the four now-playing layouts, in the panel inks. */
+const LAYOUTS: { value: Layout; name: string; desc: string; art: string }[] = [
+  {
+    value: 'tour-bill',
+    name: 'Tour Bill',
+    desc: 'A gig poster: one ink from the cover, a huge title, and the queue as tour dates.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#c3312d"/><rect x="6" y="6" width="30" height="30" fill="#141414"/><rect x="9" y="9" width="24" height="24" fill="#e6c02a"/><rect x="40" y="7" width="34" height="9" fill="#fff"/><rect x="40" y="19" width="26" height="9" fill="#fff"/><rect x="6" y="42" width="44" height="3" fill="#141414"/><rect x="6" y="48" width="36" height="3" fill="#fff"/><rect x="6" y="54" width="30" height="2.5" fill="#fff" opacity="0.7"/></svg>`,
+  },
+  {
+    value: 'centre-label',
+    name: 'Centre Label',
+    desc: 'A record half out of its sleeve, with the title on the centre label.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><circle cx="50" cy="30" r="24" fill="#141414"/><circle cx="50" cy="30" r="9" fill="#e6c02a"/><rect x="44" y="27" width="12" height="2" fill="#141414"/><rect x="45.5" y="31" width="9" height="1.5" fill="#141414"/><rect x="6" y="6" width="40" height="48" fill="#2747b3"/><rect x="11" y="11" width="30" height="30" fill="#fff" opacity="0.18"/></svg>`,
+  },
+  {
+    value: 'riso-print',
+    name: 'Riso Print',
+    desc: 'Spot inks on white. The cover frame is a little out of register.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="9" y="8" width="34" height="34" fill="none" stroke="#c3312d" stroke-width="3"/><rect x="7" y="6" width="34" height="34" fill="#2747b3"/><rect x="47" y="9" width="27" height="7" fill="#c3312d"/><rect x="47" y="19" width="22" height="7" fill="#2747b3"/><rect x="47" y="33" width="18" height="2.5" fill="#141414"/><rect x="7" y="48" width="40" height="2.5" fill="#141414"/></svg>`,
+  },
+  {
+    value: 'standard',
+    name: 'Standard',
+    desc: 'The cover in the centre on a dark blur, with the title below.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#262a33"/><rect x="0" y="0" width="80" height="60" fill="#2747b3" opacity="0.25"/><rect x="25" y="6" width="30" height="30" fill="#e6c02a"/><rect x="28" y="9" width="24" height="24" fill="#c3312d" opacity="0.6"/><rect x="22" y="42" width="36" height="4" fill="#fff"/><rect x="28" y="49" width="24" height="2.5" fill="#fff" opacity="0.7"/></svg>`,
+  },
+];
+
+function group(title: string, help: Child): { el: HTMLElement; body: HTMLElement; saved: () => void } {
+  const heading = h('h2', null, title);
+  const body = h('div', { class: 'group-body' });
+  const el = h('fieldset', { class: 'setting-group' }, h('div', { class: 'group-head' }, h('legend', { class: 'sr-only' }, title), heading, help ? h('p', null, help) : null), body);
+  let timer = 0;
+  return {
+    el,
+    body,
+    saved: () => {
+      heading.querySelector('.saved')?.remove();
+      heading.append(h('span', { class: 'saved', role: 'status' }, svg(icons.check), 'Saved'));
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => heading.querySelector('.saved')?.remove(), 2200);
+    },
+  };
+}
+
+function field(label: string, control: Child, help?: Child): HTMLElement {
+  return h('div', { class: 'field' }, h('span', { class: 'label' }, label), control, help ? h('p', { class: 'help' }, help) : null);
+}
+
+function speedSwitch(name: string, legend: string, value: Speed, onChange: (s: Speed) => void): HTMLElement {
+  const times = data.state?.panel.refresh_times ?? [];
+  return segmented(
+    name,
+    legend,
+    SPEEDS.map(s => {
+      const t = times.find(x => x.speed === s.speed);
+      const rpm = s.rpm === '33⅓' ? ['33', h('small', null, '⅓')] : s.rpm;
+      return {
+        value: s.speed,
+        label: [h('span', { class: 'rpm' }, rpm), h('span', { class: 'what' }, s.what), t ? h('span', { class: 'time' }, `about ${Math.round(t.cold)} s`) : null],
+        title: `${s.rpm}: ${s.what}`,
+      };
+    }),
+    value,
+    onChange,
+    'speed',
+  );
+}
+
+export function settingsScreen(): Screen {
+  const live = h('div', { class: 'settings' });
+  const fixed = h('div', { class: 'settings' });
+  const el = h('main', null, h('div', { class: 'screen-head' }, h('div', null, h('h1', null, 'Settings'), h('p', { class: 'sub' }, 'Gatefold saves each change at once'))), live, fixed);
+
+  async function save(p: Patch, g: { saved: () => void }, after?: string): Promise<void> {
+    try {
+      const s = await api<Settings>('PATCH', '/settings', p);
+      setSettings(s);
+      g.saved();
+      if (after) toast(after);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'error');
+      lastKey = '';
+      update();
+    }
+  }
+
+  function reprocessNote(): string {
+    const n = data.photos?.length ?? 0;
+    if (!n) return '';
+    const min = Math.max(1, Math.round((n * 12) / 60));
+    return `Gatefold prepares all ${plural(n, 'photo')} again. This takes about ${plural(min, 'minute')}.`;
+  }
+
+  function renderLive(s: Settings): void {
+    // Frame
+    const frame = group('Frame', 'How the frame hangs on the wall.');
+    frame.body.append(
+      field(
+        'Orientation',
+        segmented<Orientation>(
+          'orientation',
+          'Orientation',
+          [
+            { value: 'landscape', label: [svg(icons.landscape), 'Landscape'] },
+            { value: 'portrait', label: [svg(icons.portrait), 'Portrait'] },
+          ],
+          s.orientation,
+          v => void save({ orientation: v }, frame, 'The frame shows the next photo in the new orientation.'),
+        ),
+        'Gatefold prepares each photo for both orientations, so a change shows at once.',
+      ),
+    );
+
+    // Slideshow
+    const show = group('Slideshow', 'When nothing plays, the frame shows your photos.');
+    const interval = h(
+      'select',
+      { id: 'interval', onchange: () => void save({ slideshow: { interval_minutes: Number(interval.value) } }, show) },
+      INTERVALS.map(m => h('option', { value: String(m), selected: m === s.slideshow.interval_minutes }, intervalText(m))),
+    );
+    if (!INTERVALS.includes(s.slideshow.interval_minutes)) {
+      interval.prepend(h('option', { value: String(s.slideshow.interval_minutes), selected: true }, intervalText(s.slideshow.interval_minutes)));
+    }
+    const fitChoices = h(
+      'div',
+      { class: 'choices', role: 'radiogroup', 'aria-label': 'Fit' },
+      (
+        [
+          ['fill', 'Fill the frame', 'Crop each photo to the frame. Set the part to keep on each photo’s page.'],
+          ['fit', 'Show the whole photo', 'Add borders where the photo does not fill the frame.'],
+        ] as const
+      ).map(([v, t, d]) =>
+        h(
+          'label',
+          { class: 'choice' },
+          h('input', { type: 'radio', name: 'fit', value: v, checked: s.slideshow.fit === v, onchange: () => void save({ slideshow: { fit: v } }, show, reprocessNote() || undefined) }),
+          h('span', { class: 't' }, t),
+          h('span', { class: 'd' }, d),
+        ),
+      ),
+    );
+    const borders: [string, [number, number, number]][] = [
+      ['White', [255, 255, 255]],
+      ['Black', [0, 0, 0]],
+    ];
+    const border = h(
+      'div',
+      { class: 'swatches', role: 'radiogroup', 'aria-label': 'Border colour' },
+      borders.map(([name, rgb]) => {
+        const swatch = h('i');
+        swatch.style.background = `rgb(${rgb.join(' ')})`;
+        return h(
+          'label',
+          { class: 'swatch' },
+          h('input', { type: 'radio', name: 'border', value: name, checked: rgb.join() === s.slideshow.border.join(), onchange: () => void save({ slideshow: { border: rgb } }, show, reprocessNote() || undefined) }),
+          swatch,
+          name,
+        );
+      }),
+    );
+    show.body.append(
+      h('div', { class: 'field' }, h('label', { for: 'interval' }, 'Change the photo every'), interval),
+      field(
+        'Order',
+        segmented<'shuffle' | 'upload'>(
+          'order',
+          'Order',
+          [
+            { value: 'shuffle', label: 'Shuffle' },
+            { value: 'upload', label: 'Upload order' },
+          ],
+          s.slideshow.order,
+          v => void save({ slideshow: { order: v } }, show),
+        ),
+        'Shuffle shows every photo once before it shows a photo again.',
+      ),
+      field('Fit', fitChoices),
+    );
+    if (s.slideshow.fit === 'fit') show.body.append(field('Border colour', border));
+
+    // Refresh speed
+    const speed = group(
+      'Refresh speed',
+      'Slower refreshes give deeper colour. The panel is a little faster when it refreshed less than a minute before.',
+    );
+    speed.body.append(
+      field('Photos', speedSwitch('speed-photos', 'Refresh speed for photos', s.refresh.photos, v => void save({ refresh: { photos: v } }, speed))),
+      field('Now playing', speedSwitch('speed-now', 'Refresh speed for now playing', s.refresh.now_playing, v => void save({ refresh: { now_playing: v } }, speed))),
+    );
+
+    // Layout
+    const layout = group('Now-playing layout', 'What the frame shows when music plays. Services come in the next release.');
+    layout.body.append(
+      h(
+        'div',
+        { class: 'layouts', role: 'radiogroup', 'aria-label': 'Now-playing layout' },
+        LAYOUTS.map(l =>
+          h(
+            'label',
+            { class: 'layout-opt' },
+            h('input', { type: 'radio', name: 'layout', value: l.value, checked: s.layout === l.value, onchange: () => void save({ layout: l.value }, layout) }),
+            svg(l.art),
+            h('span', { class: 'name' }, l.name, svg(icons.check, 'check')),
+            h('span', { class: 'desc' }, l.desc),
+          ),
+        ),
+      ),
+    );
+
+    // Colour
+    const colour = group('Photo colour', 'The panel has six inks. This method mixes them into the colours of your photos.');
+    colour.body.append(
+      h(
+        'div',
+        { class: 'choices', role: 'radiogroup', 'aria-label': 'Colour method' },
+        (['auto', 'pimoroni', 'gatefold'] as DitherMode[]).map(m =>
+          h(
+            'label',
+            { class: 'choice' },
+            h('input', { type: 'radio', name: 'dither', value: m, checked: s.dither === m, onchange: () => void save({ dither: m }, colour, reprocessNote() || undefined) }),
+            h('span', { class: 't' }, DITHER[m].name, m === 'auto' ? ' (recommended)' : ''),
+            h('span', { class: 'd' }, DITHER[m].what),
+          ),
+        ),
+      ),
+      h('p', { class: 'help small mute' }, 'You can also set the method for one photo, on its page.'),
+    );
+
+    replace(live, frame.el, show.el, speed.el, layout.el, colour.el);
+  }
+
+  function renderFixed(): void {
+    const pw = group('Password', 'Everybody who uses this web UI needs the password.');
+    const cur = h('input', { id: 'pw-cur', type: 'password', autocomplete: 'current-password', required: true });
+    const next = h('input', { id: 'pw-new', type: 'password', autocomplete: 'new-password', minLength: 8, required: true });
+    const again = h('input', { id: 'pw-again', type: 'password', autocomplete: 'new-password', required: true });
+    const submit = h('button', { type: 'submit', class: 'btn' }, 'Change the password');
+    const form = h(
+      'form',
+      {
+        class: 'stack',
+        onsubmit: (e: Event) => {
+          e.preventDefault();
+          if (next.value !== again.value) {
+            again.setAttribute('aria-invalid', 'true');
+            toast('The two new passwords are not the same.', 'error');
+            return;
+          }
+          again.removeAttribute('aria-invalid');
+          void busy(submit, 'Changing', async () => {
+            await api('POST', '/auth/password', { current: cur.value, new: next.value });
+            form.reset();
+            pw.saved();
+            toast('The password is changed. Other phones and computers must log in again.');
+          });
+        },
+      },
+      h('div', { class: 'field' }, h('label', { for: 'pw-cur' }, 'Current password'), cur),
+      h('div', { class: 'field' }, h('label', { for: 'pw-new' }, 'New password'), next, h('p', { class: 'help' }, '8 or more characters.')),
+      h('div', { class: 'field' }, h('label', { for: 'pw-again' }, 'New password again'), again),
+      h('div', { class: 'actions' }, submit),
+    );
+    const logout = h('button', { type: 'button', class: 'link-btn' }, svg(icons.logout), 'Log out of this browser');
+    logout.addEventListener('click', async () => {
+      stopLive();
+      await api('POST', '/auth/logout').catch(() => {});
+      location.hash = '';
+      location.reload();
+    });
+    pw.body.append(form, logout);
+
+    const s = data.state;
+    const about = group('About', null);
+    about.body.append(
+      h(
+        'dl',
+        { class: 'credits about' },
+        h('dt', null, 'Version'),
+        h('dd', null, s?.version ?? ''),
+        h('dt', null, 'Panel'),
+        h('dd', null, s ? `${s.panel.name}, ${s.panel.width} × ${s.panel.height}` : ''),
+        h('dt', null, 'Licence'),
+        h('dd', null, 'PolyForm Noncommercial 1.0.0'),
+      ),
+    );
+    replace(fixed, pw.el, about.el);
+  }
+
+  let lastKey = '';
+  function update(): void {
+    const s = data.settings;
+    if (!s || !data.state) return;
+    const key = JSON.stringify([s, data.photos?.length ?? 0, data.state.panel.refresh_times]);
+    if (key === lastKey) return;
+    // Keep keyboard focus on the control that the owner used.
+    const focused = document.activeElement as HTMLInputElement | null;
+    const focusName = focused && live.contains(focused) ? `${focused.name}|${focused.value}|${focused.id}` : null;
+    lastKey = key;
+    renderLive(s);
+    if (focusName) {
+      const [name, value, id] = focusName.split('|');
+      const target = (id ? live.querySelector<HTMLElement>(`#${CSS.escape(id)}`) : null) ?? live.querySelector<HTMLElement>(`input[name="${CSS.escape(name!)}"][value="${CSS.escape(value!)}"]`);
+      target?.focus();
+    }
+  }
+
+  renderFixed();
+  update();
+  return { el, update, title: 'Settings' };
+}
