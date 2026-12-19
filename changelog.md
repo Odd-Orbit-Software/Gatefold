@@ -27,6 +27,19 @@
   - Desktop checks: the workspace tests and clippy pass. Previews of every
     layout in both orientations, with normal data, long titles, a pause and
     no art. Three finish reviews (music, spoken word, film and TV).
+- Music layouts, after the design review and owner previews:
+  - Tour Bill: no "PRESENTS" line. A black band at the foot shows the
+    service, and PAUSED when paused. The artist is in a second ink
+    chosen by colour theory: yellow on red, blue, green and black, red on
+    yellow and white. The list under the title shows FROM (the album),
+    NEXT and THEN. The landscape cover is 900 px.
+  - Riso Print: the block behind the cover is now a frame in the second
+    ink, out of register. The title has no shadow copy. Its lines change
+    between the two inks, but stay in one ink if the second ink is yellow.
+  - Centre Label, portrait: the service, the state and the next track
+    are upright on the lower arc of the record.
+  - Desktop checks: the workspace tests and clippy pass. Before and after
+    previews for red, blue and green covers, in both orientations.
 - Lobby one-sheet: the label line "YEAR · RUNTIME · RATED" is removed.
   The values read on their own ("2023", "52 MIN"). The rating box shows
   the word RATED above the rating.

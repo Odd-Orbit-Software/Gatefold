@@ -128,9 +128,9 @@ playback interrupted. The slideshow then continues.
 
 | Layout | What it shows |
 |---|---|
-| **Tour Bill** | A gig poster. The ground is one ink from the cover. The title is in very large capitals. NOW and NEXT are in a list at the bottom. |
+| **Tour Bill** | A gig poster. The ground is one ink from the cover. The title is in very large capitals and the artist is in a second ink. FROM, NEXT and THEN are in a list under the title. A black band at the foot shows the service. |
 | **Centre Label** | A record half out of its sleeve. The cover is the sleeve. The title and the artist are on the centre label. The rim shows the service and the next track. |
-| **Riso Print** | Two inks on white, a small distance out of register. |
+| **Riso Print** | Two inks on white. A frame in the second ink is a small distance out of register with the cover. The lines of the title change between the two inks. |
 | **Standard** | The cover in the centre, on a dark blur of the cover. |
 
 Each layout has a landscape version and a portrait version.

@@ -290,129 +290,140 @@ fn next_line(t: &Track) -> String {
 // ----------------------------------------------------------------- Tour Bill
 
 /// A screenprinted gig poster. The ground is one solid ink from the cover.
-/// The title is in very large condensed capitals. The queue is a list of
-/// tour dates.
+/// The title is in very large condensed capitals, the artist in a second
+/// ink. The queue is a list of tour dates. A black band at the foot carries
+/// the service, as the venue strip of a bill does.
 fn tour_bill(d: &mut Draw, scene: &Scene) {
     let ground = cover_ink(scene, Colour::Black);
     let fg = text_on(ground);
+    // The second ink for the artist, by colour theory on the six inks:
+    // yellow is analogous to red, complementary to blue, next to green on
+    // the wheel and the strongest light on black. On a yellow ground, red
+    // is the warm neighbour. On white, red.
+    let second = match ground {
+        Colour::Red | Colour::Blue | Colour::Green | Colour::Black => Colour::Yellow,
+        _ => Colour::Red,
+    };
+    let band_ink = if ground == Colour::Black {
+        Colour::Yellow
+    } else {
+        Colour::Black
+    };
     d.canvas
         .fill(Rect::new(0, 0, d.w() as u32, d.h() as u32), ground);
     let m = 64;
-    let presents = Style::new(Font::Bold, 30.0).tracked(0.14);
-    let head = format!(
-        "{} {}",
-        caps(&scene.service),
-        if scene.paused {
-            "· PAUSED"
-        } else {
-            "PRESENTS"
-        }
-    );
     let title = caps(&scene.now.title);
     let artist = scene.now.artist.clone().unwrap_or_default();
-    // Three rows (NOW, NEXT, THEN) always have space, so the layout does
-    // not move when the queue is shorter.
-    let dates_top = d.h() - m - 214;
-    let full = d.w() - 2 * m;
+    let venue = if scene.paused {
+        format!("{} · PAUSED", caps(&scene.service))
+    } else {
+        caps(&scene.service)
+    };
 
-    if d.portrait {
-        let side = 912;
-        let cover = Rect::new((d.w() - side) / 2, 112, side as u32, side as u32);
-        d.line(
-            presents,
-            &head,
-            m,
-            full,
-            64.0 + presents.cap_height(),
-            Align::Centre,
-            fg,
-        );
+    // The rows: FROM the album, then NEXT and THEN by title. The slots
+    // are constant, so the layout does not move when the queue is short.
+    let mut rows: Vec<(&str, String)> = Vec::new();
+    if let Some(a) = scene.now.album.clone().filter(|a| !a.trim().is_empty()) {
+        rows.push(("FROM", a));
+    }
+    if let Some(n) = &scene.next {
+        rows.push(("NEXT", n.title.clone()));
+        if let Some(t) = &scene.then {
+            rows.push(("THEN", t.title.clone()));
+        }
+    }
+    let label = Style::new(Font::Display, 44.0).tracked(0.04);
+    let row = Style::new(Font::Bold, 36.0);
+
+    let (x, w, rule_y, row_bases, band, venue_px, venue_base) = if d.portrait {
+        let cover = Rect::new(180, 64, 840, 840);
         d.cover(scene, cover, Colour::Black);
-        // The artist sits above the dates. The title sits on the artist.
-        let (a_style, a_text) = fit_line(Style::new(Font::Bold, 52.0), &artist, full as f32, 34.0);
-        let artist_base = (dates_top - 30) as f32;
-        d.line(a_style, &a_text, m, full, artist_base, Align::Centre, fg);
-        let title_bottom = artist_base - a_style.cap_height() - 30.0;
-        let title_top = (cover.bottom() + 40) as f32;
+        let full = d.w() - 2 * m;
         let tf = fit_box(
             Style::new(Font::Display, 170.0).tracked(0.005),
             &title,
             full as f32,
-            title_bottom - title_top,
+            186.0,
             2,
             0.9,
             60.0,
         );
-        d.lines_up(&tf, m, full, title_bottom, 0.9, Align::Centre, fg);
+        d.lines_up(&tf, m, full, 1130.0, 0.9, Align::Centre, fg);
+        let (a_style, a_text) = fit_line(Style::new(Font::Bold, 52.0), &artist, full as f32, 34.0);
+        d.line(a_style, &a_text, m, full, 1198.0, Align::Centre, second);
+        (
+            m,
+            full,
+            1228,
+            [1296.0, 1358.0, 1420.0],
+            Rect::new(0, 1504, d.w() as u32, 96),
+            48.0,
+            1569.0,
+        )
     } else {
-        let side = 832;
-        let cover = Rect::new(m, m, side as u32, side as u32);
-        let x = m + side + 56;
-        let w = d.w() - m - x;
+        // The cover fills the height above the band.
+        let cover = Rect::new(m, m, 900, 900);
         d.cover(scene, cover, Colour::Black);
-        d.line(
-            presents,
-            &head,
-            x,
-            w,
-            m as f32 + presents.cap_height(),
-            Align::Left,
-            fg,
-        );
-        // The artist sits on the bottom edge of the cover. The title fills
-        // the box between the top line and the artist.
-        let artist_base = (cover.bottom() - 6) as f32;
-        let af = fit_box(
-            Style::new(Font::Bold, 60.0),
-            &artist,
-            w as f32,
-            140.0,
-            2,
-            1.1,
-            36.0,
-        );
-        d.lines_up(&af, x, w, artist_base, 1.1, Align::Left, fg);
-        let title_top = (m + 80) as f32;
-        let title_bottom = artist_base - 140.0 - 44.0;
+        let x = cover.right() + 56;
+        let w = d.w() - m - x;
         let tf = fit_box(
             Style::new(Font::Display, 250.0).tracked(0.005),
             &title,
             w as f32,
-            title_bottom - title_top,
-            4,
+            460.0,
+            5,
             0.9,
-            72.0,
+            60.0,
         );
-        d.lines(&tf, x, w, title_top, 0.9, Align::Left, fg);
-    }
+        let tb = d.lines(&tf, x, w, m as f32, 0.9, Align::Left, fg);
+        let af = fit_box(
+            Style::new(Font::Bold, 56.0),
+            &artist,
+            w as f32,
+            120.0,
+            2,
+            1.1,
+            34.0,
+        );
+        d.lines(&af, x, w, tb + 44.0, 1.1, Align::Left, second);
+        (
+            x,
+            w,
+            734,
+            [810.0, 880.0, 950.0],
+            Rect::new(0, 1090, d.w() as u32, 110),
+            56.0,
+            1165.0,
+        )
+    };
 
     // Tour dates.
-    d.canvas.fill(Rect::new(m, dates_top, full as u32, 6), fg);
-    let label = Style::new(Font::Display, 48.0).tracked(0.04);
-    let row = Style::new(Font::Bold, 38.0);
-    let label_w = 210;
-    let text_x = m + label_w;
-    let text_w = (d.w() - m - text_x) as f32;
-    let now_text = scene
-        .now
-        .album
-        .clone()
-        .filter(|a| !a.trim().is_empty())
-        .unwrap_or_else(|| scene.now.title.clone());
-    let mut rows: Vec<(&str, String)> =
-        vec![(if scene.paused { "PAUSED" } else { "NOW" }, now_text)];
-    if let Some(n) = &scene.next {
-        rows.push(("NEXT", next_line(n)));
-        if let Some(t) = &scene.then {
-            rows.push(("THEN", next_line(t)));
-        }
-    }
+    d.canvas.fill(Rect::new(x, rule_y, w as u32, 6), fg);
+    let label_w = 150;
     for (i, (l, t)) in rows.iter().enumerate() {
-        let base = (dates_top + 68 + i as i32 * 62) as f32;
-        d.line(label, l, m, label_w, base, Align::Left, fg);
-        let (s, t) = fit_line(row, t, text_w, 32.0);
-        d.line(s, &t, text_x, text_w as i32, base, Align::Left, fg);
+        let base = row_bases[i];
+        d.line(label, l, x, label_w, base, Align::Left, fg);
+        let (s, t) = fit_line(row, t, (w - label_w) as f32, 30.0);
+        d.line(s, &t, x + label_w, w - label_w, base, Align::Left, fg);
     }
+
+    // The venue band.
+    d.canvas.fill(band, band_ink);
+    let (vs, vt) = fit_line(
+        Style::new(Font::Display, venue_px).tracked(0.04),
+        &venue,
+        (d.w() - 2 * m) as f32,
+        40.0,
+    );
+    d.line(
+        vs,
+        &vt,
+        m,
+        d.w() - 2 * m,
+        venue_base,
+        Align::Left,
+        text_on(band_ink),
+    );
 }
 
 // -------------------------------------------------------------- Centre Label
@@ -459,25 +470,23 @@ fn centre_label(d: &mut Draw, scene: &Scene) {
     let max_arc = rim_r * 1.6;
     let fit_rim = |t: &str| text::ellipsize(rim, t, max_arc);
     let white = Colour::White;
-    use std::f32::consts::{FRAC_PI_2, PI};
+    use std::f32::consts::FRAC_PI_2;
     if d.portrait {
-        // The top of the disc is behind the sleeve. The service reads up the
-        // left side, the state reads down the right side.
-        shape(rim, &fit_rim(&caps(&scene.service))).draw_arc(
-            &mut d.canvas,
-            cx,
-            cy,
-            rim_r,
-            PI,
-            true,
-            white,
-        );
-        shape(rim, &fit_rim(state)).draw_arc(&mut d.canvas, cx, cy, rim_r, 0.0, true, white);
+        // The top of the disc is behind the sleeve, so both lines sit on the
+        // lower arc, upright: the service and the state, then the next
+        // track under them.
+        let wide = |t: &str| text::ellipsize(rim, t, rim_r * 2.2);
+        let t = wide(&format!("{} · {state}", caps(&scene.service)));
+        shape(rim, &t).draw_arc(&mut d.canvas, cx, cy, r - 90.0, FRAC_PI_2, false, white);
+        if let Some(n) = &scene.next {
+            let t = wide(&format!("NEXT · {}", caps(&n.title)));
+            shape(rim, &t).draw_arc(&mut d.canvas, cx, cy, r - 40.0, FRAC_PI_2, false, white);
+        }
     } else {
         let t = fit_rim(&format!("{} · {state}", caps(&scene.service)));
         shape(rim, &t).draw_arc(&mut d.canvas, cx, cy, rim_r, -FRAC_PI_2, true, white);
     }
-    if let Some(n) = &scene.next {
+    if let (false, Some(n)) = (d.portrait, &scene.next) {
         let t = fit_rim(&format!("NEXT · {}", caps(&n.title)));
         // Below the centre the letters point to the centre, so the
         // baseline is on the outer side of the band.
@@ -611,8 +620,10 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
                 2,
             )
         };
-    d.canvas.fill(cover.offset(off, off), second);
     d.cover(scene, cover, main);
+    // A frame in the second ink, out of register with the plate.
+    let frame_w = if second == Colour::Yellow { 14 } else { 10 };
+    d.canvas.outline(cover.offset(-off, -off), frame_w, second);
     d.line(
         head,
         &head_text,
@@ -651,20 +662,23 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
     next_row(d, scene, x, w, next_base, label, row, main);
 }
 
-/// The title twice: first in the second ink, moved down and right, then in
-/// the main ink.
+/// The title in two inks, one ink to a line: the main ink, then the
+/// second ink, as two passes of a riso print. Yellow is too light for text
+/// on white, and a title of one line stays in the main ink.
 fn two_ink_lines(d: &mut Draw, f: &Fitted, x: i32, w: i32, top: f32, main: Colour, second: Colour) {
-    let shift = (f.style.px * 0.035).round().max(4.0) as i32;
-    d.lines(
-        f,
-        x + shift,
-        w,
-        top + shift as f32,
-        0.9,
-        Align::Left,
-        second,
-    );
-    d.lines(f, x, w, top, 0.9, Align::Left, main);
+    if second == Colour::Yellow || f.lines.len() < 2 {
+        d.lines(f, x, w, top, 0.9, Align::Left, main);
+        return;
+    }
+    let step = f.style.px * 0.9;
+    for (i, line) in f.lines.iter().enumerate() {
+        let one = Fitted {
+            style: f.style,
+            lines: vec![line.clone()],
+        };
+        let ink = if i % 2 == 0 { main } else { second };
+        d.lines(&one, x, w, top + step * i as f32, 0.9, Align::Left, ink);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
