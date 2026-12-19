@@ -539,11 +539,47 @@ Portrait: the square art is at the top, and the text is below it.
 - **Colour:** small coloured text looks bad on colour e-paper. Gatefold uses
   colour only for accents.
 
-### 5.7 Physical buttons (dropped)
+### 5.7 Physical buttons
 
-*Decision 2026-12-19: Gatefold does not use the buttons. The owner's frame
-does not give access to them.* The measured pins stay in §2 and in the panel
-profile, as a hardware fact.
+The owner sets the action of each button (A, B, C, D) in Settings. Each
+button has its label and a menu of actions. The default for each button is
+**No action**.
+
+| Action | What it does |
+|---|---|
+| No action | Gatefold ignores the button |
+| Play or pause | Play or pause the account that has the frame |
+| Next | The next photo. During now playing: the next track or episode |
+| Previous | The previous photo. During now playing: the previous track or episode |
+| Refresh the screen | Draw the current picture again, for example to clear a ghost image |
+| Start quiet hours now | Quiet hours start now and stop at the next end time |
+| Stop quiet hours now | Quiet hours stop now and start again at the next start time |
+| Show photos | Stop now playing for 30 minutes and show photos |
+| Next layout | Show the next now-playing layout for the scene type |
+| Change orientation | Change between landscape and portrait, after the owner turns the frame |
+| Show the web address | Show the address and a QR code for the web UI |
+
+Notes for the design:
+
+- **Media control needs the service.** Play or pause, Next and Previous
+  during now playing work only where the service lets Gatefold control the
+  player:
+  - Spotify: yes, but the login needs the `user-modify-playback-state`
+    scope. Linked accounts must log in again.
+  - Jellyfin: yes, with the session commands of the server.
+  - Plex: only for players that accept remote control. Not all players do.
+  - Navidrome, Audiobookshelf, Last.fm and ListenBrainz: no. The button then
+    does nothing, and the web UI says so next to the menu.
+- **A long push** (more than 1 second) can have a second action for each
+  button. This is optional.
+- **Feedback.** A refresh takes 14 to 26 seconds. During a refresh, Gatefold
+  keeps only the last push of each button, and does the action after the
+  refresh. The web UI shows the last button push.
+- **Pins.** A = BCM 5, B = BCM 6, C = BCM 25, D = BCM 24 (§2). They are
+  active-low with pull-ups. `gatefold-panel` already uses `gpiocdev`.
+  Gatefold debounces each push (50 ms).
+- The frame of the owner must give access to the buttons, for example
+  with holes or with button extensions.
 
 ## 6. Image pipeline
 
@@ -650,8 +686,8 @@ now playing for a time, or read the current state.
 | 4 | **Account selection + Services screen** | Many accounts. Priority by drag. Grace and stickiness rules. Status of each account |
 | 5 | **Spotify (direct)** | Guided Client ID setup. PKCE with a pasted code. Queue for up next. Pre-render and anticipation. Short-track rules. A test of several days on a real account sets the default idle poll rate |
 | 6 | **Jellyfin + Plex** | The two providers. Video layouts (poster, series and episode). Series mode. Plex PIN link |
-| 7 | **Last.fm and ListenBrainz** | Two providers that read the scrobble feed of a user. Then services with no now-playing API (TIDAL, YouTube Music, Amazon Music, Deezer) show through a bridge. Guided flows for these services. A track with no usable art shows the typeset cover |
-| 8 | **Finish + release** | Album mode and series mode. Quiet hours (done 2026-12-19). HEIC (done 2026-12-19). API tokens. First-start password. JSON API documents. Install script, CI and a signed release package. Documentation (below). A Gatefold page on oddorbit.software |
+| 7 | **Last.fm and ListenBrainz** | Two providers that read the scrobble feed of a user. Then services with no now-playing API (TIDAL, YouTube Music, Amazon Music, Deezer) show through a bridge. A track with no usable art shows the typeset cover. **Status 2026-12-19:** both providers done. Open: a release key for Last.fm, a test with a real Last.fm key |
+| 8 | **Finish + release** | Album mode and series mode. Buttons (§5.7). Quiet hours (done 2026-12-19). HEIC (done 2026-12-19). API tokens. First-start password. JSON API documents. Install script, CI and a signed release package. Documentation (below). A Gatefold page on oddorbit.software |
 
 **Release documentation.** Gatefold follows Paperphase:
 
@@ -724,8 +760,9 @@ These features are not planned. We can add them if owners ask.
 - **2026-12-18: the repository is `Odd-Orbit-Software/Gatefold` on GitHub.**
 - **2026-12-19: button pins A = BCM 5, B = BCM 6, C = BCM 25, D = BCM 24.**
   The owner pushed the buttons from D to A, and we recorded the pins.
-- **2026-12-19: no physical buttons** (§5.7). The frame does not give access
-  to them.
+- **2026-12-19: the buttons are a setting** (§5.7). The owner sets an action
+  for each button. This replaces the decision of the same day to drop the
+  buttons.
 - **2026-12-19: Last.fm and ListenBrainz are planned features** (milestone
   7). The cover-art chain is a "maybe later" feature.
 - **2026-12-19: no Plex up next, and no OpenSubsonic API key.** Plex up next
