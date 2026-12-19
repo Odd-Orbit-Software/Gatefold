@@ -1,0 +1,157 @@
+# Run Gatefold as a service
+
+`gatefold serve` runs the slideshow and the web API. The web UI comes in a
+later step. This guide tells you how to install the service on the Pi and how
+to use the API.
+
+> **Security:** the API has no password yet. The service listens on the Pi
+> only (`127.0.0.1:8080`). To use the API from another computer, use an SSH
+> tunnel (step 3). Do not change `--listen` to a network address until the
+> owner password is available.
+
+## 1. Install on the Pi
+
+Prepare the Pi first. Read [pi-setup.md](pi-setup.md). Then build the
+binary. Read [panel-test.md](panel-test.md), step 1.
+
+1. Copy the binary, the unit and the install script to the Pi:
+
+   ```sh
+   scp target/aarch64-unknown-linux-gnu/release/gatefold \
+       deploy/gatefold.service scripts/install-pi.sh gatefold.local:
+   ```
+
+2. On the Pi, run the install script:
+
+   ```sh
+   sudo sh install-pi.sh ./gatefold ./gatefold.service
+   ```
+
+   The script does these steps:
+
+   - It makes the `gatefold` system user and adds it to the `spi`, `i2c` and
+     `gpio` groups.
+   - It installs the binary as `/usr/local/bin/gatefold`.
+   - It installs and starts `gatefold.service`.
+
+3. Read the log:
+
+   ```sh
+   journalctl -u gatefold -f
+   ```
+
+   The log shows the detected panel and `listening on http://127.0.0.1:8080`.
+
+To update, run the same steps with the new binary. The service waits for a
+refresh in progress before it stops. This can take up to 65 s.
+
+## 2. Data
+
+Gatefold keeps all data in `/var/lib/gatefold`:
+
+| Path | Content |
+|---|---|
+| `config.json` | Settings |
+| `photos/<id>/original` | The uploaded file, unchanged |
+| `photos/<id>/meta.json` | Name, upload time, enabled, focus points, status |
+| `photos/<id>/frame-l.gfb`, `frame-p.gfb` | The panel frames for landscape and portrait |
+| `photos/<id>/thumb-l.png`, `thumb-p.png` | 320 px previews |
+
+When the panel profile or its palette changes, Gatefold processes the photos
+again at the next start.
+
+## 3. Use the API from another computer
+
+Open an SSH tunnel:
+
+```sh
+ssh -N -L 8080:127.0.0.1:8080 gatefold.local
+```
+
+Then use `http://127.0.0.1:8080` on your computer.
+
+## 4. API examples
+
+Upload photos (JPEG, PNG or WebP, 50 MB at most for each file):
+
+```sh
+curl -F file=@beach.jpg -F file=@garden.png http://127.0.0.1:8080/api/v1/photos
+```
+
+Read the state (the photo on the panel, the last refresh, the time to the next
+photo):
+
+```sh
+curl http://127.0.0.1:8080/api/v1/state
+```
+
+Show the next photo now:
+
+```sh
+curl -X POST http://127.0.0.1:8080/api/v1/actions/next-photo
+```
+
+Change settings. Send only the values that you change:
+
+```sh
+curl -X PATCH -H 'content-type: application/json' \
+    -d '{"orientation": "portrait", "slideshow": {"interval_minutes": 30}}' \
+    http://127.0.0.1:8080/api/v1/settings
+```
+
+Set the focus point of a photo for the landscape crop (0 to 1 on each axis),
+or disable the photo:
+
+```sh
+curl -X PATCH -H 'content-type: application/json' \
+    -d '{"focus": {"landscape": [0.5, 0.3]}}' \
+    http://127.0.0.1:8080/api/v1/photos/<id>
+curl -X PATCH -H 'content-type: application/json' \
+    -d '{"enabled": false}' http://127.0.0.1:8080/api/v1/photos/<id>
+```
+
+Delete a photo:
+
+```sh
+curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
+```
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/state` | Panel, orientation, photo on the panel, last refresh, photo counts |
+| `GET /api/v1/settings` | All settings |
+| `PATCH /api/v1/settings` | Change settings (a partial JSON object) |
+| `GET /api/v1/photos` | All photos, in upload order |
+| `POST /api/v1/photos` | Upload (`multipart/form-data`, fields named `file`) |
+| `GET /api/v1/photos/{id}` | One photo |
+| `PATCH /api/v1/photos/{id}` | `enabled`, `name`, `focus` |
+| `DELETE /api/v1/photos/{id}` | Delete a photo |
+| `GET /api/v1/photos/{id}/thumb.png` | Preview. Add `?orientation=portrait` for the other orientation |
+| `GET /api/v1/preview/current.png` | The frame on the panel, in the palette colours |
+| `POST /api/v1/actions/next-photo` | Show the next photo now |
+
+## 5. Settings
+
+| Setting | Values | Default |
+|---|---|---|
+| `orientation` | `landscape`, `portrait` | `landscape` |
+| `slideshow.interval_minutes` | 2 to 1440 | 15 |
+| `slideshow.order` | `shuffle`, `upload` | `shuffle` |
+| `slideshow.fit` | `fill` (crop around the focus point), `fit` (borders) | `fill` |
+| `slideshow.border` | sRGB colour for `fit`, for example `[255, 255, 255]` | white |
+| `refresh.photos` | `normal`, `medium`, `fast` | `normal` |
+| `refresh.now_playing` | `normal`, `medium`, `fast` | `fast` |
+| `layout` | `tour-bill`, `centre-label`, `riso-print`, `standard` | `tour-bill` |
+| `dither` | `pimoroni`, `gatefold` | `pimoroni` |
+
+A change to `fit`, `border` or `dither` processes all photos again.
+
+## 6. Run on a desktop computer
+
+Use the simulator. Gatefold writes each frame to a PNG file:
+
+```sh
+cargo run -p gatefold -- serve --data /tmp/gatefold --simulator /tmp/panel.png
+```
+
+Add `--realistic-timing` to wait for the real refresh times of the panel.

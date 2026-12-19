@@ -35,6 +35,15 @@
 - `gatefold photo show FILE`: shows one photo on the panel, or writes it to a
   PNG with `--simulator`.
 - `PRODUCT.md` and the design direction for the panel layouts and the web UI.
+- `gatefold serve`: the slideshow and the web API (`/api/v1/`). Photo upload,
+  processing in one worker thread, settings, state, previews and the next-photo
+  action. There is no password yet, so it listens on `127.0.0.1` by default.
+  Read `docs/usage/serve.md`.
+- `gatefold-core`: the Director, a pure state machine. This version has only
+  the slideshow (upload order or shuffle, interval, retry after a failed
+  refresh).
+- The `.gfb` frame file: one frame with its panel profile and palette hash.
+- `deploy/gatefold.service` and `scripts/install-pi.sh`.
 - Warm and cold refresh times in the panel profile, and
   `PanelProfile::expected_refresh`. A refresh within 20 s after the previous
   refresh uses the warm time. `gatefold panel info` shows the two times. The
@@ -42,8 +51,8 @@
 
 ### Checks
 
-- Desktop: `sh scripts/check.sh` passes (18 tests). The six worker tests
-  passed 20 times in sequence.
+- Desktop: `sh scripts/check.sh` passes. The six panel worker tests passed
+  20 times in sequence.
 - Pi (2026-12-19, Pi Zero 2 W, Inky Impression 13.3", `display_variant` 21):
   - `gatefold panel info` reads the EEPROM correctly.
   - `gatefold panel test --pattern bands --speed fast` shows the six colour
@@ -54,3 +63,12 @@
     - MEDIUM: 22.82 s cold, 12.51 s warm.
     - NORMAL: 26.13 s cold, 18.72 s warm.
   - The release binary for the Pi is 910 KB.
+- Pi, `gatefold serve` as a systemd service (2026-12-19):
+  - The service detects the panel and shows uploaded photos. systemd rates
+    the unit hardening 3.2 ("OK").
+  - A 12 MP JPEG takes 11.2 s to process for both orientations. The peak
+    memory is 156 MB. After processing, the service uses 39 MB.
+  - Refresh at NORMAL: 27.6 s cold, 19.6 s warm. One earlier refresh took
+    36 s. It came directly after a 12 MP photo, while a second photo was in
+    processing. We do not know the cause yet.
+  - On stop, the service waits for the refresh in progress (25 s in a test).

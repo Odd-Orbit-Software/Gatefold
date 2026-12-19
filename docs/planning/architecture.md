@@ -230,7 +230,7 @@ table of `(events, times) → effects`.
 /var/lib/gatefold/            (systemd StateDirectory, owner: the gatefold user)
   config.json                 settings + accounts in priority order, no secrets
   secrets.bin                 XChaCha20-Poly1305, key in key.bin (0600)
-  photos/<id>/                original, thumb.webp, frame-l.gfb, frame-p.gfb, meta.json
+  photos/<id>/                original, meta.json, frame-l.gfb, frame-p.gfb, thumb-l.png, thumb-p.png
   art-cache/                  fetched art + dithered art, LRU ~200 MB
   frames/current.gfb          last frame on the screen (after a restart, no refresh is necessary)
 ```
@@ -238,8 +238,11 @@ table of `(events, times) → effects`.
 - All writes are atomic: write to a temporary file, fsync, then rename. This is
   the same method as `atomic_file.rs` in Paperphase. After a power failure, the
   config is never half written.
-- The `.gfb` frame file has a small header (magic, version, width, height,
-  profile id, palette hash). The 4 bpp indices follow the header. If the
+- The `.gfb` frame file has a small header (magic `GFB1`, width, height,
+  palette hash, profile id). The 4 bpp indices follow the header
+  (`gatefold-panel/src/gfb.rs`).
+- The thumbnails are PNG, not WebP, because the `image` crate writes WebP
+  only without loss. We did not compare the file sizes. If the
   profile in the header is not the current profile, Gatefold processes the
   photo again from its original.
 

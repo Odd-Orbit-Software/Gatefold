@@ -1,0 +1,15 @@
+[package]
+name = "gatefold-core"
+description = "The Director: Gatefold's pure decision state machine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license-file = "../../LICENCE.md"
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

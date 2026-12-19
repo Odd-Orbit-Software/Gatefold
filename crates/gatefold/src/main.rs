@@ -1,8 +1,13 @@
 //! Gatefold command-line entry point.
 //!
-//! Commands to inspect and test the panel and the photo pipeline. `serve`
-//! comes later.
+//! The Gatefold program: `serve`, plus commands to inspect and test the panel
+//! and the photo pipeline.
 
+mod photos;
+mod server;
+mod store;
+
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
@@ -23,6 +28,22 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Run Gatefold: the web API, the slideshow and the panel.
+    Serve {
+        /// The data directory (settings and photos).
+        #[arg(long, default_value = "/var/lib/gatefold")]
+        data: PathBuf,
+        /// The address for the web API. The default accepts connections from
+        /// this computer only. There is no password yet.
+        #[arg(long, default_value = "127.0.0.1:8080")]
+        listen: SocketAddr,
+        /// Write each frame to this PNG file instead of using the panel.
+        #[arg(long)]
+        simulator: Option<PathBuf>,
+        /// With --simulator: wait for the expected refresh time of the panel.
+        #[arg(long, requires = "simulator")]
+        realistic_timing: bool,
+    },
     /// Inspect and test the panel.
     Panel {
         #[command(subcommand)]
@@ -128,6 +149,33 @@ fn parse_speed(s: &str) -> Result<RefreshSpeed, String> {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Serve {
+            data,
+            listen,
+            simulator,
+            realistic_timing,
+        } => {
+            tracing_subscriber::fmt()
+                .with_env_filter(
+                    tracing_subscriber::EnvFilter::try_from_default_env()
+                        .unwrap_or_else(|_| "info".into()),
+                )
+                .init();
+            let panel: Box<dyn Panel> = match simulator {
+                Some(path) => {
+                    let mut sim = Simulator::new(PanelProfile::inky_impression_13(), path);
+                    sim.realistic_timing = realistic_timing;
+                    Box::new(sim)
+                }
+                None => open_detected_panel()?,
+            };
+            tracing::info!("panel: {}", panel.profile().name);
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()?;
+            runtime.block_on(server::serve(server::ServeOptions { data, listen }, panel))
+        }
         Command::Panel {
             command: PanelCommand::Info { i2c },
         } => panel_info(&i2c),
@@ -277,6 +325,26 @@ fn pattern_name(p: Pattern) -> &'static str {
         Pattern::Reference => "reference",
         Pattern::White => "white",
     }
+}
+
+/// Read the HAT EEPROM, select the profile and open the driver.
+#[cfg(target_os = "linux")]
+fn open_detected_panel() -> Result<Box<dyn Panel>> {
+    let e = gatefold_panel::eeprom::read("/dev/i2c-1").context("reading the HAT EEPROM")?;
+    let profile = PanelProfile::for_display_variant(e.display_variant).with_context(|| {
+        format!(
+            "Gatefold does not support this panel ({}, variant {})",
+            e.variant_name(),
+            e.display_variant
+        )
+    })?;
+    tracing::info!(variant = e.display_variant, "detected {}", profile.name);
+    open_hardware()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn open_detected_panel() -> Result<Box<dyn Panel>> {
+    anyhow::bail!("the panel driver needs Linux. Use --simulator FILE.png")
 }
 
 #[cfg(target_os = "linux")]

@@ -24,3 +24,11 @@ strip = "debuginfo"
 
 [profile.dev]
 debug = 1
+
+# Image decoding and dithering are very slow without optimisation. Tests and
+# debug runs process real 1600 × 1200 frames, so optimise these in dev builds.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev.package.gatefold-render]
+opt-level = 2

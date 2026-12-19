@@ -8,6 +8,7 @@
 //! - [`eeprom`]: reads the Inky HAT EEPROM to select a profile.
 //! - [`El133uf1`]: the driver for the Inky Impression 13.3" (Spectra 6).
 //! - [`Simulator`]: writes a PNG instead of driving hardware.
+//! - [`gfb`]: the `.gfb` frame file.
 //! - [`PanelWorker`]: the thread that owns the panel, with one frame slot.
 //!
 //! The EL133UF1 sequence is adapted from Pimoroni's `inky` library
@@ -17,6 +18,7 @@ pub mod colour;
 pub mod eeprom;
 pub mod el133uf1;
 pub mod frame;
+pub mod gfb;
 pub mod hal;
 pub mod profile;
 pub mod simulator;

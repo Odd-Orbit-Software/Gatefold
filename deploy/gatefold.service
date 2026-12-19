@@ -1,0 +1,57 @@
+# Gatefold systemd unit. Install with scripts/install-pi.sh, or read
+# docs/usage/serve.md for the manual steps.
+[Unit]
+Description=Gatefold colour e-paper photo and now-playing frame
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=gatefold
+Group=gatefold
+SupplementaryGroups=spi i2c gpio
+# No password yet: listen on this Pi only. Use an SSH tunnel from another
+# computer (docs/usage/serve.md). The web UI step adds the owner password.
+ExecStart=/usr/local/bin/gatefold serve --data /var/lib/gatefold --listen 127.0.0.1:8080
+Environment=RUST_LOG=info
+StateDirectory=gatefold
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=10
+# A panel refresh can take up to 65 s, and stopping the panel during a
+# refresh can latch it into a fault. Gatefold waits for the refresh on stop.
+KillSignal=SIGTERM
+TimeoutStopSec=90
+# Photo decoding peaks at about 160 MB for a 12 MP JPEG.
+MemoryHigh=300M
+MemoryMax=380M
+
+# Hardening
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+DevicePolicy=closed
+DeviceAllow=/dev/spidev0.0 rw
+DeviceAllow=/dev/gpiochip0 rw
+DeviceAllow=/dev/i2c-1 rw
+
+[Install]
+WantedBy=multi-user.target

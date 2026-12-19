@@ -1,0 +1,494 @@
+//! The store: settings and photos on disk.
+//!
+//! ```text
+//! <root>/
+//!   config.json            settings (no secrets)
+//!   photos/<id>/
+//!     original             the uploaded file, unchanged
+//!     meta.json            name, upload time, enabled, focus, status
+//!     frame-l.gfb          landscape frame
+//!     frame-p.gfb          portrait frame
+//!     thumb-l.png          320 px preview of the landscape frame
+//!     thumb-p.png          320 px preview of the portrait frame
+//! ```
+//!
+//! Every write is atomic: write a temporary file, fsync it, rename it over the
+//! old file, then fsync the directory. After a power failure a file is either
+//! the old version or the new version, never half written.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
+
+// ---------------------------------------------------------------- settings
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum Orientation {
+    #[default]
+    Landscape,
+    Portrait,
+}
+
+impl Orientation {
+    pub fn render(self) -> gatefold_render::Orientation {
+        match self {
+            Self::Landscape => gatefold_render::Orientation::Landscape,
+            Self::Portrait => gatefold_render::Orientation::Portrait,
+        }
+    }
+
+    /// The suffix of the frame and thumbnail files.
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Self::Landscape => "l",
+            Self::Portrait => "p",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum SlideshowOrder {
+    #[default]
+    Shuffle,
+    Upload,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum FitMode {
+    /// Crop to the screen around the focus point.
+    #[default]
+    Fill,
+    /// Show all of the photo, with borders.
+    Fit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum Speed {
+    Normal,
+    Medium,
+    #[default]
+    Fast,
+}
+
+impl Speed {
+    pub fn panel(self) -> gatefold_panel::RefreshSpeed {
+        match self {
+            Self::Normal => gatefold_panel::RefreshSpeed::Normal,
+            Self::Medium => gatefold_panel::RefreshSpeed::Medium,
+            Self::Fast => gatefold_panel::RefreshSpeed::Fast,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum DitherMode {
+    #[default]
+    Pimoroni,
+    Gatefold,
+}
+
+impl DitherMode {
+    pub fn render(self) -> gatefold_render::Dither {
+        match self {
+            Self::Pimoroni => gatefold_render::Dither::Pimoroni,
+            Self::Gatefold => gatefold_render::Dither::FloydSteinberg,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum Layout {
+    #[default]
+    TourBill,
+    CentreLabel,
+    RisoPrint,
+    Standard,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SlideshowConfig {
+    pub interval_minutes: u32,
+    pub order: SlideshowOrder,
+    pub fit: FitMode,
+    /// Border colour for `fit`, as sRGB.
+    pub border: [u8; 3],
+}
+
+impl Default for SlideshowConfig {
+    fn default() -> Self {
+        Self {
+            interval_minutes: 15,
+            order: SlideshowOrder::Shuffle,
+            fit: FitMode::Fill,
+            border: [255, 255, 255],
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RefreshConfig {
+    pub photos: Speed,
+    pub now_playing: Speed,
+}
+
+impl Default for RefreshConfig {
+    fn default() -> Self {
+        Self {
+            photos: Speed::Normal,
+            now_playing: Speed::Fast,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct Settings {
+    pub orientation: Orientation,
+    pub slideshow: SlideshowConfig,
+    pub refresh: RefreshConfig,
+    pub layout: Layout,
+    pub dither: DitherMode,
+}
+
+impl Settings {
+    pub fn validate(&self) -> Result<()> {
+        if !(2..=24 * 60).contains(&self.slideshow.interval_minutes) {
+            bail!("the slideshow interval must be from 2 to 1440 minutes");
+        }
+        Ok(())
+    }
+
+    pub fn director(&self) -> gatefold_core::SlideshowSettings {
+        gatefold_core::SlideshowSettings {
+            interval: std::time::Duration::from_secs(self.slideshow.interval_minutes as u64 * 60),
+            order: match self.slideshow.order {
+                SlideshowOrder::Shuffle => gatefold_core::Order::Shuffle,
+                SlideshowOrder::Upload => gatefold_core::Order::Upload,
+            },
+        }
+    }
+
+    /// True if a change from `self` to `new` makes the photo frames stale.
+    pub fn frames_change(&self, new: &Settings) -> bool {
+        self.slideshow.fit != new.slideshow.fit
+            || self.slideshow.border != new.slideshow.border
+            || self.dither != new.dither
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ConfigFile {
+    version: u32,
+    settings: Settings,
+}
+
+// ------------------------------------------------------------------ photos
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PhotoStatus {
+    Queued,
+    Processing,
+    Ready,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Focus {
+    pub landscape: [f32; 2],
+    pub portrait: [f32; 2],
+}
+
+impl Default for Focus {
+    fn default() -> Self {
+        Self {
+            landscape: [0.5, 0.5],
+            portrait: [0.5, 0.5],
+        }
+    }
+}
+
+impl Focus {
+    pub fn get(&self, o: Orientation) -> (f32, f32) {
+        let f = match o {
+            Orientation::Landscape => self.landscape,
+            Orientation::Portrait => self.portrait,
+        };
+        (f[0], f[1])
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PhotoMeta {
+    pub id: String,
+    /// The uploaded file name, for the UI.
+    pub name: String,
+    /// Upload time, seconds since the Unix epoch.
+    pub added: u64,
+    pub enabled: bool,
+    pub focus: Focus,
+    pub status: PhotoStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+// ------------------------------------------------------------------- store
+
+pub struct Store {
+    root: PathBuf,
+    state: Mutex<State>,
+}
+
+struct State {
+    settings: Settings,
+    photos: BTreeMap<String, PhotoMeta>,
+}
+
+impl Store {
+    pub fn open(root: &Path) -> Result<Self> {
+        fs::create_dir_all(root.join("photos"))
+            .with_context(|| format!("making {}", root.display()))?;
+        let config_path = root.join("config.json");
+        let settings = if config_path.exists() {
+            let text = fs::read_to_string(&config_path)?;
+            let file: ConfigFile = serde_json::from_str(&text)
+                .with_context(|| format!("reading {}", config_path.display()))?;
+            file.settings
+        } else {
+            Settings::default()
+        };
+        let mut photos = BTreeMap::new();
+        for entry in fs::read_dir(root.join("photos"))? {
+            let dir = entry?.path();
+            let meta_path = dir.join("meta.json");
+            match fs::read_to_string(&meta_path)
+                .map_err(anyhow::Error::from)
+                .and_then(|t| Ok(serde_json::from_str::<PhotoMeta>(&t)?))
+            {
+                Ok(meta) => {
+                    photos.insert(meta.id.clone(), meta);
+                }
+                // An upload that stopped before its metadata: remove it.
+                Err(_) if !meta_path.exists() => {
+                    let _ = fs::remove_dir_all(&dir);
+                }
+                Err(e) => tracing::warn!("skipping {}: {e:#}", dir.display()),
+            }
+        }
+        Ok(Self {
+            root: root.to_path_buf(),
+            state: Mutex::new(State { settings, photos }),
+        })
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().expect("store lock")
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.lock().settings.clone()
+    }
+
+    /// Validate and save new settings. Returns the old settings.
+    pub fn set_settings(&self, new: Settings) -> Result<Settings> {
+        new.validate()?;
+        let mut state = self.lock();
+        let file = ConfigFile {
+            version: 1,
+            settings: new.clone(),
+        };
+        write_atomic(
+            &self.root.join("config.json"),
+            &serde_json::to_vec_pretty(&file)?,
+        )?;
+        Ok(std::mem::replace(&mut state.settings, new))
+    }
+
+    pub fn photos(&self) -> Vec<PhotoMeta> {
+        let mut list: Vec<PhotoMeta> = self.lock().photos.values().cloned().collect();
+        list.sort_by(|a, b| (a.added, &a.id).cmp(&(b.added, &b.id)));
+        list
+    }
+
+    pub fn photo(&self, id: &str) -> Option<PhotoMeta> {
+        self.lock().photos.get(id).cloned()
+    }
+
+    /// The photos that the slideshow can show, in upload order.
+    pub fn showable(&self) -> Vec<String> {
+        self.photos()
+            .into_iter()
+            .filter(|p| p.enabled && p.status == PhotoStatus::Ready)
+            .map(|p| p.id)
+            .collect()
+    }
+
+    pub fn photo_dir(&self, id: &str) -> PathBuf {
+        self.root.join("photos").join(id)
+    }
+
+    /// Make a directory for a new upload. The photo does not exist in the
+    /// store until [`Store::add_photo`].
+    pub fn new_photo_dir(&self) -> Result<(String, PathBuf)> {
+        let mut bytes = [0u8; 8];
+        getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("random id: {e}"))?;
+        let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let dir = self.photo_dir(&id);
+        fs::create_dir(&dir)?;
+        Ok((id, dir))
+    }
+
+    pub fn add_photo(&self, id: &str, name: &str) -> Result<PhotoMeta> {
+        let meta = PhotoMeta {
+            id: id.to_string(),
+            name: name.to_string(),
+            added: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+            enabled: true,
+            focus: Focus::default(),
+            status: PhotoStatus::Queued,
+            error: None,
+        };
+        self.save_meta(&meta)?;
+        self.lock().photos.insert(meta.id.clone(), meta.clone());
+        Ok(meta)
+    }
+
+    /// Change a photo's metadata. Returns the new metadata, or `None` if the
+    /// photo does not exist (for example, it was deleted during processing).
+    pub fn update_photo(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut PhotoMeta),
+    ) -> Result<Option<PhotoMeta>> {
+        let mut state = self.lock();
+        let Some(meta) = state.photos.get_mut(id) else {
+            return Ok(None);
+        };
+        let mut new = meta.clone();
+        change(&mut new);
+        self.save_meta(&new)?;
+        *meta = new.clone();
+        Ok(Some(new))
+    }
+
+    pub fn delete_photo(&self, id: &str) -> Result<bool> {
+        let removed = self.lock().photos.remove(id).is_some();
+        if removed {
+            fs::remove_dir_all(self.photo_dir(id))?;
+        }
+        Ok(removed)
+    }
+
+    fn save_meta(&self, meta: &PhotoMeta) -> Result<()> {
+        write_atomic(
+            &self.photo_dir(&meta.id).join("meta.json"),
+            &serde_json::to_vec_pretty(meta)?,
+        )
+    }
+}
+
+/// A photo id is 16 lowercase hex digits. Check ids from URLs with this
+/// before they touch a path.
+pub fn valid_id(id: &str) -> bool {
+    id.len() == 16
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+    let dir = path.parent().context("path has no directory")?;
+    let tmp = dir.join(format!(
+        ".{}.tmp",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
+    ));
+    {
+        let mut f = fs::File::create(&tmp).with_context(|| format!("writing {}", tmp.display()))?;
+        f.write_all(data)?;
+        f.sync_all()?;
+    }
+    fs::rename(&tmp, path).with_context(|| format!("renaming to {}", path.display()))?;
+    fs::File::open(dir)?.sync_all()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_round_trip_and_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let mut s = store.settings();
+        assert_eq!(s.refresh.now_playing, Speed::Fast);
+        assert_eq!(s.refresh.photos, Speed::Normal);
+        assert_eq!(s.layout, Layout::TourBill);
+        s.slideshow.interval_minutes = 5;
+        s.orientation = Orientation::Portrait;
+        store.set_settings(s.clone()).unwrap();
+        let again = Store::open(dir.path()).unwrap();
+        assert_eq!(again.settings(), s);
+    }
+
+    #[test]
+    fn rejects_bad_interval() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let mut s = store.settings();
+        s.slideshow.interval_minutes = 1;
+        assert!(store.set_settings(s).is_err());
+    }
+
+    #[test]
+    fn photo_lifecycle() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let (id, _) = store.new_photo_dir().unwrap();
+        assert!(valid_id(&id));
+        store.add_photo(&id, "beach.jpg").unwrap();
+        assert!(store.showable().is_empty(), "queued photos do not show");
+        store
+            .update_photo(&id, |m| m.status = PhotoStatus::Ready)
+            .unwrap();
+        assert_eq!(store.showable(), std::slice::from_ref(&id));
+        let reopened = Store::open(dir.path()).unwrap();
+        assert_eq!(reopened.photo(&id).unwrap().name, "beach.jpg");
+        assert!(reopened.delete_photo(&id).unwrap());
+        assert!(!reopened.photo_dir(&id).exists());
+    }
+
+    #[test]
+    fn unfinished_upload_is_removed_on_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let (_, photo_dir) = store.new_photo_dir().unwrap();
+        drop(store);
+        Store::open(dir.path()).unwrap();
+        assert!(!photo_dir.exists());
+    }
+
+    #[test]
+    fn ids_are_checked() {
+        assert!(valid_id("0123456789abcdef"));
+        assert!(!valid_id("../../etc/passwd"));
+        assert!(!valid_id("0123456789ABCDEF"));
+    }
+}

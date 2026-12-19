@@ -137,6 +137,19 @@ impl PanelProfile {
         }
     }
 
+    /// FNV-1a hash of the palette codes and colours. A frame file stores it,
+    /// so a palette change makes old frames stale.
+    pub fn palette_hash(&self) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for e in &self.palette {
+            for b in [e.colour.code(), e.rgb[0], e.rgb[1], e.rgb[2]] {
+                h ^= b as u64;
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        h
+    }
+
     pub fn rgb(&self, code: u8) -> Option<[u8; 3]> {
         self.palette
             .iter()

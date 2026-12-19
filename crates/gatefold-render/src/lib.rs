@@ -63,6 +63,29 @@ impl Orientation {
     }
 }
 
+/// Decode a photo once, at a size that serves both orientations.
+pub fn prepare(bytes: &[u8], profile: &PanelProfile) -> Result<RgbImage, RenderError> {
+    decode(
+        bytes,
+        &DecodeLimits::for_target(profile.width, profile.height),
+    )
+}
+
+/// Fit and dither a decoded photo for one orientation. The result is in
+/// panel coordinates.
+pub fn render_view(
+    image: &RgbImage,
+    profile: &PanelProfile,
+    orientation: Orientation,
+    how: Fit,
+    method: Dither,
+) -> IndexedFrame {
+    let (w, h) = orientation.view_size(profile);
+    let view = fit(image, w, h, how);
+    let panel_rgb = orientation.to_panel(view);
+    dither(&panel_rgb, &profile.palette, method)
+}
+
 /// Decode, fit and dither one photo for a panel.
 pub fn render_photo(
     bytes: &[u8],
@@ -71,11 +94,79 @@ pub fn render_photo(
     how: Fit,
     method: Dither,
 ) -> Result<IndexedFrame, RenderError> {
-    let (w, h) = orientation.view_size(profile);
-    let limits = DecodeLimits::for_target(w, h);
-    let image = decode(bytes, &limits)?;
-    let view = fit(&image, w, h, how);
-    drop(image);
-    let panel_rgb = orientation.to_panel(view);
-    Ok(dither(&panel_rgb, &profile.palette, method))
+    let image = prepare(bytes, profile)?;
+    Ok(render_view(&image, profile, orientation, how, method))
+}
+
+/// The frame in the palette colours, as the viewer sees it (portrait frames
+/// are turned back upright).
+pub fn preview(frame: &IndexedFrame, profile: &PanelProfile, orientation: Orientation) -> RgbImage {
+    let lut: [[u8; 3]; 16] =
+        std::array::from_fn(|code| profile.rgb(code as u8).unwrap_or([255, 0, 255]));
+    let mut raw = Vec::with_capacity(frame.pixels().len() * 3);
+    for &code in frame.pixels() {
+        raw.extend_from_slice(&lut[(code & 0x0f) as usize]);
+    }
+    let img = RgbImage::from_raw(frame.width(), frame.height(), raw).expect("size matches");
+    match orientation {
+        Orientation::Landscape => img,
+        Orientation::Portrait => image::imageops::rotate90(&img),
+    }
+}
+
+/// A small preview for the UI, `width` pixels wide. The dots average to the
+/// colour that the panel shows from a distance.
+pub fn thumbnail(
+    frame: &IndexedFrame,
+    profile: &PanelProfile,
+    orientation: Orientation,
+    width: u32,
+) -> RgbImage {
+    let full = preview(frame, profile, orientation);
+    let height = (full.height() as u64 * width as u64 / full.width() as u64).max(1) as u32;
+    image::imageops::resize(&full, width, height, image::imageops::FilterType::Triangle)
+}
+
+/// Encode an RGB image as PNG.
+pub fn png(image: &RgbImage) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image
+        .write_to(&mut out, image::ImageFormat::Png)
+        .expect("PNG encoding to memory does not fail");
+    out.into_inner()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gatefold_panel::Colour;
+
+    #[test]
+    fn portrait_preview_is_upright() {
+        let profile = PanelProfile::inky_impression_13();
+        // A portrait view: top half red, bottom half blue.
+        let view = RgbImage::from_fn(1200, 1600, |_, y| {
+            if y < 800 {
+                image::Rgb([205, 36, 37])
+            } else {
+                image::Rgb([30, 29, 174])
+            }
+        });
+        let frame = dither(
+            &Orientation::Portrait.to_panel(view),
+            &profile.palette,
+            Dither::Nearest,
+        );
+        assert_eq!((frame.width(), frame.height()), (1600, 1200));
+        let p = preview(&frame, &profile, Orientation::Portrait);
+        assert_eq!((p.width(), p.height()), (1200, 1600));
+        assert_eq!(
+            p.get_pixel(600, 10).0,
+            profile.rgb(Colour::Red.code()).unwrap()
+        );
+        assert_eq!(
+            p.get_pixel(600, 1590).0,
+            profile.rgb(Colour::Blue.code()).unwrap()
+        );
+    }
 }
