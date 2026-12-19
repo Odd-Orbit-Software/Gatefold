@@ -144,6 +144,9 @@ impl From<reqwest::Error> for ProviderError {
 
 pub type Result<T, E = ProviderError> = std::result::Result<T, E>;
 
+/// How many items of the queue Gatefold reads: NEXT and THEN.
+pub const UP_NEXT: usize = 2;
+
 /// Check an HTTP status. 401 and 403 mean a new login is necessary.
 pub(crate) fn check_status(res: &reqwest::Response, service: &str) -> Result<()> {
     let s = res.status();
@@ -267,9 +270,9 @@ impl Client {
         }
     }
 
-    /// The next item, if the service knows it. Call this only when the item
-    /// changes.
-    pub async fn up_next(&mut self) -> Result<Option<MediaItem>> {
+    /// The next items (at most [`UP_NEXT`]), if the service knows them. Call
+    /// this only when the item changes.
+    pub async fn up_next(&mut self) -> Result<Vec<MediaItem>> {
         match self {
             Self::Spotify(c) => c.up_next().await,
             Self::Subsonic(c) => c.up_next().await,

@@ -32,6 +32,8 @@ pub struct Track {
 pub struct Scene {
     pub now: Track,
     pub next: Option<Track>,
+    /// The item after `next`, where the service tells it.
+    pub then: Option<Track>,
     /// The cover, decoded. `None`: the layout draws a plain record.
     pub art: Option<RgbImage>,
     /// The service name, for example "Spotify". Never an account name.
@@ -255,11 +257,13 @@ fn tour_bill(d: &mut Draw, scene: &Scene) {
     );
     let title = caps(&scene.now.title);
     let artist = scene.now.artist.clone().unwrap_or_default();
-    let dates_top = d.h() - m - 170;
+    // Three rows (NOW, NEXT, THEN) always have space, so the layout does
+    // not move when the queue is shorter.
+    let dates_top = d.h() - m - 214;
     let full = d.w() - 2 * m;
 
     if d.portrait {
-        let side = 936;
+        let side = 912;
         let cover = Rect::new((d.w() - side) / 2, 112, side as u32, side as u32);
         d.line(
             presents,
@@ -288,7 +292,7 @@ fn tour_bill(d: &mut Draw, scene: &Scene) {
         );
         d.lines_up(&tf, m, full, title_bottom, 0.9, Align::Centre, fg);
     } else {
-        let side = 860;
+        let side = 832;
         let cover = Rect::new(m, m, side as u32, side as u32);
         let x = m + side + 56;
         let w = d.w() - m - x;
@@ -331,9 +335,9 @@ fn tour_bill(d: &mut Draw, scene: &Scene) {
 
     // Tour dates.
     d.canvas.fill(Rect::new(m, dates_top, full as u32, 6), fg);
-    let label = Style::new(Font::Display, 54.0).tracked(0.04);
-    let row = Style::new(Font::Bold, 42.0);
-    let label_w = 230;
+    let label = Style::new(Font::Display, 48.0).tracked(0.04);
+    let row = Style::new(Font::Bold, 38.0);
+    let label_w = 210;
     let text_x = m + label_w;
     let text_w = (d.w() - m - text_x) as f32;
     let now_text = scene
@@ -346,9 +350,12 @@ fn tour_bill(d: &mut Draw, scene: &Scene) {
         vec![(if scene.paused { "PAUSED" } else { "NOW" }, now_text)];
     if let Some(n) = &scene.next {
         rows.push(("NEXT", next_line(n)));
+        if let Some(t) = &scene.then {
+            rows.push(("THEN", next_line(t)));
+        }
     }
     for (i, (l, t)) in rows.iter().enumerate() {
-        let base = (dates_top + 78 + i as i32 * 74) as f32;
+        let base = (dates_top + 68 + i as i32 * 62) as f32;
         d.line(label, l, m, label_w, base, Align::Left, fg);
         let (s, t) = fit_line(row, t, text_w, 32.0);
         d.line(s, &t, text_x, text_w as i32, base, Align::Left, fg);
@@ -729,6 +736,11 @@ mod tests {
             next: Some(Track {
                 title: "Next One".into(),
                 artist: Some("Someone".into()),
+                album: None,
+            }),
+            then: Some(Track {
+                title: "Then This".into(),
+                artist: None,
                 album: None,
             }),
             art,

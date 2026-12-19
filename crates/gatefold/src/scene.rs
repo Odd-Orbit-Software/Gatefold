@@ -77,7 +77,8 @@ pub fn render(
     };
     let scene = Scene {
         now: track(&np.item),
-        next: np.up_next.as_ref().map(track),
+        next: np.up_next.first().map(track),
+        then: np.up_next.get(1).map(track),
         art,
         service: np.provider_name.to_string(),
         paused: np.paused,

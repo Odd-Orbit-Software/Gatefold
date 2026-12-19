@@ -49,7 +49,7 @@ export interface Account {
   state: AccountState;
   item?: MediaItem;
   progress_ms?: number;
-  up_next?: MediaItem;
+  up_next?: MediaItem[];
   error?: string;
   last_poll?: number;
   polls_last_hour: number;
@@ -63,7 +63,7 @@ export interface NowPlaying {
   paused: boolean;
   item: MediaItem;
   progress_ms?: number;
-  up_next?: MediaItem;
+  up_next?: MediaItem[];
 }
 
 export interface Field {

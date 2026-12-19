@@ -81,9 +81,9 @@ impl Client {
         Ok(now_playing(&body, &self.settings))
     }
 
-    pub async fn up_next(&mut self) -> Result<Option<MediaItem>> {
+    pub async fn up_next(&mut self) -> Result<Vec<MediaItem>> {
         // Play queues depend on the client. Not supported yet.
-        Ok(None)
+        Ok(Vec::new())
     }
 
     pub async fn art(&self, art: &ArtRef) -> Result<Vec<u8>> {

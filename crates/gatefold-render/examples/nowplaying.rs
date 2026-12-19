@@ -58,6 +58,11 @@ fn main() {
             artist: Some("The Quiet Weather".into()),
             album: None,
         }),
+        then: (!flags.iter().any(|f| *f == "--no-next")).then(|| Track {
+            title: "Sea Glass".into(),
+            artist: Some("Marlow Fen".into()),
+            album: None,
+        }),
         art,
         service: "Navidrome".into(),
         paused: flags.iter().any(|f| *f == "--paused"),

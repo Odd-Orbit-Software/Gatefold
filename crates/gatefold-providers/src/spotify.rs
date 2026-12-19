@@ -142,13 +142,22 @@ impl Client {
         Ok(now_playing(&body))
     }
 
-    pub async fn up_next(&mut self) -> Result<Option<MediaItem>> {
+    pub async fn up_next(&mut self) -> Result<Vec<MediaItem>> {
         let res = self.get(&format!("{API}/me/player/queue")).await?;
         if res.status().as_u16() == 204 {
-            return Ok(None);
+            return Ok(Vec::new());
         }
         let body: Value = res.json().await?;
-        Ok(body.pointer("/queue/0").and_then(media_item))
+        Ok(body
+            .get("queue")
+            .and_then(Value::as_array)
+            .map(|q| {
+                q.iter()
+                    .filter_map(media_item)
+                    .take(crate::UP_NEXT)
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 
     pub async fn art(&self, art: &ArtRef) -> Result<Vec<u8>> {

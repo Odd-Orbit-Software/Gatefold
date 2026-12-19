@@ -57,8 +57,9 @@ pub struct Live {
     pub item: Option<MediaItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub up_next: Option<MediaItem>,
+    /// NEXT and THEN, where the service tells them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub up_next: Vec<MediaItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     /// Unix seconds of the last successful poll.
@@ -67,6 +68,9 @@ pub struct Live {
     pub polls_last_hour: usize,
     #[serde(skip)]
     paused_since: Option<Instant>,
+    /// When the poll that gave `progress_ms` came back.
+    #[serde(skip)]
+    polled_at: Option<Instant>,
 }
 
 impl Live {
@@ -170,8 +174,12 @@ pub struct NowPlaying {
     pub item: MediaItem,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub up_next: Option<MediaItem>,
+    /// NEXT and THEN, where the service tells them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub up_next: Vec<MediaItem>,
+    /// When the poll that gave `progress_ms` came back.
+    #[serde(skip)]
+    pub polled_at: Option<Instant>,
 }
 
 #[derive(Serialize)]
@@ -335,7 +343,10 @@ impl Accounts {
                 o.state != live.state
                     || o.item.as_ref().map(|i| &i.id) != live.item.as_ref().map(|i| &i.id)
                     || o.error != live.error
-                    || o.up_next.as_ref().map(|i| &i.id) != live.up_next.as_ref().map(|i| &i.id)
+                    || o.up_next
+                        .iter()
+                        .map(|i| &i.id)
+                        .ne(live.up_next.iter().map(|i| &i.id))
             });
             map.insert(id.to_string(), live);
             differs
@@ -365,7 +376,7 @@ impl Accounts {
         let mut last_active: Option<Instant> = None;
         let mut backoff = IDLE_POLL;
         let mut current_item: Option<String> = None;
-        let mut up_next: Option<MediaItem> = None;
+        let mut up_next: Vec<MediaItem> = Vec::new();
         let mut paused_since: Option<Instant> = None;
         loop {
             let now = Instant::now();
@@ -399,7 +410,7 @@ impl Accounts {
                         Playback::Idle => {
                             live.state = "idle";
                             current_item = None;
-                            up_next = None;
+                            up_next.clear();
                             paused_since = None;
                         }
                         Playback::Playing {
@@ -413,7 +424,7 @@ impl Accounts {
                                     Ok(n) => n,
                                     Err(e) => {
                                         tracing::debug!("up next for {id}: {e}");
-                                        None
+                                        Vec::new()
                                     }
                                 };
                             }
@@ -436,6 +447,7 @@ impl Accounts {
                             live.item = Some(item);
                             live.up_next = up_next.clone();
                             live.paused_since = paused_since;
+                            live.polled_at = Some(Instant::now());
                         }
                     }
                     if last_active.is_some_and(|t| now.duration_since(t) < RECENT) {
@@ -542,6 +554,7 @@ impl Accounts {
             item: live.item?,
             progress_ms: live.progress_ms,
             up_next: live.up_next,
+            polled_at: live.polled_at,
         })
     }
 

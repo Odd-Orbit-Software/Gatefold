@@ -98,15 +98,15 @@ impl Client {
         Ok(now_playing(&r, &self.settings.username))
     }
 
-    pub async fn up_next(&mut self) -> Result<Option<MediaItem>> {
+    pub async fn up_next(&mut self) -> Result<Vec<MediaItem>> {
         let now = self.poll().await?;
         let Playback::Playing { item, .. } = now else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
         // Only some players save their queue. Error 70 means no queue.
         let r = match self.call("getPlayQueue", &[]).await {
             Ok(r) => r,
-            Err(ProviderError::Unexpected(_)) => return Ok(None),
+            Err(ProviderError::Unexpected(_)) => return Ok(Vec::new()),
             Err(e) => return Err(e),
         };
         Ok(next_in_queue(&r, &item.id))
@@ -196,16 +196,25 @@ pub(crate) fn now_playing(r: &Value, username: &str) -> Playback {
     }
 }
 
-pub(crate) fn next_in_queue(r: &Value, current_id: &str) -> Option<MediaItem> {
-    let q = r.get("playQueue")?;
+pub(crate) fn next_in_queue(r: &Value, current_id: &str) -> Vec<MediaItem> {
+    let Some(q) = r.get("playQueue") else {
+        return Vec::new();
+    };
     if q.get("current").and_then(Value::as_str) != Some(current_id) {
-        return None;
+        return Vec::new();
     }
     let list = entries(q.get("entry"));
-    let at = list
+    let Some(at) = list
         .iter()
-        .position(|e| e.get("id").and_then(Value::as_str) == Some(current_id))?;
-    list.get(at + 1).and_then(|e| item(e))
+        .position(|e| e.get("id").and_then(Value::as_str) == Some(current_id))
+    else {
+        return Vec::new();
+    };
+    list.iter()
+        .skip(at + 1)
+        .filter_map(|e| item(e))
+        .take(crate::UP_NEXT)
+        .collect()
 }
 
 pub struct Flow {
@@ -334,8 +343,12 @@ mod tests {
 
     #[test]
     fn up_next_needs_the_current_item_in_the_queue() {
-        let r = json!({"playQueue": {"current": "2", "entry": [{"id": "1"}, {"id": "2"}, {"id": "3", "title": "Next"}]}});
-        assert_eq!(next_in_queue(&r, "2").unwrap().title, "Next");
-        assert!(next_in_queue(&r, "1").is_none());
+        let r = json!({"playQueue": {"current": "2", "entry": [{"id": "1"}, {"id": "2"}, {"id": "3", "title": "Next"}, {"id": "4", "title": "Then"}, {"id": "5", "title": "Later"}]}});
+        let n = next_in_queue(&r, "2");
+        assert_eq!(
+            n.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(),
+            ["Next", "Then"]
+        );
+        assert!(next_in_queue(&r, "1").is_empty());
     }
 }

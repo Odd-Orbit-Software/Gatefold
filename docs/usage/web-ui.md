@@ -122,6 +122,9 @@ Each layout has a landscape version and a portrait version.
 - After a change of track, Gatefold waits 3 seconds before the refresh.
   When you skip several tracks quickly, only the last track goes to the
   panel.
+- NEXT and THEN come from the queue of the service. Spotify and Jellyfin
+  give the queue. Navidrome gives it only when the player saves its play
+  queue. Plex does not give it.
 - A pause shows the word PAUSED. A change to the next track alone does not
   cause a refresh.
 - Each now-playing refresh uses the now-playing speed (default 78).

@@ -229,7 +229,7 @@ export function servicesScreen(): Screen {
       'dl',
       { class: 'credits small' },
       a.server ? [h('dt', null, 'Server'), h('dd', null, a.server)] : null,
-      a.up_next ? [h('dt', null, 'Up next'), h('dd', null, [a.up_next.title, a.up_next.subtitle].filter(Boolean).join(' · '))] : null,
+      a.up_next?.length ? [h('dt', null, 'Up next'), h('dd', null, a.up_next.map(i => [i.title, i.subtitle].filter(Boolean).join(' · ')).join(', then '))] : null,
       h('dt', null, 'Requests'),
       h('dd', null, `${a.polls_last_hour} in the last hour`),
     );

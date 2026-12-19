@@ -79,22 +79,32 @@ impl Client {
         Ok(playback)
     }
 
-    pub async fn up_next(&mut self) -> Result<Option<MediaItem>> {
+    pub async fn up_next(&mut self) -> Result<Vec<MediaItem>> {
         let Playback::Playing { item, .. } = self.poll().await? else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
         let Some(at) = self.queue.iter().position(|id| *id == item.id) else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
-        let Some(next) = self.queue.get(at + 1) else {
-            return Ok(None);
-        };
-        let res = self
-            .get(&format!("/Users/{}/Items/{next}", self.settings.user_id))
-            .send()
-            .await?;
-        check_status(&res, SERVICE)?;
-        Ok(media_item(&res.json::<Value>().await?))
+        let ids: Vec<String> = self
+            .queue
+            .iter()
+            .skip(at + 1)
+            .take(crate::UP_NEXT)
+            .cloned()
+            .collect();
+        let mut out = Vec::new();
+        for id in ids {
+            let res = self
+                .get(&format!("/Users/{}/Items/{id}", self.settings.user_id))
+                .send()
+                .await?;
+            check_status(&res, SERVICE)?;
+            if let Some(i) = media_item(&res.json::<Value>().await?) {
+                out.push(i);
+            }
+        }
+        Ok(out)
     }
 
     pub async fn art(&self, art: &ArtRef) -> Result<Vec<u8>> {
