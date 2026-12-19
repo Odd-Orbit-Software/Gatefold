@@ -157,16 +157,30 @@ scrobbling in TIDAL, or install a scrobbler for YouTube Music.
 
 ## Last.fm and ListenBrainz (bridges)
 
-- **Last.fm:** call `user.getRecentTracks&user=…&limit=2`.
+*Status 2026-12-19: done (`lastfm.rs`, `listenbrainz.rs`).*
+
+- **Last.fm:** call `user.getRecentTracks&user=…&limit=1`.
   - During playback, the first track has `@attr.nowplaying="true"`.
   - Last.fm removes the flag when the track should end.
-  - Gatefold needs its own Last.fm API key. It is acceptable to include this
-    key in the release.
+  - Each request needs an API key. A release build can include a key
+    (`GATEFOLD_LASTFM_API_KEY` at build time). Without it, the owner makes a
+    free key and pastes it in the login.
+  - Errors come as JSON (`{"error": 10, "message": …}`), also with HTTP 400
+    and 403. Gatefold reads the code: 10 and 26 (bad key) and 17 (hidden
+    recent listening) need a new login. 29 is the rate limit.
+  - Gatefold asks for the image at 770 px (`/770x0/` in the address). If
+    that fails, it uses the 300 px image.
   - The art URLs are frequently a placeholder star image. In that case, use
     the typeset cover (the title on a field of colour).
 - **ListenBrainz:** `playing-now` needs no auth for public profiles.
-  `additional_info` sometimes contains a `release_mbid` that Gatefold can use
-  to find the art.
+  - An unknown user gives HTTP 404.
+  - The limit is 30 requests in 10 seconds (`X-RateLimit-*` headers).
+    ListenBrainz asks for a contact address in the user agent. Gatefold
+    sends the project page.
+  - For the art, Gatefold uses `mbid_mapping.caa_release_mbid`, then
+    `additional_info.release_mbid`. It reads the Cover Art Archive
+    `front-1200` image, then `front-500`. The archive redirects to
+    archive.org.
 - Neither service gives the pause state or up next.
 
 ## Services without a native API (at 2026-12-18)

@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 
 pub mod audiobookshelf;
 pub mod jellyfin;
+pub mod lastfm;
+pub mod listenbrainz;
 pub mod plex;
 pub mod spotify;
 pub mod subsonic;
@@ -35,15 +37,21 @@ pub enum ProviderKind {
     Plex,
     /// Audiobooks and podcasts.
     Audiobookshelf,
+    /// A bridge: the now-playing scrobble of a Last.fm user.
+    Lastfm,
+    /// A bridge: the playing-now listen of a ListenBrainz user.
+    Listenbrainz,
 }
 
 impl ProviderKind {
-    pub const ALL: [ProviderKind; 5] = [
+    pub const ALL: [ProviderKind; 7] = [
         Self::Spotify,
         Self::Subsonic,
         Self::Jellyfin,
         Self::Plex,
         Self::Audiobookshelf,
+        Self::Lastfm,
+        Self::Listenbrainz,
     ];
 
     pub fn name(self) -> &'static str {
@@ -53,6 +61,8 @@ impl ProviderKind {
             Self::Jellyfin => "Jellyfin",
             Self::Plex => "Plex",
             Self::Audiobookshelf => "Audiobookshelf",
+            Self::Lastfm => "Last.fm",
+            Self::Listenbrainz => "ListenBrainz",
         }
     }
 
@@ -67,6 +77,8 @@ impl ProviderKind {
             Self::Jellyfin => "jellyfin",
             Self::Plex => "plex",
             Self::Audiobookshelf => "audiobookshelf",
+            Self::Lastfm => "lastfm",
+            Self::Listenbrainz => "listenbrainz",
         }
     }
 }
@@ -251,7 +263,13 @@ pub fn http_client() -> anyhow_free::Result<reqwest::Client> {
     .with_no_client_auth();
     reqwest::Client::builder()
         .tls_backend_preconfigured(tls)
-        .user_agent(concat!("Gatefold/", env!("CARGO_PKG_VERSION")))
+        // ListenBrainz asks for a contact address in the user agent. This is
+        // the project page, never the owner.
+        .user_agent(concat!(
+            "Gatefold/",
+            env!("CARGO_PKG_VERSION"),
+            " ( https://github.com/Odd-Orbit-Software/Gatefold )"
+        ))
         .redirect(reqwest::redirect::Policy::limited(3))
         .timeout(Duration::from_secs(15))
         .connect_timeout(Duration::from_secs(8))
@@ -277,6 +295,8 @@ pub enum Client {
     Jellyfin(jellyfin::Client),
     Plex(plex::Client),
     Audiobookshelf(audiobookshelf::Client),
+    Lastfm(lastfm::Client),
+    Listenbrainz(listenbrainz::Client),
 }
 
 /// The stored form of a linked account. `settings` is not secret and the web
@@ -321,6 +341,15 @@ impl Client {
                 serde_json::from_value(linked.settings.clone()).map_err(bad)?,
                 serde_json::from_value(linked.secret.clone()).map_err(bad)?,
             )),
+            ProviderKind::Lastfm => Self::Lastfm(lastfm::Client::new(
+                http,
+                serde_json::from_value(linked.settings.clone()).map_err(bad)?,
+                serde_json::from_value(linked.secret.clone()).map_err(bad)?,
+            )),
+            ProviderKind::Listenbrainz => Self::Listenbrainz(listenbrainz::Client::new(
+                http,
+                serde_json::from_value(linked.settings.clone()).map_err(bad)?,
+            )),
         })
     }
 
@@ -331,6 +360,8 @@ impl Client {
             Self::Jellyfin(c) => c.poll().await,
             Self::Plex(c) => c.poll().await,
             Self::Audiobookshelf(c) => c.poll().await,
+            Self::Lastfm(c) => c.poll().await,
+            Self::Listenbrainz(c) => c.poll().await,
         }
     }
 
@@ -343,6 +374,8 @@ impl Client {
             Self::Jellyfin(c) => c.up_next().await,
             Self::Plex(c) => c.up_next().await,
             Self::Audiobookshelf(c) => c.up_next().await,
+            Self::Lastfm(c) => c.up_next().await,
+            Self::Listenbrainz(c) => c.up_next().await,
         }
     }
 
@@ -354,6 +387,8 @@ impl Client {
             Self::Jellyfin(c) => c.art(art).await,
             Self::Plex(c) => c.art(art).await,
             Self::Audiobookshelf(c) => c.art(art).await,
+            Self::Lastfm(c) => c.art(art).await,
+            Self::Listenbrainz(c) => c.art(art).await,
         }
     }
 
@@ -482,6 +517,8 @@ pub enum LinkFlow {
     Jellyfin(jellyfin::Flow),
     Plex(plex::Flow),
     Audiobookshelf(audiobookshelf::Flow),
+    Lastfm(lastfm::Flow),
+    Listenbrainz(listenbrainz::Flow),
 }
 
 pub type Input = std::collections::HashMap<String, String>;
@@ -510,6 +547,14 @@ impl LinkFlow {
                 let (f, s) = audiobookshelf::Flow::start(http);
                 (Self::Audiobookshelf(f), s)
             }
+            ProviderKind::Lastfm => {
+                let (f, s) = lastfm::Flow::start(http);
+                (Self::Lastfm(f), s)
+            }
+            ProviderKind::Listenbrainz => {
+                let (f, s) = listenbrainz::Flow::start(http);
+                (Self::Listenbrainz(f), s)
+            }
         })
     }
 
@@ -520,6 +565,8 @@ impl LinkFlow {
             Self::Jellyfin(f) => f.step(input).await,
             Self::Plex(f) => f.step(input).await,
             Self::Audiobookshelf(f) => f.step(input).await,
+            Self::Lastfm(f) => f.step(input).await,
+            Self::Listenbrainz(f) => f.step(input).await,
         }
     }
 
@@ -530,6 +577,8 @@ impl LinkFlow {
             Self::Jellyfin(_) => ProviderKind::Jellyfin,
             Self::Plex(_) => ProviderKind::Plex,
             Self::Audiobookshelf(_) => ProviderKind::Audiobookshelf,
+            Self::Lastfm(_) => ProviderKind::Lastfm,
+            Self::Listenbrainz(_) => ProviderKind::Listenbrainz,
         }
     }
 }

@@ -62,6 +62,9 @@ Tap a photo in **Photos** to open its page.
    - **Spotify:** make a Spotify app one time, and paste its Client ID.
      Then allow access and paste the address of the page that does not
      load. The screen tells you each step.
+   - **Last.fm:** type your Last.fm username. If the screen asks for an API
+     key, make a free key on the Last.fm API page, and paste it.
+   - **ListenBrainz:** type your ListenBrainz username.
 
 You can link more than one account, also from the same service.
 
@@ -84,6 +87,26 @@ Audiobookshelf, Gatefold keeps a token only.
 - Gatefold reads the narrator and the series of a book. For a podcast
   episode, it reads the episode number and the date with one more request
   for each new episode.
+
+### Last.fm and ListenBrainz
+
+Last.fm and ListenBrainz are bridges. Your music app sends each track to
+Last.fm or ListenBrainz ("scrobbling"). Gatefold reads the track that plays
+now. Thus Gatefold can show music from a service that it cannot read
+directly, for example TIDAL, YouTube Music, Amazon Music or Deezer.
+
+- Your music app must send the track that plays now. Some apps have a
+  Last.fm setting. For other apps, use a scrobbler app, for example the Web
+  Scrobbler browser extension or Pano Scrobbler on Android.
+- These services give no pause state and no queue. Thus PAUSED, NEXT and
+  THEN do not show.
+- The track goes from the frame when the scrobble ends, a short time after
+  the track.
+- If Spotify and Last.fm show the same music, put the account that you
+  prefer nearer the front of the crate.
+- On Last.fm, your recent listening must be public.
+- The art comes from Last.fm, or from the Cover Art Archive for
+  ListenBrainz. A track with no art shows its title on a field of colour.
 
 ### If the frame cannot find the server
 

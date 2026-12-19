@@ -13,6 +13,8 @@ const SERVICES: { slug: ProviderSlug; name: string; what: string }[] = [
   { slug: 'jellyfin', name: 'Jellyfin', what: 'Music, films and TV from your own server.' },
   { slug: 'plex', name: 'Plex', what: 'Music, films and TV. You type a code at plex.tv/link.' },
   { slug: 'audiobookshelf', name: 'Audiobookshelf', what: 'Audiobooks and podcasts from your own server.' },
+  { slug: 'lastfm', name: 'Last.fm', what: 'Music from TIDAL, YouTube Music and other apps that send tracks to Last.fm. You make a Last.fm API key one time.' },
+  { slug: 'listenbrainz', name: 'ListenBrainz', what: 'Music from TIDAL, YouTube Music and other apps that send tracks to ListenBrainz. You type only your username.' },
 ];
 
 function statusWords(a: Account): { kind: 'ok' | 'busy' | 'error' | 'off' | ''; text: string } {
@@ -88,7 +90,7 @@ export function servicesScreen(): Screen {
       'div',
       null,
       h('p', { class: 'crate-caption' }, h('span', null, 'The crate'), h('span', { class: 'mute' }, 'Empty')),
-      h('div', { class: 'crate crate-empty' }, h('p', null, 'Link Spotify, Navidrome, Jellyfin or Plex. You can link more than one account of each.'), linkBtn),
+      h('div', { class: 'crate crate-empty' }, h('p', null, 'Link an account to show what plays. You can link more than one account of each service.'), linkBtn),
     );
   }
 

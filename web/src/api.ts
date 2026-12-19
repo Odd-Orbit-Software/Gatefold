@@ -23,7 +23,7 @@ export interface RefreshInfo {
   idle_before: number | null;
 }
 
-export type ProviderSlug = 'spotify' | 'subsonic' | 'jellyfin' | 'plex' | 'audiobookshelf';
+export type ProviderSlug = 'spotify' | 'subsonic' | 'jellyfin' | 'plex' | 'audiobookshelf' | 'lastfm' | 'listenbrainz';
 export type MediaKind = 'track' | 'podcast_episode' | 'audiobook' | 'movie' | 'tv_episode' | 'other';
 
 export interface MediaItem {

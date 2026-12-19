@@ -4,6 +4,23 @@
 
 ### Added
 
+- Last.fm and ListenBrainz accounts (bridges). Gatefold reads the track
+  that the owner's player scrobbles as now playing. Then services with no
+  now-playing API (TIDAL, YouTube Music, Amazon Music, Deezer) can show on
+  the frame.
+  - Last.fm needs the username and an API key. A release build can include
+    the key (`GATEFOLD_LASTFM_API_KEY`). The art comes at 770 px, and the
+    placeholder star counts as no art.
+  - ListenBrainz needs only the username. The art comes from the Cover Art
+    Archive, with the release that ListenBrainz matched.
+  - The user agent now includes the project page, as ListenBrainz asks.
+  - Desktop checks: parse tests for both services (now playing, a finished
+    track, the placeholder star, the art fallbacks, error codes). Against
+    the live services: ListenBrainz linked a public user and gave 404 for
+    an unknown user. Last.fm refused a false key, and Gatefold showed the
+    key message.
+    Not tested: a successful Last.fm read, because there is no real key.
+
 - API tokens for scripts. Settings has an API tokens group: make a token
   with a name, copy it one time, and revoke it. A script sends the token in
   an `Authorization: Bearer` header. A token can use the JSON API, but not
