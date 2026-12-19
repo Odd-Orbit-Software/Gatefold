@@ -280,6 +280,12 @@ const WHY_NOT: Partial<Record<ButtonAction, string>> = {
 /** How long the letter of a pushed button stays black, in seconds. */
 const PUSH_LIT = 5;
 
+/** A switch with a title and help text, as the other settings switches. */
+function switchRow(title: string, help: string, checked: boolean, onchange: (v: boolean) => void): HTMLElement {
+  const input = h('input', { type: 'checkbox', checked, onchange: () => onchange(input.checked) });
+  return h('label', { class: 'switch' }, h('span', null, h('strong', null, title), h('br'), h('span', { class: 'mute small' }, help)), input);
+}
+
 export function buttonActionName(a: ButtonAction): string {
   return BUTTON_ACTIONS.find(x => x.value === a)?.name ?? a;
 }
@@ -539,6 +545,12 @@ export function settingsScreen(): Screen {
         ),
         anticipate,
       ),
+      switchRow(
+        'Album mode',
+        'When you play an album in order, the frame shows the album, not each track, and does not refresh at each track. A shuffled playlist still shows each track. If the service does not send its queue, the album shows from the second track.',
+        s.now_playing.album_mode,
+        v => void save({ now_playing: { album_mode: v } }, layout),
+      ),
     );
 
     // Spoken word
@@ -549,7 +561,15 @@ export function settingsScreen(): Screen {
     );
 
     const video = group('Film and TV layout', 'What the frame shows for films and TV episodes.');
-    video.body.append(layoutChoice('layout-video', 'Film and TV layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video)));
+    video.body.append(
+      layoutChoice('layout-video', 'Film and TV layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video)),
+      switchRow(
+        'Series mode',
+        'For a TV show, the frame shows the show and its series number, for example Series 2, not each episode. It changes only at a new series or a new show.',
+        s.now_playing.series_mode,
+        v => void save({ now_playing: { series_mode: v } }, video),
+      ),
+    );
 
     // Colour
     const colour = group('Photo colour', 'The panel has six inks. This method mixes them into the colours of your photos.');

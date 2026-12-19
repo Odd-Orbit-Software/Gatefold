@@ -398,7 +398,11 @@ fn tour_bill(d: &mut Draw, scene: &Scene) {
     };
 
     // Tour dates.
-    d.canvas.fill(Rect::new(x, rule_y, w as u32, 6), fg);
+    // The rule heads the rows. With no rows (album mode, or a track with
+    // no album and no queue), there is nothing to head.
+    if !rows.is_empty() {
+        d.canvas.fill(Rect::new(x, rule_y, w as u32, 6), fg);
+    }
     let label_w = 150;
     for (i, (l, t)) in rows.iter().enumerate() {
         let base = row_bases[i];

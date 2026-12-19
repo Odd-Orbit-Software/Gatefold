@@ -186,6 +186,8 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `now_playing.anticipate` | `true`, `false`: start the refresh of the next track before the current track ends | `true` |
 | `now_playing.audiobook` | `listing`, `shelf`: the layout for audiobooks | `listing` |
 | `now_playing.podcast` | `ticket`, `listing`: the layout for podcast episodes | `ticket` |
+| `now_playing.album_mode` | `true`, `false`: show the album, not each track, while an album plays | `false` |
+| `now_playing.series_mode` | `true`, `false`: show the series and the season, not each TV episode | `false` |
 | `now_playing.video` | `pick`, `one-sheet`, `rental`: the layout for films and TV episodes | `pick` |
 | `buttons.a` to `buttons.d` | `none`, `next`, `previous`, `show_photos`, `next_layout`, `refresh`, `quiet_start`, `quiet_stop`, `orientation`, `show_address` | `none` |
 | `quiet.enabled` | `true`, `false`: use quiet hours | `false` |

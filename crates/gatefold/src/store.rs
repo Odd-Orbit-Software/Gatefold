@@ -392,6 +392,12 @@ pub struct NowPlayingConfig {
     pub podcast: PodcastLayout,
     /// The layout for films and TV episodes.
     pub video: VideoLayout,
+    /// While an album plays from its start to its end, show the album, not
+    /// each track: the panel does not refresh at each track.
+    pub album_mode: bool,
+    /// For TV, show the series, not each episode: the panel does not
+    /// refresh at each episode.
+    pub series_mode: bool,
 }
 
 impl Default for NowPlayingConfig {
@@ -401,6 +407,8 @@ impl Default for NowPlayingConfig {
             audiobook: AudiobookLayout::default(),
             podcast: PodcastLayout::default(),
             video: VideoLayout::default(),
+            album_mode: false,
+            series_mode: false,
         }
     }
 }

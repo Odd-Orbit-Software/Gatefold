@@ -42,10 +42,90 @@ fn layout_of(item: &MediaItem, settings: &Settings) -> String {
     }
 }
 
-fn item_key(account: &str, item: &MediaItem, paused: bool, settings: &Settings) -> String {
+fn clean(s: &Option<String>) -> Option<String> {
+    s.as_ref()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// True if two tracks are from the same album: the same album name, and the
+/// same album artist when the service gives it.
+fn same_album(a: &MediaItem, b: &MediaItem) -> bool {
+    is_music(a)
+        && is_music(b)
+        && clean(&a.context).is_some()
+        && clean(&a.context) == clean(&b.context)
+        && match (
+            clean(&a.credits.album_artist),
+            clean(&b.credits.album_artist),
+        ) {
+            (Some(x), Some(y)) => x == y,
+            _ => true,
+        }
+}
+
+/// What the scene shows for an item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum View {
+    /// The item: the track, the episode.
+    Item,
+    /// Album mode: the album, while it plays track after track.
+    Album,
+    /// Series mode: the series and the season of an episode.
+    Series,
+}
+
+/// The view for an item. Album mode needs a track before or after this
+/// track from the same album: the next track in the queue, or the track
+/// before it. Thus a playlist in shuffle still shows each track.
+fn view(
+    item: &MediaItem,
+    previous: Option<&MediaItem>,
+    next: Option<&MediaItem>,
+    settings: &Settings,
+) -> View {
+    let np = &settings.now_playing;
+    if np.album_mode
+        && (next.is_some_and(|n| same_album(item, n))
+            || previous.is_some_and(|p| same_album(p, item)))
+    {
+        View::Album
+    } else if np.series_mode && item.kind == MediaKind::TvEpisode && clean(&item.subtitle).is_some()
+    {
+        View::Series
+    } else {
+        View::Item
+    }
+}
+
+/// The part of the key that names what shows: the item, the album or the
+/// series and season.
+fn shown_id(item: &MediaItem, view: View) -> String {
+    match view {
+        View::Item => item.id.clone(),
+        View::Album => format!(
+            "album\u{1e}{}\u{1e}{}",
+            clean(&item.context).unwrap_or_default(),
+            clean(&item.credits.album_artist).unwrap_or_default()
+        ),
+        View::Series => format!(
+            "series\u{1e}{}\u{1e}{}",
+            clean(&item.subtitle).unwrap_or_default(),
+            clean(&item.credits.season).unwrap_or_default()
+        ),
+    }
+}
+
+fn item_key(
+    account: &str,
+    item: &MediaItem,
+    view: View,
+    paused: bool,
+    settings: &Settings,
+) -> String {
     format!(
         "{account}\u{1f}{}\u{1f}{paused}\u{1f}{}\u{1f}{:?}\u{1f}{}",
-        item.id,
+        shown_id(item, view),
         layout_of(item, settings),
         settings.orientation,
         item.art.is_some(),
@@ -68,7 +148,7 @@ pub fn info(
     profile: &PanelProfile,
 ) -> Option<SceneInfo> {
     let np = np.filter(|n| has_scene(&n.item))?;
-    let key = item_key(&np.account, &np.item, np.paused, settings);
+    let key = current_key(np, settings);
     let next = (|| {
         // Only music changes often enough for anticipation.
         if !settings.now_playing.anticipate || np.paused || !is_music(&np.item) {
@@ -84,24 +164,48 @@ pub fn info(
             return None;
         }
         let start = (polled + left).checked_sub(lead)?;
-        Some((item_key(&np.account, next, false, settings), start))
+        // In album mode, the next track of the same album has the same key:
+        // the Director then has nothing to anticipate.
+        Some((next_key(np, next, settings), start))
     })();
     Some(SceneInfo { key, next })
+}
+
+fn current_view(np: &NowPlaying, settings: &Settings) -> View {
+    view(&np.item, np.previous.as_ref(), np.up_next.first(), settings)
+}
+
+fn current_key(np: &NowPlaying, settings: &Settings) -> String {
+    item_key(
+        &np.account,
+        &np.item,
+        current_view(np, settings),
+        np.paused,
+        settings,
+    )
+}
+
+/// The key of the next item, when it plays: the current item is then its
+/// previous item.
+fn next_key(np: &NowPlaying, next: &MediaItem, settings: &Settings) -> String {
+    let v = view(next, Some(&np.item), np.up_next.get(1), settings);
+    item_key(&np.account, next, v, false, settings)
 }
 
 /// The now-playing state for a scene key: the current item, or the next item
 /// for an anticipated refresh. `None` if the key is for neither.
 pub fn for_key(np: &NowPlaying, key: &str, settings: &Settings) -> Option<NowPlaying> {
-    if item_key(&np.account, &np.item, np.paused, settings) == key {
+    if current_key(np, settings) == key {
         return Some(np.clone());
     }
     let next = np.up_next.first()?;
-    (item_key(&np.account, next, false, settings) == key).then(|| NowPlaying {
+    (next_key(np, next, settings) == key).then(|| NowPlaying {
         item: next.clone(),
         paused: false,
         progress_ms: None,
         up_next: np.up_next[1..].to_vec(),
         polled_at: None,
+        previous: Some(np.item.clone()),
         ..np.clone()
     })
 }
@@ -160,22 +264,33 @@ pub fn render(
         MediaKind::PodcastEpisode => Some(spoken::Kind::Podcast),
         _ => None,
     };
+    let shown = current_view(np, settings);
     if np.item.kind.is_video() {
         let i = &np.item;
         let c = &i.credits;
+        let series = shown == View::Series;
         let v = Video {
             kind: if i.kind == MediaKind::Movie {
                 video::Kind::Film
             } else {
                 video::Kind::Episode
             },
-            title: i.title.clone(),
+            // Series mode: the series and its season, with nothing that
+            // changes at each episode.
+            title: if series {
+                String::new()
+            } else {
+                i.title.clone()
+            },
             show: i.subtitle.clone(),
             season: c.season.clone(),
-            episode: c.episode.clone(),
-            year: c.year.clone(),
+            episode: c.episode.clone().filter(|_| !series),
+            year: c.year.clone().filter(|_| !series),
             rating: c.rating.clone(),
-            runtime_min: i.duration_ms.map(|ms| ((ms + 30_000) / 60_000) as u32),
+            runtime_min: i
+                .duration_ms
+                .filter(|_| !series)
+                .map(|ms| ((ms + 30_000) / 60_000) as u32),
             art,
             service: np.provider_name.to_string(),
             paused: np.paused,
@@ -216,13 +331,31 @@ pub fn render(
         };
         return Ok(spoken::render(&s, layout, profile, orientation, tone));
     }
-    let scene = Scene {
-        now: track(&np.item),
-        next: np.up_next.first().map(track),
-        then: np.up_next.get(1).map(track),
-        art,
-        service: np.provider_name.to_string(),
-        paused: np.paused,
+    let scene = if shown == View::Album {
+        // Album mode: the album as the title, with no up next. Up next
+        // changes at each track, and the screen does not.
+        let i = &np.item;
+        Scene {
+            now: Track {
+                title: clean(&i.context).unwrap_or_default(),
+                artist: clean(&i.credits.album_artist).or_else(|| clean(&i.subtitle)),
+                album: None,
+            },
+            next: None,
+            then: None,
+            art,
+            service: np.provider_name.to_string(),
+            paused: np.paused,
+        }
+    } else {
+        Scene {
+            now: track(&np.item),
+            next: np.up_next.first().map(track),
+            then: np.up_next.get(1).map(track),
+            art,
+            service: np.provider_name.to_string(),
+            paused: np.paused,
+        }
     };
     Ok(nowplaying::render(
         &scene,
@@ -267,6 +400,7 @@ mod tests {
             progress_ms: Some(50_000),
             up_next: vec![item("two", 180_000)],
             polled_at: Some(t),
+            previous: None,
         };
         let i = info(Some(&np), &settings, &profile).unwrap();
         let (next_key, start) = i.next.clone().unwrap();
@@ -301,5 +435,126 @@ mod tests {
         );
         settings.now_playing.anticipate = false;
         assert!(info(Some(&np), &settings, &profile).unwrap().next.is_none());
+    }
+
+    fn track_on(id: &str, album: &str, artist: &str, album_artist: Option<&str>) -> MediaItem {
+        MediaItem {
+            subtitle: Some(artist.into()),
+            context: Some(album.into()),
+            credits: gatefold_providers::Credits {
+                album_artist: album_artist.map(str::to_string),
+                ..Default::default()
+            },
+            ..item(id, 200_000)
+        }
+    }
+
+    fn playing(item: MediaItem, next: Vec<MediaItem>, previous: Option<MediaItem>) -> NowPlaying {
+        NowPlaying {
+            account: "a".into(),
+            label: "label".into(),
+            provider: ProviderKind::Spotify,
+            provider_name: "Spotify",
+            paused: false,
+            item,
+            progress_ms: None,
+            up_next: next,
+            polled_at: None,
+            previous,
+        }
+    }
+
+    fn key(np: &NowPlaying, settings: &Settings) -> String {
+        info(Some(np), settings, &PanelProfile::inky_impression_13())
+            .unwrap()
+            .key
+    }
+
+    #[test]
+    fn album_mode_keeps_the_key_for_the_tracks_of_an_album() {
+        let mut s = Settings::default();
+        s.now_playing.album_mode = true;
+        let one = track_on("1", "LP", "Band", Some("Band"));
+        let two = track_on("2", "LP", "Band", Some("Band"));
+        let three = track_on("3", "LP", "Band", Some("Band"));
+        let other = track_on("x", "Single", "Band", Some("Band"));
+        // From the queue: the first track already shows the album.
+        let first = playing(one.clone(), vec![two.clone()], None);
+        let second = playing(two.clone(), vec![three.clone()], Some(one.clone()));
+        assert_eq!(key(&first, &s), key(&second, &s));
+        // The last track: no queue, but the track before is from the album.
+        let last = playing(three.clone(), vec![other.clone()], Some(two.clone()));
+        assert_eq!(key(&first, &s), key(&last, &s));
+        // The track after the album shows the track.
+        let after = playing(other.clone(), vec![], Some(three));
+        assert_ne!(key(&last, &s), key(&after, &s));
+        // Off: each track has its key.
+        s.now_playing.album_mode = false;
+        assert_ne!(key(&first, &s), key(&second, &s));
+    }
+
+    #[test]
+    fn album_mode_shows_each_track_in_shuffle() {
+        let mut s = Settings::default();
+        s.now_playing.album_mode = true;
+        let a = track_on("a", "LP one", "Band", None);
+        let b = track_on("b", "LP two", "Band", None);
+        let c = track_on("c", "LP three", "Band", None);
+        let np = playing(b.clone(), vec![c.clone()], Some(a.clone()));
+        let next = playing(c, vec![], Some(b));
+        assert_ne!(key(&np, &s), key(&next, &s));
+    }
+
+    #[test]
+    fn album_mode_with_no_queue_starts_at_the_second_track() {
+        let mut s = Settings::default();
+        s.now_playing.album_mode = true;
+        let one = track_on("1", "LP", "Band", None);
+        let two = track_on("2", "LP", "Band", None);
+        let three = track_on("3", "LP", "Band", None);
+        let first = playing(one.clone(), vec![], None);
+        let second = playing(two.clone(), vec![], Some(one));
+        let third = playing(three, vec![], Some(two));
+        assert_ne!(key(&first, &s), key(&second, &s));
+        assert_eq!(key(&second, &s), key(&third, &s));
+    }
+
+    #[test]
+    fn a_compilation_is_one_album() {
+        let mut s = Settings::default();
+        s.now_playing.album_mode = true;
+        let va = Some("Various Artists");
+        let one = track_on("1", "Hits", "Singer A", va);
+        let two = track_on("2", "Hits", "Singer B", va);
+        let first = playing(one.clone(), vec![two.clone()], None);
+        let second = playing(two, vec![], Some(one));
+        assert_eq!(key(&first, &s), key(&second, &s));
+        // Two albums with the same name by other artists are not one album.
+        let x = track_on("x", "Greatest Hits", "A", Some("A"));
+        let y = track_on("y", "Greatest Hits", "B", Some("B"));
+        assert!(!same_album(&x, &y));
+    }
+
+    #[test]
+    fn series_mode_keeps_the_key_for_the_episodes_of_a_season() {
+        let mut s = Settings::default();
+        s.now_playing.series_mode = true;
+        let ep = |id: &str, season: &str, episode: &str| MediaItem {
+            kind: MediaKind::TvEpisode,
+            subtitle: Some("Show".into()),
+            credits: gatefold_providers::Credits {
+                season: Some(season.into()),
+                episode: Some(episode.into()),
+                ..Default::default()
+            },
+            ..item(id, 1_800_000)
+        };
+        let k = |i: MediaItem| key(&playing(i, vec![], None), &s);
+        assert_eq!(k(ep("e1", "1", "1")), k(ep("e2", "1", "2")));
+        assert_ne!(k(ep("e2", "1", "2")), k(ep("e9", "2", "1")));
+        let mut off = s.clone();
+        off.now_playing.series_mode = false;
+        let k = |i: MediaItem| key(&playing(i, vec![], None), &off);
+        assert_ne!(k(ep("e1", "1", "1")), k(ep("e2", "1", "2")));
     }
 }

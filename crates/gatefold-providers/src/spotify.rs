@@ -271,7 +271,19 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
                 .filter(|a| !a.is_empty()),
             context: s("/album/name"),
             duration_ms,
-            credits: Default::default(),
+            credits: Credits {
+                album_artist: i
+                    .pointer("/album/artists")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.get("name").and_then(Value::as_str))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    })
+                    .filter(|a| !a.is_empty()),
+                ..Default::default()
+            },
             art: largest(i.pointer("/album/images")),
         },
     })

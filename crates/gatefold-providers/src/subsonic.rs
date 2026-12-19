@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    ArtRef, Field, Input, LinkStep, Linked, MediaItem, MediaKind, Playback, ProviderError,
+    ArtRef, Credits, Field, Input, LinkStep, Linked, MediaItem, MediaKind, Playback, ProviderError,
     ProviderKind, Result, StepResult, check_status, field, normalise_server_url, random_hex,
 };
 
@@ -160,7 +160,11 @@ fn item(e: &Value) -> Option<MediaItem> {
         subtitle: s("displayArtist").or_else(|| s("artist")),
         context: s("album"),
         duration_ms: e.get("duration").and_then(Value::as_u64).map(|d| d * 1000),
-        credits: Default::default(),
+        credits: Credits {
+            // OpenSubsonic (Navidrome) gives the album artist.
+            album_artist: s("displayAlbumArtist"),
+            ..Default::default()
+        },
         art: s("coverArt").map(ArtRef),
     })
 }

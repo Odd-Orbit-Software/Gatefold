@@ -71,6 +71,9 @@ pub struct Live {
     /// When the poll that gave `progress_ms` came back.
     #[serde(skip)]
     polled_at: Option<Instant>,
+    /// The item before the current item, for album mode.
+    #[serde(skip)]
+    previous: Option<MediaItem>,
 }
 
 impl Live {
@@ -198,6 +201,9 @@ pub struct NowPlaying {
     /// When the poll that gave `progress_ms` came back.
     #[serde(skip)]
     pub polled_at: Option<Instant>,
+    /// The item before this item, for album mode.
+    #[serde(skip)]
+    pub previous: Option<MediaItem>,
 }
 
 #[derive(Serialize)]
@@ -437,6 +443,10 @@ impl Accounts {
         let mut current_item: Option<String> = None;
         let mut up_next: Vec<MediaItem> = Vec::new();
         let mut paused_since: Option<Instant> = None;
+        // The last item, and the item before it (album mode). These stay
+        // over a stop: the next item can continue the album.
+        let mut last_item: Option<MediaItem> = None;
+        let mut previous: Option<MediaItem> = None;
         loop {
             let now = Instant::now();
             polls.push_back(now);
@@ -477,6 +487,9 @@ impl Accounts {
                             progress_ms,
                             paused,
                         } => {
+                            if last_item.as_ref().map(|i| &i.id) != Some(&item.id) {
+                                previous = last_item.replace(item.clone());
+                            }
                             if current_item.as_deref() != Some(item.id.as_str()) {
                                 current_item = Some(item.id.clone());
                                 up_next = match client.up_next().await {
@@ -507,6 +520,7 @@ impl Accounts {
                             live.up_next = up_next.clone();
                             live.paused_since = paused_since;
                             live.polled_at = Some(Instant::now());
+                            live.previous = previous.clone();
                         }
                     }
                     if last_active.is_some_and(|t| now.duration_since(t) < RECENT) {
@@ -638,6 +652,7 @@ impl Accounts {
             progress_ms: live.progress_ms,
             up_next: live.up_next,
             polled_at: live.polled_at,
+            previous: live.previous,
         })
     }
 

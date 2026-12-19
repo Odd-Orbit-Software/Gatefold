@@ -4,6 +4,24 @@
 
 ### Added
 
+- Album mode and series mode, two settings that are off by default.
+  - Album mode: while an album plays track after track, the panel shows the
+    album and does not refresh at each track. Gatefold sees an album from
+    the queue (the next track), or from the track before. A shuffled
+    playlist still shows each track.
+  - Series mode: for a TV show, the panel shows the show and its series
+    number, not each episode.
+  - The providers give the album artist (Spotify, Jellyfin, Plex,
+    Navidrome), so a compilation is one album.
+  - Tour Bill draws its rule only when rows follow it.
+  - Pick of the day and Rental tape show "SERIES 2" in series mode.
+  - Desktop checks: scene tests (a full album, the last track, shuffle, no
+    queue, a compilation, the series of a show). A real Jellyfin
+    server with the Jellyfin web player: track 1 showed the track. Track 2
+    showed the album, and track 3 caused no refresh. The album view in the
+    four music layouts. The series view in the three video layouts.
+  - Pi checks: player control with Spotify, from the owner.
+
 - Player control for the side buttons: play or pause, next track and
   previous track. During now playing, next and previous are for the
   track. Else they are for the photo.

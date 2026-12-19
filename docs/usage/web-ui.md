@@ -179,6 +179,28 @@ Each layout has a landscape version and a portrait version.
 - Audiobooks, podcasts, films and TV have their own layouts. Read the
   sections below.
 
+### Album mode
+
+Album mode is off by default. To set it, open **Settings → Now-playing
+layout** and turn on **Album mode**.
+
+When an album plays track after track, the frame shows the album. The
+album name is the headline, with the artist of the album. The frame does
+not refresh at each track. It refreshes when a track from a different
+album starts.
+
+- Gatefold sees an album from two tracks of the same album: the current
+  track and the next track in the queue, or the track before.
+- Spotify gives the queue, so the first track already shows the album.
+  Navidrome and Plex give no queue, and Jellyfin gives it only for some
+  players. With no queue, the first track shows the track, and the second
+  track shows the album.
+- A playlist in shuffle still shows each track, because its tracks come
+  from different albums.
+- For a compilation, the frame shows the artist of the album, for example
+  "Various Artists", when the service gives it.
+- In album mode, the frame does not show NEXT and THEN.
+
 ### Audiobooks and podcasts
 
 Audiobooks and podcast episodes have their own layouts. Select them in
@@ -214,6 +236,10 @@ TV episode, the poster is the poster of the series.
 | **Rental tape** | The poster is the box of a rental tape. The VHS tape sits behind the box. The label on the tape shows the episode or the film. The line under the headline shows the year, the rating and the runtime. In portrait, a rental card under the tape lists the title, the episode, the year, the rating and the runtime. A stamp shows NOW WATCHING or PAUSED. |
 
 - The frame shows only the values that Jellyfin or Plex gives.
+- **Series mode** is off by default. Turn it on in **Settings → Film and TV
+  layout**. For a TV show, the frame then shows the show and its series
+  number, for example "SERIES 2", not each episode. It refreshes only at a
+  new series or a new show. Films do not change.
 - The frame does not show the time when the film ends. A pause would make
   that time wrong, and a correction would cost one more refresh.
 - A pause shows the word PAUSED.

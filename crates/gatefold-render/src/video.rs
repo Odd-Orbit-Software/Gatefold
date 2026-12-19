@@ -173,10 +173,14 @@ fn pick(d: &mut Draw, v: &Video) {
             if let Some(r) = runtime(v) {
                 row.push(("RUNTIME", r));
             }
-            (
-                season_episode(v).unwrap_or_else(|| "EPISODE".into()),
-                episode_title(v),
-            )
+            match (clean(&v.season), clean(&v.episode), episode_title(v)) {
+                // Series mode: the season, with no episode.
+                (Some(s), None, None) => ("ALL EPISODES".into(), Some(format!("SERIES {s}"))),
+                _ => (
+                    season_episode(v).unwrap_or_else(|| "EPISODE".into()),
+                    episode_title(v),
+                ),
+            }
         }
         Kind::Film => {
             if let Some(r) = runtime(v) {
@@ -431,6 +435,8 @@ fn one_sheet(d: &mut Draw, v: &Video) {
         let big = display(px);
         let mut x = col_x;
         let base = 900.0;
+        // With no year and no runtime, the rating box starts the row.
+        let no_values = vals.is_empty();
         for t in vals {
             let wdt = shape(big, t).width as i32;
             d.line(big, t, x, wdt, base, Align::Left, fg);
@@ -440,7 +446,11 @@ fn one_sheet(d: &mut Draw, v: &Video) {
             rating_box(
                 d,
                 r,
-                (col_x + col_w - side).max(x),
+                if no_values {
+                    col_x
+                } else {
+                    (col_x + col_w - side).max(x)
+                },
                 base as i32 - side,
                 side,
                 fg,
@@ -457,6 +467,18 @@ fn one_sheet(d: &mut Draw, v: &Video) {
 /// then the episode title. The cap top of the first line is at `top`.
 fn episode_lines(d: &mut Draw, v: &Video, x: i32, w: i32, top: f32, fg: Colour) {
     let mut base = top;
+    // Series mode: the series number fills the place of the episode title.
+    if let (Some(s), None, None) = (clean(&v.season), clean(&v.episode), episode_title(v)) {
+        let (st, t) = fit_line(
+            Style::new(Font::Bold, 52.0),
+            &format!("Series {s}"),
+            w as f32,
+            32.0,
+        );
+        base += st.cap_height();
+        d.line(st, &t, x, w, base, Align::Left, fg);
+        return;
+    }
     if let Some(se) = season_episode(v) {
         let st = Style::new(Font::Bold, 34.0).tracked(0.15);
         let (s, t) = fit_line(st, &se, w as f32, 28.0);
@@ -509,6 +531,7 @@ fn rental(d: &mut Draw, v: &Video) {
             match (clean(&v.season), clean(&v.episode)) {
                 (Some(s), Some(e)) => format!("S{s} · E{e}"),
                 (None, Some(e)) => format!("EPISODE {e}"),
+                (Some(s), None) => format!("SERIES {s}"),
                 _ => caps(&headline(v)),
             },
             episode_title(v),

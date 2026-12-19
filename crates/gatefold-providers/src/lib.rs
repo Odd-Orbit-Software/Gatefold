@@ -153,6 +153,10 @@ pub struct Credits {
     /// The age rating, as the server gives it: "15", "PG-13", "TV-MA".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rating: Option<String>,
+    /// The artist of the album of a track. For a compilation this is not
+    /// the artist of the track ("Various Artists").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_artist: Option<String>,
 }
 
 impl Credits {

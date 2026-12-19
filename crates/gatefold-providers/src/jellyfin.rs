@@ -237,6 +237,11 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
                 rating: s(i, "OfficialRating"),
                 ..Default::default()
             }
+        } else if kind == MediaKind::Track {
+            Credits {
+                album_artist: s(i, "AlbumArtist"),
+                ..Default::default()
+            }
         } else {
             Default::default()
         },

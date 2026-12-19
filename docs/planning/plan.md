@@ -690,7 +690,7 @@ now playing for a time, or read the current state.
 | 5 | **Spotify (direct)** | Guided Client ID setup. PKCE with a pasted code. Queue for up next. Pre-render and anticipation. Short-track rules. A test of several days on a real account sets the default idle poll rate |
 | 6 | **Jellyfin + Plex** | The two providers. Video layouts (poster, series and episode). Series mode. Plex PIN link |
 | 7 | **Last.fm and ListenBrainz** | Two providers that read the scrobble feed of a user. Then services with no now-playing API (TIDAL, YouTube Music, Amazon Music, Deezer) show through a bridge. A track with no usable art shows the typeset cover. **Status 2026-12-19:** both providers done. Open: a release key for Last.fm, a test with a real Last.fm key |
-| 8 | **Finish + release** | Album mode and series mode. Buttons (§5.7, done 2026-12-19). Quiet hours (done 2026-12-19). HEIC (done 2026-12-19). API tokens. First-start password. JSON API documents. Install script, CI and a signed release package. Documentation (below). A Gatefold page on oddorbit.software |
+| 8 | **Finish + release** | Album mode and series mode (done 2026-12-19). Buttons (§5.7, done 2026-12-19). Quiet hours (done 2026-12-19). HEIC (done 2026-12-19). API tokens. First-start password. JSON API documents. Install script, CI and a signed release package. Documentation (below). A Gatefold page on oddorbit.software |
 
 **Release documentation.** Gatefold follows Paperphase:
 
