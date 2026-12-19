@@ -1,8 +1,35 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
+
+The first public release.
 
 ### Added
+
+- CI and releases. Each push to a branch runs `check.yml`: the version
+  check, the web UI build, `cargo fmt`, clippy, the tests and the handbook
+  build. A merge to `main` runs `release.yml`. If the version in
+  `Cargo.toml` has no tag, this workflow builds the ARM64 binary, signs
+  `SHA256SUMS` with Ed25519 and publishes the GitHub release. `pages.yml`
+  publishes the handbook to GitHub Pages.
+  - `scripts/version.py` checks that a branch with code changes sets a new
+    version and a changelog section. A fix sets the patch number, a feature
+    the minor number, and a breaking API change the major number.
+  - `scripts/package-release.sh` makes `gatefold-aarch64.tar.gz`,
+    `gatefold-aarch64`, `BUILD.json` and `SHA256SUMS`. The names have no
+    version, so `releases/latest/download/` always works.
+  - The public release key is `deploy/release-key.pub`.
+  - Desktop checks: the package script on a Pi binary. Signature and
+    `sha256sum --check` with a local key pair. The handbook build with
+    `mkdocs build --strict`.
+- The handbook (`docs/site`, `scripts/build-docs.py`): new user guides for
+  install, photos, services, now playing, settings and troubleshooting, with
+  web UI captures and panel renders from synthetic data. New developer
+  pages: the developer guide, the JSON API reference, and versions, CI and
+  releases. These pages replace `pi-setup.md`, `serve.md`, `panel-test.md`
+  and `web-ui.md`.
+- A new README with release, CI and handbook links.
+- Settings → About: links to the handbook and to Odd Orbit Software.
 
 - A list of possible features (`docs/planning/possible-features.md`):
   services, photo sources, photo and now-playing features, and features for

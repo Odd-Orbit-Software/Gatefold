@@ -1,5 +1,5 @@
 # Gatefold systemd unit. Install with scripts/install-pi.sh, or read
-# docs/usage/serve.md for the manual steps.
+# docs/usage/install-pi.md for the steps.
 [Unit]
 Description=Gatefold colour e-paper photo and now-playing frame
 Wants=network-online.target
@@ -12,7 +12,7 @@ Type=simple
 User=gatefold
 Group=gatefold
 SupplementaryGroups=spi i2c gpio
-# The web UI asks for the owner password. Read docs/usage/serve.md.
+# The web UI asks for the owner password. Read docs/usage/install-pi.md.
 ExecStart=/usr/local/bin/gatefold serve --data /var/lib/gatefold --listen 0.0.0.0:8080
 Environment=RUST_LOG=info
 StateDirectory=gatefold

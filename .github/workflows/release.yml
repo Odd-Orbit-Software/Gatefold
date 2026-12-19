@@ -1,0 +1,101 @@
+name: Release
+
+# A merge to main. If main has a version with no tag (Cargo.toml), this
+# workflow builds the Pi binary, signs the release and publishes it.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: v
+        run: |
+          version=$(python3 scripts/version.py release)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -n "$version" ]; then echo "Release $version"; else echo "No new version"; fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the ARM64 binary
+        env:
+          # A native ARM64 build: the zig linker of .cargo/config.toml is for
+          # builds on x86 computers.
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: cc
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          cargo +1.96.0 build --locked --release -p gatefold
+          target/release/gatefold --help > /dev/null
+      - name: Package
+        run: sh scripts/package-release.sh "${{ needs.version.outputs.version }}" target/release/gatefold "$RUNNER_TEMP/assets"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          retention-days: 7
+          if-no-files-found: error
+          path: ${{ runner.temp }}/assets
+
+  publish:
+    needs: [check, version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: assets
+      - name: Sign SHA256SUMS
+        env:
+          RELEASE_KEY: ${{ secrets.GATEFOLD_RELEASE_KEY }}
+        run: |
+          set -eu
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$RELEASE_KEY" | base64 --decode > "$key"
+          unset RELEASE_KEY
+          cd assets
+          sha256sum --check SHA256SUMS
+          openssl pkeyutl -sign -rawin -inkey "$key" -in SHA256SUMS -out SHA256SUMS.sig
+          # The key must match the public key in the repository.
+          openssl pkeyutl -verify -rawin -pubin -inkey ../deploy/release-key.pub -in SHA256SUMS -sigfile SHA256SUMS.sig
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -eu
+          python3 scripts/version.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" assets/* -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Gatefold $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --latest

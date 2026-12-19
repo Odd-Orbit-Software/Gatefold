@@ -1548,6 +1548,13 @@ input[type="time"]::-webkit-date-and-time-value {
   margin: 0;
 }
 
+.ext svg {
+  width: 0.875em;
+  height: 0.875em;
+  margin-left: 0.3em;
+  vertical-align: -0.05em;
+}
+
 .settings + .settings {
   margin-top: var(--s7);
 }

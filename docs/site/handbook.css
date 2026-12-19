@@ -1,0 +1,5 @@
+/* Phone captures of the web UI: show them at about phone size. */
+.rst-content img[src*="/ui-"] { max-width: 340px; border: 1px solid #d0d0d0; }
+/* Panel renders: a thin frame, as on the wall. */
+.rst-content img[src*="/panel-"] { border: 1px solid #222; }
+.rst-content table.docutils td, .rst-content table.docutils th { white-space: normal; }

@@ -2,6 +2,12 @@
 
 - Write short commit subjects that describe the change. When code exists,
   write the full change description and its checks in `changelog.md`.
+- A merge to `main` makes a release. A branch that changes code must set a
+  new version in `Cargo.toml` and `Cargo.lock`. It must also add a
+  `## X.Y.Z` section to `changelog.md`. Increase the patch number for a fix
+  and the minor number for a feature. Increase the major number for a
+  breaking change to the API or the settings. Read
+  `docs/design/releases.md`.
 - Keep agreed plans in `docs/planning`. Document implemented features in
   `docs/design`. Put operator instructions in `docs/usage`.
 - Write all documentation in Simplified Technical English (ASD-STE100).
