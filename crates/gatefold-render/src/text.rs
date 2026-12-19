@@ -1,16 +1,31 @@
 //! Text for the panel layouts.
 //!
-//! rustybuzz shapes the text (kerning and ligatures from the GPOS and GSUB
-//! tables), and fontdue draws each glyph. Each glyph pixel is solid: a pixel
-//! gets the colour when the glyph covers half of it or more. Anti-aliased
-//! edges would turn into noise on this panel (plan §5.6).
+//! rustybuzz shapes the text (kerning, ligatures and the joining of Arabic and
+//! Indic scripts from the GPOS and GSUB tables), and ab_glyph draws each
+//! glyph. Each glyph pixel is solid: a pixel gets the colour when the glyph
+//! covers half of it or more. Anti-aliased edges would turn into noise on this
+//! panel (plan §5.6).
 //!
-//! The fonts are three static cuts of Archivo (SIL Open Font License),
-//! made with `tools/fonts/make-panel-fonts.sh`.
+//! Fonts, in the order that Gatefold tries them for each character:
+//!
+//! 1. Archivo (three static cuts): Latin, including Vietnamese.
+//! 2. Noto Sans (three cuts): Greek and Cyrillic.
+//! 3. Noto Sans Thai, Arabic, Hebrew and Devanagari (bold and text cuts).
+//! 4. Noto Sans CJK Bold from the system (`fonts-noto-cjk`): Japanese,
+//!    Korean and Chinese. Gatefold reads this font file only when a text
+//!    needs it. It is 20 MB, too large to put into the program.
+//!
+//! The embedded fonts are made with `tools/fonts/make-panel-fonts.sh`. The SIL
+//! Open Font License applies to all of them.
+//!
+//! Right-to-left text (Arabic, Hebrew) goes through the Unicode
+//! bidirectional algorithm, one line at a time.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::ops::Range;
+use std::sync::{Arc, Mutex, OnceLock};
 
+use ab_glyph::{Font as _, FontRef, GlyphId, PxScale, point};
 use gatefold_panel::Colour;
 
 use crate::canvas::Canvas;
@@ -25,68 +40,254 @@ pub enum Font {
     Text,
 }
 
-const DISPLAY: &[u8] = include_bytes!("../fonts/archivo-display.ttf");
-const BOLD: &[u8] = include_bytes!("../fonts/archivo-bold.ttf");
-const TEXT: &[u8] = include_bytes!("../fonts/archivo-text.ttf");
+macro_rules! font {
+    ($f:literal) => {
+        include_bytes!(concat!("../fonts/", $f))
+    };
+}
 
-struct Loaded {
+/// The embedded fonts: (bytes, size factor). The order is the face index.
+const EMBEDDED: [(&[u8], f32); 14] = [
+    (font!("archivo-display.ttf"), 1.0),
+    (font!("archivo-bold.ttf"), 1.0),
+    (font!("archivo-text.ttf"), 1.0),
+    (font!("noto/noto-display.ttf"), 1.0),
+    (font!("noto/noto-bold.ttf"), 1.0),
+    (font!("noto/noto-text.ttf"), 1.0),
+    (font!("noto/noto-thai-bold.ttf"), 1.0),
+    (font!("noto/noto-thai-text.ttf"), 1.0),
+    (font!("noto/noto-arabic-bold.ttf"), 1.0),
+    (font!("noto/noto-arabic-text.ttf"), 1.0),
+    (font!("noto/noto-hebrew-bold.ttf"), 1.0),
+    (font!("noto/noto-hebrew-text.ttf"), 1.0),
+    (font!("noto/noto-devanagari-bold.ttf"), 1.0),
+    (font!("noto/noto-devanagari-text.ttf"), 1.0),
+];
+
+/// Where Linux distributions put Noto Sans CJK Bold. The faces in the file
+/// are JP, KR, SC, TC and HK, in this order.
+const CJK_PATHS: [&str; 4] = [
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/google-noto-sans-cjk-fonts/NotoSansCJK-Bold.ttc",
+];
+
+/// CJK ideographs are taller than Latin capitals at the same size. This
+/// factor makes them look the same size as the Latin text next to them.
+const CJK_SIZE: f32 = 0.9;
+
+/// Face indices of the CJK faces, after the embedded faces.
+const JP: usize = EMBEDDED.len();
+const KR: usize = JP + 1;
+const SC: usize = JP + 2;
+const TC: usize = JP + 3;
+
+struct Face {
     shaper: rustybuzz::Face<'static>,
-    raster: fontdue::Font,
+    raster: FontRef<'static>,
     units: f32,
+    /// ab_glyph scales to the font height, not to the em.
+    height_per_em: f32,
+    size: f32,
 }
 
-type GlyphKey = (Font, u16, u32);
-type Bitmap = (fontdue::Metrics, Vec<u8>);
-
-struct Fonts {
-    display: Loaded,
-    bold: Loaded,
-    text: Loaded,
-    glyphs: Mutex<HashMap<GlyphKey, std::sync::Arc<Bitmap>>>,
-}
-
-fn load(bytes: &'static [u8]) -> Loaded {
-    let shaper = rustybuzz::Face::from_slice(bytes, 0).expect("embedded font");
-    let raster =
-        fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).expect("embedded font");
+fn face_from(bytes: &'static [u8], index: u32, size: f32) -> Option<Face> {
+    let shaper = rustybuzz::Face::from_slice(bytes, index)?;
+    let raster = FontRef::try_from_slice_and_index(bytes, index).ok()?;
     let units = shaper.units_per_em() as f32;
-    Loaded {
+    let height_per_em = raster.height_unscaled() / units;
+    Some(Face {
         shaper,
         raster,
         units,
-    }
+        height_per_em,
+        size,
+    })
+}
+
+/// A glyph image. `left` and `top` are from the pen position on the
+/// baseline. `top` is negative above the baseline.
+struct Bitmap {
+    left: i32,
+    top: i32,
+    w: usize,
+    h: usize,
+    cov: Vec<u8>,
+}
+
+struct Fonts {
+    embedded: Vec<Face>,
+    cjk: OnceLock<Vec<Face>>,
+    glyphs: Mutex<HashMap<(usize, u16, u32), Arc<Bitmap>>>,
 }
 
 fn fonts() -> &'static Fonts {
     static FONTS: OnceLock<Fonts> = OnceLock::new();
     FONTS.get_or_init(|| Fonts {
-        display: load(DISPLAY),
-        bold: load(BOLD),
-        text: load(TEXT),
+        embedded: EMBEDDED
+            .iter()
+            .map(|&(b, s)| face_from(b, 0, s).expect("embedded font"))
+            .collect(),
+        cjk: OnceLock::new(),
         glyphs: Mutex::new(HashMap::new()),
     })
 }
 
 impl Fonts {
-    fn get(&self, f: Font) -> &Loaded {
-        match f {
-            Font::Display => &self.display,
-            Font::Bold => &self.bold,
-            Font::Text => &self.text,
+    fn cjk(&self) -> &[Face] {
+        self.cjk.get_or_init(|| {
+            for path in CJK_PATHS {
+                let Ok(bytes) = std::fs::read(path) else {
+                    continue;
+                };
+                // Loaded once and kept for the life of the program.
+                let bytes: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+                let faces: Vec<Face> = (0..4)
+                    .filter_map(|i| face_from(bytes, i, CJK_SIZE))
+                    .collect();
+                if faces.len() == 4 {
+                    tracing::info!("CJK font: {path}");
+                    return faces;
+                }
+            }
+            tracing::warn!(
+                "no CJK font: Japanese, Korean and Chinese text shows as boxes. \
+                 Install the fonts-noto-cjk package"
+            );
+            Vec::new()
+        })
+    }
+
+    fn face(&self, i: usize) -> &Face {
+        if i < self.embedded.len() {
+            &self.embedded[i]
+        } else {
+            &self.cjk()[i - self.embedded.len()]
         }
     }
 
-    fn glyph(&self, f: Font, gid: u16, px: f32) -> std::sync::Arc<Bitmap> {
-        let key = (f, gid, (px * 4.0).round() as u32);
+    fn glyph(&self, face: usize, gid: u16, px: f32) -> Arc<Bitmap> {
+        let key = (face, gid, (px * 4.0).round() as u32);
+        if let Some(b) = self.glyphs.lock().expect("glyph cache").get(&key) {
+            return b.clone();
+        }
+        let f = self.face(face);
+        let scale = PxScale::from(px * f.size * f.height_per_em);
+        let glyph = GlyphId(gid).with_scale_and_position(scale, point(0.0, 0.0));
+        let bmp = match f.raster.outline_glyph(glyph) {
+            Some(og) => {
+                let b = og.px_bounds();
+                let w = (b.max.x - b.min.x).max(0.0) as usize;
+                let h = (b.max.y - b.min.y).max(0.0) as usize;
+                let mut cov = vec![0u8; w * h];
+                og.draw(|x, y, c| {
+                    let (x, y) = (x as usize, y as usize);
+                    if x < w && y < h {
+                        cov[y * w + x] = (c.clamp(0.0, 1.0) * 255.0) as u8;
+                    }
+                });
+                Bitmap {
+                    left: b.min.x as i32,
+                    top: b.min.y as i32,
+                    w,
+                    h,
+                    cov,
+                }
+            }
+            None => Bitmap {
+                left: 0,
+                top: 0,
+                w: 0,
+                h: 0,
+                cov: Vec::new(),
+            },
+        };
+        let bmp = Arc::new(bmp);
         let mut cache = self.glyphs.lock().expect("glyph cache");
         if cache.len() > 4096 {
             cache.clear();
         }
-        cache
-            .entry(key)
-            .or_insert_with(|| std::sync::Arc::new(self.get(f).raster.rasterize_indexed(gid, px)))
-            .clone()
+        cache.insert(key, bmp.clone());
+        bmp
     }
+
+    fn has(&self, face: usize, c: char) -> bool {
+        self.face(face).shaper.glyph_index(c).is_some()
+    }
+}
+
+/// The embedded faces to try for a role, in order.
+fn chain(role: Font) -> [usize; 6] {
+    match role {
+        Font::Display => [0, 3, 6, 8, 10, 12],
+        Font::Bold => [1, 4, 6, 8, 10, 12],
+        Font::Text => [2, 5, 7, 9, 11, 13],
+    }
+}
+
+/// The CJK faces in the order for this text. Kana make Han characters
+/// Japanese, Hangul makes them Korean. Other Han text is Chinese.
+fn cjk_order(text: &str) -> [usize; 4] {
+    let kana = text
+        .chars()
+        .any(|c| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}' | '\u{ff66}'..='\u{ff9f}'));
+    let hangul = text
+        .chars()
+        .any(|c| matches!(c, '\u{ac00}'..='\u{d7a3}' | '\u{1100}'..='\u{11ff}' | '\u{3130}'..='\u{318f}'));
+    if kana {
+        [JP, SC, TC, KR]
+    } else if hangul {
+        [KR, JP, SC, TC]
+    } else {
+        [SC, TC, JP, KR]
+    }
+}
+
+/// Characters that take the font of the text around them: spaces,
+/// punctuation that every font has, combining marks and joiners.
+fn neutral(c: char) -> bool {
+    c.is_whitespace()
+        || c.is_ascii_punctuation()
+        || matches!(c,
+            '\u{0300}'..='\u{036f}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}'
+            | '\u{200b}'..='\u{200f}' | '\u{2010}'..='\u{2027}' | '\u{20d0}'..='\u{20ff}'
+            | '\u{fe00}'..='\u{fe0f}' | '\u{fe20}'..='\u{fe2f}')
+}
+
+fn is_cjk(c: char) -> bool {
+    matches!(c,
+        '\u{1100}'..='\u{11ff}' | '\u{2e80}'..='\u{2fdf}' | '\u{3000}'..='\u{303f}'
+        | '\u{3040}'..='\u{30ff}' | '\u{3100}'..='\u{31ff}' | '\u{3200}'..='\u{9fff}'
+        | '\u{a960}'..='\u{a97f}' | '\u{ac00}'..='\u{d7ff}' | '\u{f900}'..='\u{faff}'
+        | '\u{fe30}'..='\u{fe4f}' | '\u{ff00}'..='\u{ffef}' | '\u{20000}'..='\u{3134f}')
+}
+
+/// Split `text` into parts that each use one face.
+fn itemize(role: Font, text: &str) -> Vec<(Range<usize>, usize)> {
+    let f = fonts();
+    let embedded = chain(role);
+    let mut cjk: Option<[usize; 4]> = None;
+    let mut out: Vec<(Range<usize>, usize)> = Vec::new();
+    let mut cur: Option<usize> = None;
+    for (i, c) in text.char_indices() {
+        let pick = if neutral(c) && cur.is_some_and(|k| f.has(k, c)) {
+            cur.expect("checked")
+        } else if let Some(&k) = embedded.iter().find(|&&k| f.has(k, c)) {
+            k
+        } else if is_cjk(c) && !f.cjk().is_empty() {
+            let order = *cjk.get_or_insert_with(|| cjk_order(text));
+            order.into_iter().find(|&k| f.has(k, c)).unwrap_or(order[0])
+        } else {
+            cur.unwrap_or(embedded[0])
+        };
+        match out.last_mut() {
+            Some((r, k)) if *k == pick => r.end = i + c.len_utf8(),
+            _ => out.push((i..i + c.len_utf8(), pick)),
+        }
+        cur = Some(pick);
+    }
+    out
 }
 
 /// A style: a font, a size in pixels and extra space between letters.
@@ -117,69 +318,112 @@ impl Style {
         self
     }
 
+    fn primary(&self) -> usize {
+        chain(self.font)[0]
+    }
+
+    fn sample(&self, c: char) -> Arc<Bitmap> {
+        let f = fonts();
+        let face = self.primary();
+        let gid = f.face(face).shaper.glyph_index(c).map_or(0, |g| g.0);
+        f.glyph(face, gid, self.px)
+    }
+
     /// The height of a capital letter, in pixels.
     pub fn cap_height(&self) -> f32 {
-        let f = fonts();
-        let loaded = f.get(self.font);
-        let gid = loaded.raster.lookup_glyph_index('H');
-        let (m, _) = &*f.glyph(self.font, gid, self.px);
-        m.height as f32
+        self.sample('H').h as f32
     }
 
     /// The height of a lowercase x, in pixels.
     pub fn x_height(&self) -> f32 {
-        let f = fonts();
-        let loaded = f.get(self.font);
-        let gid = loaded.raster.lookup_glyph_index('x');
-        let (m, _) = &*f.glyph(self.font, gid, self.px);
-        m.height as f32
+        self.sample('x').h as f32
     }
 
     /// The depth of descenders below the baseline (for example in "g").
     pub fn descent(&self) -> f32 {
-        let f = fonts();
-        let loaded = f.get(self.font);
-        let gid = loaded.raster.lookup_glyph_index('g');
-        let (m, _) = &*f.glyph(self.font, gid, self.px);
-        (-m.ymin).max(0) as f32
+        let b = self.sample('g');
+        (b.top + b.h as i32).max(0) as f32
     }
 }
 
-/// Shaped text: glyphs with their pen positions, and the total width.
+/// Shaped text: glyphs (face, glyph id, x, y) and the total width.
 #[derive(Clone, Debug)]
 pub struct Run {
     style: Style,
-    glyphs: Vec<(u16, f32, f32)>,
+    glyphs: Vec<(usize, u16, f32, f32)>,
     pub width: f32,
 }
 
-pub fn shape(style: Style, text: &str) -> Run {
-    let f = fonts();
-    let loaded = f.get(style.font);
+/// Shape one part of one face, from `pen`. Returns the new pen position.
+fn shape_part(
+    style: Style,
+    text: &str,
+    face: usize,
+    rtl: bool,
+    pen: f32,
+    out: &mut Vec<(usize, u16, f32, f32)>,
+) -> f32 {
+    let f = fonts().face(face);
     let mut buf = rustybuzz::UnicodeBuffer::new();
     buf.push_str(text);
-    let out = rustybuzz::shape(&loaded.shaper, &[], buf);
-    let scale = style.px / loaded.units;
+    buf.guess_segment_properties();
+    buf.set_direction(if rtl {
+        rustybuzz::Direction::RightToLeft
+    } else {
+        rustybuzz::Direction::LeftToRight
+    });
+    let shaped = rustybuzz::shape(&f.shaper, &[], buf);
+    let scale = style.px * f.size / f.units;
     let track = style.px * style.tracking;
-    let mut pen = 0.0f32;
-    let mut glyphs = Vec::with_capacity(out.len());
-    let infos = out.glyph_infos();
-    for (i, (info, pos)) in infos.iter().zip(out.glyph_positions()).enumerate() {
-        glyphs.push((
+    let mut pen = pen;
+    for (info, pos) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
+        out.push((
+            face,
             info.glyph_id as u16,
             pen + pos.x_offset as f32 * scale,
             pos.y_offset as f32 * scale,
         ));
         pen += pos.x_advance as f32 * scale;
-        // No tracking after the last glyph, so the width is the ink width.
-        if i + 1 < infos.len() {
+        // Letter spacing would break joined scripts, so only for Latin,
+        // Greek and Cyrillic.
+        if face < 6 {
             pen += track;
         }
+    }
+    pen
+}
+
+pub fn shape(style: Style, text: &str) -> Run {
+    let mut glyphs = Vec::new();
+    let mut pen = 0.0f32;
+    let ascii = text.is_ascii();
+    if ascii {
+        pen = shape_part(style, text, style.primary(), false, pen, &mut glyphs);
+    } else {
+        let info = unicode_bidi::BidiInfo::new(text, None);
+        for para in &info.paragraphs {
+            let (levels, runs) = info.visual_runs(para, para.range.clone());
+            for run in runs {
+                let rtl = levels[run.start].is_rtl();
+                let mut parts = itemize(style.font, &text[run.clone()]);
+                if rtl {
+                    parts.reverse();
+                }
+                for (r, face) in parts {
+                    let part = &text[run.start + r.start..run.start + r.end];
+                    pen = shape_part(style, part, face, rtl, pen, &mut glyphs);
+                }
+            }
+        }
+    }
+    // No tracking after the last glyph, so the width is the ink width.
+    if glyphs.last().is_some_and(|g| g.0 < 6) && !glyphs.is_empty() {
+        pen -= style.px * style.tracking;
     }
     Run {
         style,
         glyphs,
-        width: pen,
+        width: pen.max(0.0),
     }
 }
 
@@ -191,14 +435,13 @@ impl Run {
     /// Draw with the baseline at `baseline` and the pen start at `x`.
     pub fn draw(&self, canvas: &mut Canvas, x: f32, baseline: f32, c: Colour) {
         let f = fonts();
-        for &(gid, gx, gy) in &self.glyphs {
-            let bmp = f.glyph(self.style.font, gid, self.style.px);
-            let (m, cov) = &*bmp;
-            let left = (x + gx).round() as i32 + m.xmin;
-            let top = (baseline - gy).round() as i32 - m.ymin - m.height as i32;
-            for row in 0..m.height {
-                for col in 0..m.width {
-                    if cov[row * m.width + col] >= 128 {
+        for &(face, gid, gx, gy) in &self.glyphs {
+            let b = f.glyph(face, gid, self.style.px);
+            let left = (x + gx).round() as i32 + b.left;
+            let top = (baseline - gy).round() as i32 + b.top;
+            for row in 0..b.h {
+                for col in 0..b.w {
+                    if b.cov[row * b.w + col] >= 128 {
                         canvas.set(left + col as i32, top + row as i32, c);
                     }
                 }
@@ -225,14 +468,13 @@ impl Run {
     ) {
         let f = fonts();
         let dir = if outward { 1.0 } else { -1.0 };
-        for &(gid, gx, gy) in &self.glyphs {
-            let bmp = f.glyph(self.style.font, gid, self.style.px);
-            let (m, cov) = &*bmp;
-            if m.width == 0 || m.height == 0 {
+        for &(face, gid, gx, gy) in &self.glyphs {
+            let b = f.glyph(face, gid, self.style.px);
+            if b.w == 0 || b.h == 0 {
                 continue;
             }
             // The glyph centre along the baseline, from the text middle.
-            let mid = gx + m.xmin as f32 + m.width as f32 / 2.0 - self.width / 2.0;
+            let mid = gx + b.left as f32 + b.w as f32 / 2.0 - self.width / 2.0;
             let theta = angle + dir * mid / radius;
             let (s, co) = theta.sin_cos();
             // Up points away from the centre (outward) or to it.
@@ -241,9 +483,9 @@ impl Run {
             let along = (-up.1, up.0);
             let base = (cx + radius * co, cy + radius * s);
             // Glyph-local box: u across, centred on 0; v up from the baseline.
-            let half_w = m.width as f32 / 2.0;
-            let v0 = m.ymin as f32 + gy;
-            let v1 = v0 + m.height as f32;
+            let half_w = b.w as f32 / 2.0;
+            let v1 = -(b.top as f32) + gy;
+            let v0 = v1 - b.h as f32;
             let corners = [(-half_w, v0), (half_w, v0), (-half_w, v1), (half_w, v1)];
             let pts: Vec<(f32, f32)> = corners
                 .iter()
@@ -270,7 +512,7 @@ impl Run {
                         continue;
                     }
                     let (col, row) = (col as usize, row as usize);
-                    if col < m.width && row < m.height && cov[row * m.width + col] >= 128 {
+                    if col < b.w && row < b.h && b.cov[row * b.w + col] >= 128 {
                         canvas.set(px, py, c);
                     }
                 }
@@ -295,29 +537,113 @@ impl Fitted {
     }
 }
 
-/// Break `text` into lines of at most `max_width` at word boundaries. A word
-/// that is too long gets a line of its own. Returns `None` if a word is wider
-/// than `max_width`.
+/// True for characters that allow a line break before and after them:
+/// Chinese and Japanese. Korean uses spaces between words.
+fn breaks_between(c: char) -> bool {
+    is_cjk(c)
+        && !matches!(c, '\u{ac00}'..='\u{d7a3}' | '\u{1100}'..='\u{11ff}' | '\u{3130}'..='\u{318f}')
+}
+
+/// Characters that must not start a line.
+fn closing(c: char) -> bool {
+    matches!(
+        c,
+        '、' | '。'
+            | '，'
+            | '．'
+            | '！'
+            | '？'
+            | '）'
+            | '」'
+            | '』'
+            | '】'
+            | '〕'
+            | '〉'
+            | '》'
+            | 'ー'
+            | '・'
+            | '…'
+            | '々'
+            | 'ゝ'
+            | 'ゞ'
+            | 'ぁ'
+            | 'ぃ'
+            | 'ぅ'
+            | 'ぇ'
+            | 'ぉ'
+            | 'っ'
+            | 'ゃ'
+            | 'ゅ'
+            | 'ょ'
+            | 'ァ'
+            | 'ィ'
+            | 'ゥ'
+            | 'ェ'
+            | 'ォ'
+            | 'ッ'
+            | 'ャ'
+            | 'ュ'
+            | 'ョ'
+            | ','
+            | '.'
+            | '!'
+            | '?'
+            | ')'
+            | ']'
+    )
+}
+
+/// Line-break pieces: (text, true when a space comes before it). Words
+/// break at spaces. Chinese and Japanese also break between characters, but
+/// closing punctuation stays with the character before it.
+fn pieces(text: &str) -> Vec<(String, bool)> {
+    let mut out = Vec::new();
+    for word in text.split_whitespace() {
+        let mut cur = String::new();
+        let mut spaced = true;
+        for c in word.chars() {
+            let split = !cur.is_empty()
+                && !closing(c)
+                && (breaks_between(c) || cur.chars().last().is_some_and(breaks_between));
+            if split {
+                out.push((std::mem::take(&mut cur), spaced));
+                spaced = false;
+            }
+            cur.push(c);
+        }
+        if !cur.is_empty() {
+            out.push((cur, spaced));
+        }
+    }
+    out
+}
+
+/// Break `text` into lines of at most `max_width` at word boundaries (and
+/// between CJK characters). Returns `None` if a piece is wider than
+/// `max_width`.
 fn wrap(style: Style, text: &str, max_width: f32) -> Option<Vec<String>> {
     let space = width(style, " ");
     let mut lines: Vec<String> = Vec::new();
     let mut cur = String::new();
     let mut cur_w = 0.0;
-    for word in text.split_whitespace() {
-        let w = width(style, word);
+    for (piece, spaced) in pieces(text) {
+        let w = width(style, &piece);
         if w > max_width {
             return None;
         }
+        let gap = if spaced { space } else { 0.0 };
         if cur.is_empty() {
-            cur = word.to_string();
+            cur = piece;
             cur_w = w;
-        } else if cur_w + space + w <= max_width {
-            cur.push(' ');
-            cur.push_str(word);
-            cur_w += space + w;
+        } else if cur_w + gap + w <= max_width {
+            if spaced {
+                cur.push(' ');
+            }
+            cur.push_str(&piece);
+            cur_w += gap + w;
         } else {
             lines.push(std::mem::take(&mut cur));
-            cur = word.to_string();
+            cur = piece;
             cur_w = w;
         }
     }
@@ -375,29 +701,27 @@ pub fn fit(style: Style, text: &str, max_width: f32, max_lines: usize, min_px: f
     }
     let s = style.with_px(min_px);
     let mut lines = Vec::new();
-    let mut rest: Vec<&str> = text.split_whitespace().collect();
+    let mut rest = pieces(text);
+    let join = |ps: &[(String, bool)]| {
+        let mut out = String::new();
+        for (p, sp) in ps {
+            if *sp && !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(p);
+        }
+        out
+    };
     while !rest.is_empty() && lines.len() < max_lines {
         let last = lines.len() + 1 == max_lines;
-        // Take words while they fit.
-        let mut n = 0;
-        let mut line = String::new();
-        for (i, w) in rest.iter().enumerate() {
-            let candidate = if line.is_empty() {
-                w.to_string()
-            } else {
-                format!("{line} {w}")
-            };
-            if width(s, &candidate) > max_width && i > 0 {
-                break;
-            }
-            line = candidate;
-            n = i + 1;
+        // Take pieces while they fit.
+        let mut n = 1;
+        while n < rest.len() && width(s, &join(&rest[..n + 1])) <= max_width {
+            n += 1;
         }
-        rest.drain(..n);
-        if last && !rest.is_empty() {
-            line = format!("{line} {}", rest.join(" "));
-            rest.clear();
-        }
+        let take = if last { rest.len() } else { n };
+        let line = join(&rest[..take]);
+        rest.drain(..take);
         lines.push(ellipsize(s, &line, max_width));
     }
     Fitted { style: s, lines }
@@ -488,6 +812,35 @@ mod tests {
         assert_eq!(f.style.px, 40.0);
         assert!(f.lines[1].ends_with('…'));
         assert!(f.widest() <= 600.0);
+    }
+
+    #[test]
+    fn cjk_breaks_between_characters() {
+        let p: Vec<String> = pieces("東京の夜、雨 Night")
+            .into_iter()
+            .map(|p| p.0)
+            .collect();
+        assert_eq!(p, ["東", "京", "の", "夜、", "雨", "Night"]);
+    }
+
+    #[test]
+    fn cyrillic_greek_and_rtl_text_have_glyphs() {
+        for t in [
+            "Кино — Группа крови",
+            "Μάνος Χατζιδάκις",
+            "فيروز",
+            "שלום",
+            "ภาษาไทย",
+            "नमस्ते",
+            "Sơn Tùng M-TP",
+        ] {
+            let run = shape(Style::new(Font::Bold, 60.0), t);
+            assert!(run.width > 60.0, "{t}");
+            assert!(
+                run.glyphs.iter().all(|g| g.1 != 0),
+                "{t} has a missing glyph"
+            );
+        }
     }
 
     #[test]

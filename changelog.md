@@ -74,6 +74,12 @@
     Riso Print and Standard. Each has a landscape and a portrait version.
     `gatefold-render` draws the text after dithering, as solid pixels, with
     three static cuts of Archivo. rustybuzz shapes the text.
+  - Text in other scripts: Noto Sans for Greek and Cyrillic, Thai, Arabic,
+    Hebrew and Devanagari (embedded), and Noto Sans CJK from the system for
+    Japanese, Korean and Chinese. Right-to-left text uses the Unicode
+    bidirectional algorithm. Chinese and Japanese lines break between
+    characters. `install-pi.sh` installs `fonts-noto-cjk`. The rasterizer is
+    now ab_glyph, which reads each glyph only when it is necessary.
   - The Director has a now-playing scene. It waits 3 s after a change, and
     shows the interrupted photo again when playback stops.
   - `cargo run -p gatefold-render --example nowplaying -- OUT [COVER]`

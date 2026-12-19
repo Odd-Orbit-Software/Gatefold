@@ -29,19 +29,29 @@ fn main() {
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "noart".into());
     let long = flags.iter().any(|f| *f == "--long");
+    let opt = |name: &str| {
+        flags
+            .iter()
+            .find_map(|f| f.strip_prefix(&format!("--{name}=")).map(str::to_string))
+    };
+    let tag = opt("tag").map(|t| format!("{tag}-{t}")).unwrap_or(tag);
     let scene = Scene {
         now: Track {
-            title: if long {
-                "The Night We Drove All the Way to the Coast and Back Again".into()
-            } else {
-                "Harbour Lights".into()
-            },
-            artist: Some(if long {
-                "Orla and the Late Ferries".into()
-            } else {
-                "The Quiet Weather".into()
+            title: opt("title").unwrap_or_else(|| {
+                if long {
+                    "The Night We Drove All the Way to the Coast and Back Again".into()
+                } else {
+                    "Harbour Lights".into()
+                }
             }),
-            album: Some("Songs for an Empty Pier".into()),
+            artist: Some(opt("artist").unwrap_or_else(|| {
+                if long {
+                    "Orla and the Late Ferries".into()
+                } else {
+                    "The Quiet Weather".into()
+                }
+            })),
+            album: Some(opt("album").unwrap_or_else(|| "Songs for an Empty Pier".into())),
         },
         next: (!flags.iter().any(|f| *f == "--no-next")).then(|| Track {
             title: "Low Tide".into(),

@@ -7,6 +7,10 @@
 # unit, and starts the service. Prepare SPI and I²C first
 # (docs/usage/pi-setup.md).
 set -eu
+# Japanese, Korean and Chinese text on the panel needs Noto Sans CJK.
+if command -v apt-get >/dev/null 2>&1 && [ ! -e /usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc ]; then
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends fonts-noto-cjk || echo "fonts-noto-cjk did not install: CJK text shows as boxes"
+fi
 binary=${1:?usage: install-pi.sh BINARY UNIT}
 unit=${2:?usage: install-pi.sh BINARY UNIT}
 [ "$(id -u)" = 0 ] || { echo "run this script as root" >&2; exit 1; }

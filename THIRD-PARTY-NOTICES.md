@@ -43,3 +43,13 @@ The panel layouts use three static cuts of the same typeface
 (`crates/gatefold-render/fonts/archivo-*.ttf`). The script
 `tools/fonts/make-panel-fonts.sh` makes them from the variable font. The
 same licence applies. Its full text is in `crates/gatefold-render/fonts/OFL.txt`.
+
+## Noto Sans
+
+The panel layouts use cuts of Noto Sans, Noto Sans Thai, Noto Sans Arabic,
+Noto Sans Hebrew and Noto Sans Devanagari
+(`crates/gatefold-render/fonts/noto/`), by the Noto Project Authors. The SIL
+Open Font License, version 1.1, applies to them. The full licence is in
+`crates/gatefold-render/fonts/noto/OFL.txt`. For CJK text, Gatefold reads
+Noto Sans CJK from the system (the `fonts-noto-cjk` package). Gatefold does
+not include that font.
