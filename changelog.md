@@ -150,7 +150,7 @@
     refresh band with a record that turns at the chosen speed.
   - Photos: upload from the camera roll, and catalogue numbers (GF-0001).
   - A page for each photo: a crop editor for the focus point, the two
-    frames, the slideshow switch, the colour method and delete.
+    frames, the slideshow switch, the colour method and remove.
   - Settings: orientation, slideshow, refresh speed as 33⅓ / 45 / 78, the
     now-playing layout, the photo colour and the password.
   - Services: the crate, ready for the next release.
