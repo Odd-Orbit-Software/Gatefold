@@ -254,8 +254,8 @@ struct MediaItem {
 ```
 
 [services.md](services.md) gives the details of each service. Gatefold connects
-to Spotify **only directly**. A later release adds Last.fm and ListenBrainz,
-only as bridges for services that have no now-playing API.
+to Spotify **only directly**. Last.fm and ListenBrainz are planned (milestone
+7), as bridges for services that have no now-playing API.
 
 ### 5.1a Polling and latency
 
@@ -539,15 +539,11 @@ Portrait: the square art is at the top, and the text is below it.
 - **Colour:** small coloured text looks bad on colour e-paper. Gatefold uses
   colour only for accents.
 
-### 5.7 Physical buttons (stretch goal)
+### 5.7 Physical buttons (dropped)
 
-- **A:** show the next photo.
-- **B:** show photos now, and stop now playing for 30 min.
-- **C:** do a refresh now.
-- **D:** push and hold for 5 s to show the IP address and a QR code for the web
-  UI.
-
-The button pins come from the panel profile.
+*Decision 2026-12-19: Gatefold does not use the buttons. The owner's frame
+does not give access to them.* The measured pins stay in §2 and in the panel
+profile, as a hardware fact.
 
 ## 6. Image pipeline
 
@@ -654,8 +650,30 @@ now playing for a time, or read the current state.
 | 4 | **Account selection + Services screen** | Many accounts. Priority by drag. Grace and stickiness rules. Status of each account |
 | 5 | **Spotify (direct)** | Guided Client ID setup. PKCE with a pasted code. Queue for up next. Pre-render and anticipation. Short-track rules. A test of several days on a real account sets the default idle poll rate |
 | 6 | **Jellyfin + Plex** | The two providers. Video layouts (poster, series and episode). Series mode. Plex PIN link |
-| 7 | **Bridges (services other than Spotify)** | Last.fm and ListenBrainz. Guided flows for TIDAL, YouTube Music, Amazon Music and Deezer. Cover-art chain |
-| 8 | **Finish + release** | Quiet hours, buttons, album mode, first-start password, JSON API documents, install script, signed release package, documentation site |
+| 7 | **Last.fm and ListenBrainz** | Two providers that read the scrobble feed of a user. Then services with no now-playing API (TIDAL, YouTube Music, Amazon Music, Deezer) show through a bridge. Guided flows for these services. A track with no usable art shows the typeset cover |
+| 8 | **Finish + release** | Album mode and series mode. Quiet hours (done 2026-12-19). HEIC (done 2026-12-19). API tokens. First-start password. JSON API documents. Install script, CI and a signed release package. Documentation (below). A Gatefold page on oddorbit.software |
+
+**Release documentation.** Gatefold follows Paperphase:
+
+- **User documentation:** real instructions for owners. Install, set up the
+  Pi, link each service, use the web UI, and find faults.
+- **Developer documentation:** the architecture, the crates, the build, the
+  tests and the panel driver.
+- **README:** a showcase, not a manual. It shows the layouts on the panel and
+  the key features. It uses the words that people search for (e-paper,
+  e-ink, Spectra 6, Inky Impression, Raspberry Pi, Spotify, Jellyfin, Plex,
+  Navidrome, Audiobookshelf, now playing, photo frame). It links to the
+  documentation.
+- **Website:** add Gatefold to oddorbit.software (the site is in
+  `../oddorbit.software`).
+
+### Maybe later
+
+These features are not planned. We can add them if owners ask.
+
+- **Cover-art chain:** for a source with no usable art. Gatefold looks in
+  MusicBrainz and the Cover Art Archive, then in the iTunes Search API
+  (services.md).
 
 ## 10. Decisions
 
@@ -706,6 +724,13 @@ now playing for a time, or read the current state.
 - **2026-12-18: the repository is `Odd-Orbit-Software/Gatefold` on GitHub.**
 - **2026-12-19: button pins A = BCM 5, B = BCM 6, C = BCM 25, D = BCM 24.**
   The owner pushed the buttons from D to A, and we recorded the pins.
+- **2026-12-19: no physical buttons** (§5.7). The frame does not give access
+  to them.
+- **2026-12-19: Last.fm and ListenBrainz are planned features** (milestone
+  7). The cover-art chain is a "maybe later" feature.
+- **2026-12-19: no Plex up next, and no OpenSubsonic API key.** Plex up next
+  depends on the client. The owner decided that a Subsonic API key adds
+  little: Gatefold keeps the password encrypted, as it keeps other logins.
 - **2026-12-19: write all documentation in Simplified Technical English
   (ASD-STE100).**
 - **2026-12-19: the refresh speed is a setting for each scene type.** The

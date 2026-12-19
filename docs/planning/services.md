@@ -11,7 +11,7 @@ research again before you build each provider.
 | Spotify (direct only) | OAuth (PKCE) with the owner's own Client ID | `GET /v1/me/player/currently-playing` | `GET /v1/me/player/queue` | 1 |
 | Navidrome / Subsonic / OpenSubsonic (Gonic, Airsonic, Ampache…) | Server URL + username + password (or API key) | `getNowPlaying` | `getPlayQueue` (only when the player saves its queue) | 1 |
 | Jellyfin (music + video) | Server URL + username + password → access token | `GET /Sessions` → `NowPlayingItem` | `NowPlayingQueue` on the session | 1 |
-| Plex (music + video) | plex.tv PIN link (`plex.tv/link`), no redirect | `GET /status/sessions` | Play queue, if the client uses one (to check) | 1 |
+| Plex (music + video) | plex.tv PIN link (`plex.tv/link`), no redirect | `GET /status/sessions` | None | 1 |
 | Last.fm | Username (public profile). Web auth is optional | `user.getRecentTracks`, track with the `nowplaying` flag | None | 1 (bridge) |
 | ListenBrainz | Username (+ optional user token) | `GET /1/user/{user}/playing-now` | None | 2 (bridge) |
 | TIDAL | Through Last.fm (TIDAL scrobbles to Last.fm natively) | Through Last.fm | None | Bridge |
@@ -91,9 +91,8 @@ scrobbling in TIDAL, or install a scrobbler for YouTube Music.
 - The owner logs in with the server URL, username and password.
   - Subsonic token auth is `t = md5(password + salt)`. With this method,
     Gatefold must store the password (encrypted).
-  - When the server shows that it has the OpenSubsonic `apiKey` extension
-    (`getOpenSubsonicExtensions`), use the API key and do not store the
-    password.
+  - Gatefold does not use the OpenSubsonic `apiKey` extension (decision
+    2026-12-19).
 - `getNowPlaying` lists the current playback of all users. Keep only the
   entries for the linked username. When `minutesAgo` is more than a limit,
   ignore the entry.
@@ -153,8 +152,8 @@ scrobbling in TIDAL, or install a scrobbler for YouTube Music.
 
   Fetch each image through `/photo/:/transcode?width=…&height=…&url=…`. Then
   the server makes the image smaller before it sends the image.
-- **Up next:** `playQueueItemID` and `/playQueues/{id}`, when the client uses a
-  play queue. Check this with different clients.
+- **Up next:** none. Gatefold does not read Plex play queues (decision
+  2026-12-19). Not all clients use one.
 
 ## Last.fm and ListenBrainz (bridges)
 
@@ -164,7 +163,7 @@ scrobbling in TIDAL, or install a scrobbler for YouTube Music.
   - Gatefold needs its own Last.fm API key. It is acceptable to include this
     key in the release.
   - The art URLs are frequently a placeholder star image. In that case, use
-    the cover-art chain below.
+    the typeset cover (the title on a field of colour).
 - **ListenBrainz:** `playing-now` needs no auth for public profiles.
   `additional_info` sometimes contains a `release_mbid` that Gatefold can use
   to find the art.
@@ -184,9 +183,10 @@ scrobbling in TIDAL, or install a scrobbler for YouTube Music.
 - **Apple Music:** MusicKit gives the recently played items, but not the live
   playback. A bridge is possible later.
 
-## Cover-art chain
+## Cover-art chain (maybe later)
 
-When a source gives no usable art (bridges, or small images), Gatefold tries
+This feature is not planned (decision 2026-12-19). When a source gives no
+usable art (bridges, or small images), Gatefold tries
 these sources in this order:
 
 1. The image URL from the source, if the image is 500 px or larger.
