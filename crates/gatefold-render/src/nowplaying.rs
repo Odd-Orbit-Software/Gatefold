@@ -152,6 +152,45 @@ impl Draw<'_> {
         }
     }
 
+    /// The art, or for an item with no art a typeset cover: `title` in
+    /// display capitals on a field of `ink`. For books, episodes and films,
+    /// where a record would say "music".
+    pub(crate) fn art_or_title(
+        &mut self,
+        art: Option<&RgbImage>,
+        r: Rect,
+        ink: Colour,
+        title: &str,
+    ) {
+        if art.is_some() {
+            return self.art(art, r, ink);
+        }
+        self.canvas.fill(r, ink);
+        let inset = (r.w.min(r.h) as i32 / 12).clamp(30, 60);
+        let w = r.w as i32 - 2 * inset;
+        let h = r.h as f32 * 0.7;
+        let max = (r.w.min(r.h) as f32 * 0.24).min(200.0);
+        let f = fit_box(
+            Style::new(Font::Display, max).tracked(0.005),
+            &caps(title),
+            w as f32,
+            h,
+            3,
+            0.9,
+            40.0,
+        );
+        let fg = crate::ink::text_on(ink);
+        self.lines_up(
+            &f,
+            r.x + inset,
+            w,
+            (r.bottom() - inset) as f32,
+            0.9,
+            Align::Left,
+            fg,
+        );
+    }
+
     /// A record on a field of `ink`, for an item that has no art.
     pub(crate) fn no_art(&mut self, r: Rect, ink: Colour) {
         self.canvas.fill(r, ink);
@@ -465,27 +504,27 @@ fn centre_label(d: &mut Draw, scene: &Scene) {
         30.0,
     );
     d.lines_up(&tf, lx, lw, cy - 34.0, 1.05, Align::Centre, on_label);
+    // Below the spindle, each line takes the width of the label at its
+    // baseline, less a margin.
+    let chord = |base: f32| 2.0 * (lr * lr - (base - cy).powi(2)).max(0.0).sqrt() - 40.0;
     let mut y = cy + 34.0;
     if let Some(a) = &scene.now.artist {
-        let (s, t) = fit_line(Style::new(Font::Text, 38.0), a, lw as f32 * 0.92, 26.0);
+        let st = Style::new(Font::Text, 38.0);
+        let (s, t) = fit_line(st, a, chord(y + st.cap_height()), 28.0);
         y += s.cap_height();
         d.line(s, &t, lx, lw, y, Align::Centre, on_label);
         y += 14.0;
     }
     if let Some(a) = &scene.now.album {
-        let (s, t) = fit_line(
-            Style::new(Font::Text, 28.0).tracked(0.06),
-            &caps(a),
-            lw as f32 * 0.86,
-            22.0,
-        );
+        let st = Style::new(Font::Text, 30.0).tracked(0.06);
+        let (s, t) = fit_line(st, &caps(a), chord(y + st.cap_height() + 10.0), 28.0);
         y += s.cap_height() + 10.0;
         d.line(s, &t, lx, lw, y, Align::Centre, on_label);
     }
 
     // The sleeve goes over the disc.
-    d.canvas.fill(sleeve.offset(10, 10), Colour::Black);
     d.cover(scene, sleeve, Colour::Black);
+    d.canvas.outline(sleeve, 4, Colour::Black);
 }
 
 // ---------------------------------------------------------------- Riso Print
@@ -642,7 +681,7 @@ fn next_row(
     let Some(n) = &scene.next else { return };
     let lw = (text::width(label, "NEXT") + 24.0) as i32;
     d.line(label, "NEXT", x, lw, base, Align::Left, ink);
-    let (s, t) = fit_line(row, &next_line(n), (w - lw) as f32, 26.0);
+    let (s, t) = fit_line(row, &next_line(n), (w - lw) as f32, 28.0);
     d.line(s, &t, x + lw, w - lw, base, Align::Left, Colour::Black);
 }
 
@@ -707,6 +746,17 @@ fn standard(d: &mut Draw, scene: &Scene) {
     } else {
         caps(&scene.service)
     };
+    if d.portrait {
+        // Portrait is narrow: the two parts are stacked and centred.
+        let up = if scene.next.is_some() { 52.0 } else { 0.0 };
+        let t = text::ellipsize(small, &left, tw as f32);
+        d.line(small, &t, mx, tw, base - up, Align::Centre, Colour::White);
+        if let Some(n) = &scene.next {
+            let t = text::ellipsize(small, &format!("NEXT · {}", caps(&next_line(n))), tw as f32);
+            d.line(small, &t, mx, tw, base, Align::Centre, Colour::White);
+        }
+        return;
+    }
     d.line(small, &left, mx, tw, base, Align::Left, Colour::White);
     if let Some(n) = &scene.next {
         let lw = text::width(small, &left) + 60.0;

@@ -172,6 +172,8 @@ Audiobooks and podcast episodes have their own layouts. Select them in
   the publisher and the date of an episode, but no episode number.
   Audiobookshelf gives the narrator, the series and the episode number.
 - A pause shows the word PAUSED.
+- If an item has no cover art, the frame prints its title on a field of
+  colour in place of the art. The music layouts show a record.
 - Gatefold does not start the refresh of the next item early for
   audiobooks and podcasts.
 
@@ -185,7 +187,7 @@ TV episode, the poster is the poster of the series.
 |---|---|
 | **Pick of the day** | A TV-guide page. The show or the film is the headline. A box in one ink from the poster shows the series and the episode, with the episode title. A ruled row shows the year, the runtime and the rating. This is the default. |
 | **Lobby one-sheet** | The poster in a black frame, on a ground of one ink from the poster. NOW SHOWING, the title and a billing block with the year, the runtime and the rating are beside it. |
-| **Rental tape** | The poster is the sleeve of a rental tape. The cassette comes out of the sleeve. Its label shows the episode or the film. Stickers show the rating and the episode number. |
+| **Rental tape** | The poster is the box of a rental tape. The VHS tape sits behind the box. The label on the tape shows the episode or the film. The line under the headline shows the year, the rating and the runtime. |
 
 - The frame shows only the values that Jellyfin or Plex gives.
 - The frame does not show the time when the film ends. A pause would make

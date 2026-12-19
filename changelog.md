@@ -2,7 +2,31 @@
 
 ## Unreleased
 
-### Added
+### Changed
+
+- Design review of all now-playing layouts, with fixes:
+  - Rental tape: the tape is now drawn as a VHS cassette from the owner's
+    reference. It has the tape door, the VHS mark, a window band with
+    curved ends, the two tape packs and a centre label. The box is in
+    front of the tape. There are no stickers on the poster. The rating
+    is in the line under the headline.
+  - Pick of the day: the portrait pick box is beside the poster. Missing
+    values show "NOT LISTED" in place of an empty slot.
+  - Lobby one-sheet: the episode shows on two lines (series and episode,
+    then the title).
+  - Audiobooks and podcasts: a long title takes two lines on the spine.
+    The narrator is larger. The ticket has no "NOW PLAYING" line and its
+    show name is larger. A slab with no series shows no text.
+  - Films, audiobooks and podcasts with no art show their title on a
+    field of colour, not the record.
+  - The Display font has a wider word space (+0.10 em).
+  - Music: the Centre Label sleeve has a keyline in place of an offset
+    shadow. No text is smaller than 28 px. The Standard portrait foot is
+    on two lines.
+  - Desktop checks: the workspace tests and clippy pass. Previews of every
+    layout in both orientations, with normal data, long titles, a pause and
+    no art. Three finish reviews (music, spoken word, film and TV). The
+    portrait rental tape will have its own design round.
 
 - Layouts for films and TV episodes, in landscape and portrait
   (`gatefold-render/src/video.rs`): Pick of the day (default), Lobby

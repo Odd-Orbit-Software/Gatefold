@@ -384,6 +384,12 @@ fn shape_part(
             pos.y_offset as f32 * scale,
         ));
         pen += pos.x_advance as f32 * scale;
+        // The display face has a narrow word space. At poster sizes the
+        // words then run together, so add a tenth of the size.
+        if style.font == Font::Display && text.as_bytes().get(info.cluster as usize) == Some(&b' ')
+        {
+            pen += style.px * 0.10;
+        }
         // Letter spacing would break joined scripts, so only for Latin,
         // Greek and Cyrillic.
         if face < 6 {

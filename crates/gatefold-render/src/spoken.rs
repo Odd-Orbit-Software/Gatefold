@@ -149,6 +149,14 @@ fn publisher(s: &Spoken) -> Option<String> {
 }
 
 /// The state word for the foot of a scene.
+/// The words on a typeset cover: the book, or the show.
+fn cover_title(s: &Spoken) -> String {
+    match s.kind {
+        Kind::Audiobook => s.title.clone(),
+        Kind::Podcast => clean(&s.by).unwrap_or_else(|| s.title.clone()),
+    }
+}
+
 fn kind_word(s: &Spoken) -> String {
     let k = match s.kind {
         Kind::Audiobook => "AUDIOBOOK",
@@ -222,6 +230,24 @@ impl Draw<'_> {
     }
 }
 
+/// Split a title into two lines of near equal length, at a space.
+fn halves(t: &str) -> (String, String) {
+    let words: Vec<&str> = t.split(' ').collect();
+    let total = t.len();
+    let mut best = (usize::MAX, 1);
+    for i in 1..words.len() {
+        let left = words[..i].join(" ").len();
+        let d = left.abs_diff(total - left);
+        if d < best.0 {
+            best = (d, i);
+        }
+    }
+    if words.len() < 2 {
+        return (t.to_string(), String::new());
+    }
+    (words[..best.1].join(" "), words[best.1..].join(" "))
+}
+
 // ------------------------------------------------------------------ Listing
 
 /// A credit block: the label and the name.
@@ -242,13 +268,13 @@ fn listing(d: &mut Draw, s: &Spoken) {
         Kind::Audiobook => match (clean(&s.series), number(&s.part)) {
             (Some(series), Some(n)) => format!("{series} · PART {n}"),
             (Some(series), None) => series,
-            _ => "NOW READING".into(),
+            _ => String::new(),
         },
         Kind::Podcast => match (clean(&s.by), number(&s.episode)) {
             (Some(show), Some(n)) => format!("{show} · EPISODE {n}"),
             (Some(show), None) => show,
             (None, Some(n)) => format!("EPISODE {n}"),
-            _ => "NOW PLAYING".into(),
+            _ => String::new(),
         },
     };
     // Two credit blocks: the larger one first.
@@ -295,7 +321,7 @@ fn listing(d: &mut Draw, s: &Spoken) {
             (slab, cover, col_x, col_w, 200.0, 340.0, 160.0, 4, 600.0)
         };
 
-    d.art(s.art.as_ref(), cover, slab_ink);
+    d.art_or_title(s.art.as_ref(), cover, slab_ink, &cover_title(s));
     d.canvas.outline(cover, 4, INK);
     d.canvas.fill(slab, slab_ink);
     let (st, text) = fit_line(
@@ -404,7 +430,6 @@ fn shelf(d: &mut Draw, s: &Spoken) {
         (Some(series), None) => caps(&series),
         _ => "AUDIOBOOK".into(),
     };
-    let state = if s.paused { "PAUSED" } else { "NOW READING" };
     let svc = caps(&s.service);
     let part = number(&s.part);
 
@@ -437,15 +462,35 @@ fn shelf(d: &mut Draw, s: &Spoken) {
     d.canvas.outline(spine, 4, INK);
     let tag_h = if part.is_some() { spine.w as i32 } else { 0 };
     let title_len = spine.h as i32 - tag_h - 80;
-    d.spine_text(
-        Style::new(Font::Display, 96.0).tracked(0.01),
-        &caps(&s.title),
-        spine.x,
-        spine.y + 40,
-        title_len,
-        spine.w as i32,
-        INK,
-    );
+    // A long title takes two lines on the spine, so that it is not cut.
+    let spine_style = Style::new(Font::Display, 96.0).tracked(0.01);
+    let spine_title = caps(&s.title);
+    if shape(spine_style.with_px(64.0), &spine_title).width <= title_len as f32 {
+        d.spine_text(
+            spine_style,
+            &spine_title,
+            spine.x,
+            spine.y + 40,
+            title_len,
+            spine.w as i32,
+            INK,
+        );
+    } else {
+        let (a, b) = halves(&spine_title);
+        let half = (spine.w as i32 - 12) / 2;
+        let st = spine_style.with_px(64.0);
+        // The first line is at the right: the text reads from the top.
+        d.spine_text(
+            st,
+            &a,
+            spine.x + 6 + half,
+            spine.y + 40,
+            title_len,
+            half,
+            INK,
+        );
+        d.spine_text(st, &b, spine.x + 6, spine.y + 40, title_len, half, INK);
+    }
     if let Some(n) = &part {
         let r = Rect::new(spine.x, spine.bottom() - tag_h, spine.w, tag_h as u32);
         d.canvas.fill(r, tag);
@@ -460,17 +505,16 @@ fn shelf(d: &mut Draw, s: &Spoken) {
         d.line(ns, &nt, r.x, r.w as i32, base, Align::Centre, INK);
     }
 
-    d.art(s.art.as_ref(), cover, INK);
+    d.art_or_title(s.art.as_ref(), cover, INK, &cover_title(s));
     d.canvas.outline(cover, 4, INK);
     d.canvas.fill(Rect::new(0, shelf_y, d.w() as u32, 34), INK);
 
     let small = Style::new(Font::Bold, 34.0).tracked(0.12);
+    let reader = Style::new(Font::Bold, 46.0).tracked(0.04);
     if d.portrait {
-        // Above the shelf: the state, the author and the reader.
+        // Above the shelf: the author and the reader.
         let w = spine.x - 30 - m;
-        let l = label();
-        d.line(l, state, m, w, 80.0 + l.cap_height(), Align::Left, fg);
-        let mut base = 80.0 + l.cap_height();
+        let mut base = 60.0 - 34.0;
         if let Some(a) = &author {
             let f = fit_box(
                 Style::new(Font::Bold, 72.0),
@@ -484,8 +528,8 @@ fn shelf(d: &mut Draw, s: &Spoken) {
             base = d.lines(&f, m, w, base + 34.0, 1.05, Align::Left, fg);
         }
         if let Some(r) = &read_by {
-            let f = fit_box(small, r, w as f32, 90.0, 2, 1.25, 28.0);
-            d.lines(&f, m, w, base + 34.0, 1.25, Align::Left, fg);
+            let f = fit_box(reader, r, w as f32, 120.0, 2, 1.2, 28.0);
+            d.lines(&f, m, w, base + 40.0, 1.2, Align::Left, fg);
         }
         // Under the shelf: the series and the service.
         let full = d.w() - 2 * m;
@@ -497,19 +541,24 @@ fn shelf(d: &mut Draw, s: &Spoken) {
         );
         let b1 = (shelf_y + 34 + 60) as f32 + ss.cap_height();
         d.line(ss, &st, m, full, b1, Align::Left, fg);
+        let svc = if s.paused {
+            format!("PAUSED · {svc}")
+        } else {
+            svc
+        };
         let (vs, vt) = fit_line(small, &svc, full as f32, 28.0);
         d.line(vs, &vt, m, full, b1 + 80.0, Align::Left, fg);
     } else {
         let left_w = 700;
         let x = cover.x;
-        let b1 = 1070.0;
-        let b2 = 1130.0;
+        let b1 = 1065.0;
+        let b2 = 1135.0;
         if let Some(a) = &author {
-            let (st, t) = fit_line(Style::new(Font::Bold, 56.0), a, left_w as f32, 34.0);
+            let (st, t) = fit_line(Style::new(Font::Bold, 64.0), a, left_w as f32, 34.0);
             d.line(st, &t, x, left_w, b1, Align::Left, fg);
         }
         if let Some(r) = &read_by {
-            let (st, t) = fit_line(small, r, left_w as f32, 28.0);
+            let (st, t) = fit_line(reader, r, left_w as f32, 28.0);
             d.line(st, &t, x, left_w, b2, Align::Left, fg);
         }
         let rx = x + left_w + 30;
@@ -546,7 +595,6 @@ fn ticket(d: &mut Draw, s: &Spoken) {
     let show = clean(&s.by);
     let when = date(s);
     let num = number(&s.episode);
-    let state = if s.paused { "PAUSED" } else { "NOW PLAYING" };
     // The stub: a label over a very large figure, then a small line.
     let (stub_label, stub_big, stub_small): (String, String, Option<String>) = match (&num, &when) {
         (Some(n), w) => (
@@ -584,19 +632,18 @@ fn ticket(d: &mut Draw, s: &Spoken) {
         if let Some(sm) = &stub_small {
             d.line(l, sm, x, w, 120.0 + l.cap_height(), Align::Right, INK);
         }
-        let f = fit_box(display(250.0), &stub_big, w as f32, 230.0, 1, 0.9, 80.0);
+        let f = fit_box(display(320.0), &stub_big, w as f32, 260.0, 1, 0.9, 80.0);
         d.lines_up(&f, x, w, (perf - 40) as f32, 0.9, Align::Centre, INK);
         // Main part.
         let art = Rect::new(x, perf + 50, 520, 520);
-        d.art(s.art.as_ref(), art, ground);
+        d.art_or_title(s.art.as_ref(), art, ground, &cover_title(s));
         d.canvas.outline(art, 4, INK);
         let cx = art.right() + 40;
         let cw = t.right() - 50 - cx;
-        let mut base = art.y as f32 + l.cap_height();
-        d.line(l, state, cx, cw, base, Align::Left, INK);
+        let mut base = art.y as f32 - 40.0;
         if let Some(sh) = &show {
-            let f = fit_box(display(110.0), &caps(sh), cw as f32, 300.0, 3, 0.9, 48.0);
-            base = d.lines(&f, cx, cw, base + 40.0, 0.9, Align::Left, INK);
+            let f = fit_box(display(150.0), &caps(sh), cw as f32, 380.0, 3, 0.9, 48.0);
+            base = d.lines(&f, cx, cw, art.y as f32, 0.9, Align::Left, INK);
         }
         if let Some(p) = publisher(s) {
             let f = fit_box(
@@ -671,15 +718,14 @@ fn ticket(d: &mut Draw, s: &Spoken) {
         let mx = perf + 60;
         let mw = t.right() - 40 - mx;
         let art = Rect::new(mx, t.y + 50, 460, 460);
-        d.art(s.art.as_ref(), art, ground);
+        d.art_or_title(s.art.as_ref(), art, ground, &cover_title(s));
         d.canvas.outline(art, 4, INK);
         let cx = art.right() + 40;
         let cw = t.right() - 40 - cx;
-        let mut base = art.y as f32 + l.cap_height();
-        d.line(l, state, cx, cw, base, Align::Left, INK);
+        let mut base = art.y as f32 - 40.0;
         if let Some(sh) = &show {
-            let f = fit_box(display(110.0), &caps(sh), cw as f32, 260.0, 3, 0.9, 48.0);
-            base = d.lines(&f, cx, cw, base + 40.0, 0.9, Align::Left, INK);
+            let f = fit_box(display(160.0), &caps(sh), cw as f32, 380.0, 3, 0.9, 48.0);
+            base = d.lines(&f, cx, cw, art.y as f32, 0.9, Align::Left, INK);
         }
         if let Some(p) = publisher(s) {
             let f = fit_box(
