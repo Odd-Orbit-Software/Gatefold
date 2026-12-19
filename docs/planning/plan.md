@@ -395,9 +395,34 @@ the same rates for them.
 
 ### 5.6 Now-playing layouts
 
-**Status:** we will select the layouts later. The layout choice does not
-change the architecture, because each layout is only a function in
-`gatefold-render`. The candidates are below.
+**Status:** selected on 2026-12-19. The first release has four music
+layouts. The owner selects one in Settings. Each layout is a function in
+`gatefold-render`, so the choice does not change the architecture.
+
+| Layout | Idea | Default |
+|---|---|---|
+| **Tour Bill** | A screenprinted gig poster. The ground is one solid ink from the cover. The cover is the poster image, and the title is in very large condensed capitals. The queue is a list of tour dates: NOW, NEXT, THEN | Yes |
+| **Centre Label** | A record half out of its sleeve. The cover is the sleeve on the left. A black disc comes out to the right. Its centre label is one solid ink from the cover, with the title and the artist on it. The rim text shows the side, the speed and the next track | No |
+| **Riso Print** | The six inks as risograph spot colours on white. The cover has a frame in a spot ink, a small distance out of register. The title is in two spot inks | No |
+| **Standard** | The cover in the centre, on a dark blur of the cover, with the title and the artist below. This is the family of the owner's earlier Shelf layout | No |
+
+Rules for the four layouts:
+
+- **No account names.** The panel never shows the name of an account or a
+  user. When a layout shows the source, it shows only the service name, for
+  example "Spotify".
+- **No grey** in the layout itself: black, white and solid fields of one
+  ink. Only the cover and the Standard blur need dithering.
+- **Constant slots:** the cover, the text lines and the shapes stay in the same
+  place from track to track. A refresh changes the content, not the layout.
+- **States in words:** PAUSED, NEXT and QUIET HOURS are words on the panel,
+  never a colour only.
+- The Standard blur dithers to noise if Gatefold uses it as it is. Gatefold
+  must make it darker and decrease its detail and saturation before
+  dithering. We will check the result on the panel.
+
+The sections below are the earlier candidates. Shelf is now part of
+Standard. Classic, Liner and Sleeve can become more layouts later.
 
 #### Shelf (music)
 
@@ -450,7 +475,7 @@ project. We keep the photo of it privately, not in the repository.
 │ │       1100 × 1100        │   Album · 1997              │
 │ │                          │   Up next                   │
 │ │                          │   Next Title — Next Artist  │
-│ └──────────────────────────┘   ● Spotify · Alex          │
+│ └──────────────────────────┘   ● Spotify                 │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -478,7 +503,7 @@ Portrait: the square art is at the top, and the text is below it.
 │ │    ~780×1170   │                                       │
 │ │                │   Up next                             │
 │ │                │   S2 · E6  Next Episode               │
-│ └────────────────┘   ● Jellyfin · Living room            │
+│ └────────────────┘   ● Jellyfin                          │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -541,8 +566,10 @@ is ready immediately.
 
 ## 7. Web UI
 
-The UI has four screens. They use the Paperphase visual family (warm paper),
-with a different accent colour.
+The UI has four screens. The UI is phone first, and the desktop has a wider
+version of the same screens. The visual world is black and white, with the
+six inks only for status marks (§10, 2026-12-19). It does not use the
+Paperphase look.
 
 1. **Now:**
    - a live preview of the panel (the dithered image)
@@ -567,7 +594,8 @@ with a different accent colour.
    YouTube Music, Amazon Music and Deezer. A bridged service opens its guided
    Last.fm or ListenBrainz flow.
 4. **Settings:**
-   - screen: orientation, slideshow, now-playing layouts
+   - screen: orientation, slideshow, now-playing layout (Tour Bill, Centre
+     Label, Riso Print or Standard)
    - refresh speed: one setting for now playing (default FAST) and one for
      photos (default NORMAL). Each setting has the values NORMAL, MEDIUM and
      FAST, with the measured time of each value
@@ -609,6 +637,18 @@ now playing for a time, or read the current state.
 | 8 | **Finish + release** | Quiet hours, buttons, album mode, first-start password, JSON API documents, install script, signed release package, documentation site |
 
 ## 10. Decisions
+
+- **2026-12-19: four music layouts, with Tour Bill as the default.** The
+  owner liked all four directions of the design round (Tour Bill, Centre
+  Label, Riso Print, Standard). Thus all four are settings (§5.6).
+- **2026-12-19: the panel shows no account names.** It shows only the service
+  name, if the layout shows a source.
+- **2026-12-19: the web UI has its own quiet visual world.** It is black and
+  white, and it uses the six inks only for small solid status marks. The
+  panel previews and the photos supply the colour. The structure comes from
+  the record world. Each account is a record in a crate (the priority list).
+  The refresh speed control shows 33⅓, 45 and 78 for NORMAL, MEDIUM and FAST. The UI is phone first. The UI does not use one of the panel layouts,
+  because a preview in a different layout would then clash with the UI.
 
 - **2026-12-18: Gatefold connects to Spotify only directly.** Gatefold uses
   Last.fm and ListenBrainz only as bridges for services that have no
@@ -655,6 +695,5 @@ now playing for a time, or read the current state.
 
 ## 11. Open questions for the owner
 
-1. **Layouts:** which music layouts go into the first release (shelf, classic,
-   liner, sleeve)? We will decide later. This choice does not change the code
-   structure.
+1. **Layouts:** decided on 2026-12-19 (§5.6). We must still check each layout
+   on the panel, in daylight, with real covers.
