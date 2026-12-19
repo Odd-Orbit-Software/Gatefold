@@ -29,7 +29,7 @@ const STATUS: Record<Phase, { mark: 'ok' | 'busy' | 'error' | 'off'; words: stri
 
 /** For kinds that have no panel layout yet: a note that says so. */
 function laterNote(kind: MediaKind): HTMLElement | null {
-  const what = kind === 'podcast_episode' ? 'podcasts' : kind === 'movie' || kind === 'tv_episode' ? 'films and TV' : null;
+  const what = kind === 'podcast_episode' ? 'podcasts' : kind === 'audiobook' ? 'audiobooks' : kind === 'movie' || kind === 'tv_episode' ? 'films and TV' : null;
   return what ? h('span', { class: 'small mute' }, `The frame shows photos until the layouts for ${what} come.`) : null;
 }
 

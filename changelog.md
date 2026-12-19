@@ -4,6 +4,20 @@
 
 ### Added
 
+- Audiobookshelf service (audiobooks and podcasts).
+  - Login with the server address, username and password. Admin rights are
+    not necessary. Gatefold keeps the refresh token, encrypted, and saves
+    the new token after each refresh. Older servers give a token that does
+    not end. Gatefold keeps that token.
+  - Gatefold reads `/api/me/listening-sessions` and `/api/session/:id`. A
+    sync older than 45 s is a pause. An open session with no sync for
+    2 hours is a stopped player.
+  - The new media kind `audiobook`. Audiobooks and podcasts keep the
+    photos until their layouts come.
+  - Desktop checks with Audiobookshelf 2.39.0 in Docker and a user without
+    admin rights. They were a wrong password, a link, play, a pause after
+    50 s, a restart with the saved token and a close. Two unit tests.
+
 - Rust workspace (edition 2024, Rust 1.96) with two crates:
   - `gatefold-panel`: panel profiles, EEPROM detection, the EL133UF1 driver
     for the Inky Impression 13.3" and a PNG simulator.

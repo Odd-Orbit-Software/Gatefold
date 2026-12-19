@@ -12,6 +12,7 @@ const SERVICES: { slug: ProviderSlug; name: string; what: string }[] = [
   { slug: 'subsonic', name: 'Navidrome', what: 'Music from your own server. Other Subsonic servers also work.' },
   { slug: 'jellyfin', name: 'Jellyfin', what: 'Music, films and TV from your own server.' },
   { slug: 'plex', name: 'Plex', what: 'Music, films and TV. You type a code at plex.tv/link.' },
+  { slug: 'audiobookshelf', name: 'Audiobookshelf', what: 'Audiobooks and podcasts from your own server.' },
 ];
 
 function statusWords(a: Account): { kind: 'ok' | 'busy' | 'error' | 'off' | ''; text: string } {

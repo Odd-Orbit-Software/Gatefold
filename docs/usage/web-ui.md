@@ -53,8 +53,9 @@ Tap a photo in **Photos** to open its page.
 1. Open **Services**.
 2. Select **Link an account**, then select the service.
 3. Do the steps on the screen:
-   - **Navidrome** and **Jellyfin:** type the server address, the username
-     and the password.
+   - **Navidrome**, **Jellyfin** and **Audiobookshelf:** type the server
+     address, the username and the password. For Audiobookshelf, the user
+     does not need admin rights.
    - **Plex:** open plex.tv/link and type the code that Gatefold shows.
      Then select the server.
    - **Spotify:** make a Spotify app one time, and paste its Client ID.
@@ -65,8 +66,22 @@ You can link more than one account, also from the same service.
 
 Gatefold keeps the passwords and tokens encrypted on the frame
 (`secrets.bin`). Gatefold keeps a Navidrome password, because Subsonic
-logins need it for each request. For Jellyfin, Plex and Spotify, Gatefold
-keeps a token only.
+logins need it for each request. For Jellyfin, Plex, Spotify and
+Audiobookshelf, Gatefold keeps a token only.
+
+### Audiobookshelf
+
+- Gatefold shows the audiobook or the podcast episode that the linked user
+  plays, on any device.
+- A player sends its position about every 10 to 15 seconds while it plays.
+  When this stops for more than 45 seconds, Gatefold shows a pause.
+- When the player closes the book, Gatefold shows the photos again. If a
+  player stops without a close, Gatefold shows the photos after 2 hours.
+- Audiobookshelf has no queue, so NEXT and THEN do not show.
+- The token of an Audiobookshelf login ends after 30 days without use. If
+  the frame is off for longer, link the account again.
+- Until the layouts for audiobooks and podcasts come, the frame shows
+  photos for them.
 
 ### If the frame cannot find the server
 

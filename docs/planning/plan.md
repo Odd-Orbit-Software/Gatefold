@@ -408,7 +408,8 @@ The panel test is next.
 - Films and TV episodes from Jellyfin (and Plex) have their own layouts.
 - Podcast episodes (Spotify, Audiobookshelf) have their own layout.
 - Audiobooks have their own layout. Audiobookshelf is a new service, after
-  the current services.
+  the current services. Status: the service is done (2026-12-19). The
+  layouts are open.
 - Each of these layouts has a landscape and a portrait version.
 - The design of these layouts comes after the music panel test.
 

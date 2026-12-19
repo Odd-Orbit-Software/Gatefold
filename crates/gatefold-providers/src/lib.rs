@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+pub mod audiobookshelf;
 pub mod jellyfin;
 pub mod plex;
 pub mod spotify;
@@ -32,10 +33,18 @@ pub enum ProviderKind {
     Subsonic,
     Jellyfin,
     Plex,
+    /// Audiobooks and podcasts.
+    Audiobookshelf,
 }
 
 impl ProviderKind {
-    pub const ALL: [ProviderKind; 4] = [Self::Spotify, Self::Subsonic, Self::Jellyfin, Self::Plex];
+    pub const ALL: [ProviderKind; 5] = [
+        Self::Spotify,
+        Self::Subsonic,
+        Self::Jellyfin,
+        Self::Plex,
+        Self::Audiobookshelf,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -43,6 +52,7 @@ impl ProviderKind {
             Self::Subsonic => "Navidrome",
             Self::Jellyfin => "Jellyfin",
             Self::Plex => "Plex",
+            Self::Audiobookshelf => "Audiobookshelf",
         }
     }
 
@@ -56,6 +66,7 @@ impl ProviderKind {
             Self::Subsonic => "subsonic",
             Self::Jellyfin => "jellyfin",
             Self::Plex => "plex",
+            Self::Audiobookshelf => "audiobookshelf",
         }
     }
 }
@@ -65,6 +76,7 @@ impl ProviderKind {
 pub enum MediaKind {
     Track,
     PodcastEpisode,
+    Audiobook,
     Movie,
     TvEpisode,
     Other,
@@ -219,6 +231,7 @@ pub enum Client {
     Subsonic(subsonic::Client),
     Jellyfin(jellyfin::Client),
     Plex(plex::Client),
+    Audiobookshelf(audiobookshelf::Client),
 }
 
 /// The stored form of a linked account. `settings` is not secret and the web
@@ -258,6 +271,11 @@ impl Client {
                 serde_json::from_value(linked.settings.clone()).map_err(bad)?,
                 serde_json::from_value(linked.secret.clone()).map_err(bad)?,
             )),
+            ProviderKind::Audiobookshelf => Self::Audiobookshelf(audiobookshelf::Client::new(
+                http,
+                serde_json::from_value(linked.settings.clone()).map_err(bad)?,
+                serde_json::from_value(linked.secret.clone()).map_err(bad)?,
+            )),
         })
     }
 
@@ -267,6 +285,7 @@ impl Client {
             Self::Subsonic(c) => c.poll().await,
             Self::Jellyfin(c) => c.poll().await,
             Self::Plex(c) => c.poll().await,
+            Self::Audiobookshelf(c) => c.poll().await,
         }
     }
 
@@ -278,6 +297,7 @@ impl Client {
             Self::Subsonic(c) => c.up_next().await,
             Self::Jellyfin(c) => c.up_next().await,
             Self::Plex(c) => c.up_next().await,
+            Self::Audiobookshelf(c) => c.up_next().await,
         }
     }
 
@@ -288,6 +308,7 @@ impl Client {
             Self::Subsonic(c) => c.art(art).await,
             Self::Jellyfin(c) => c.art(art).await,
             Self::Plex(c) => c.art(art).await,
+            Self::Audiobookshelf(c) => c.art(art).await,
         }
     }
 
@@ -296,6 +317,7 @@ impl Client {
     pub fn take_changed_secret(&mut self) -> Option<serde_json::Value> {
         match self {
             Self::Spotify(c) => c.take_changed_secret(),
+            Self::Audiobookshelf(c) => c.take_changed_secret(),
             _ => None,
         }
     }
@@ -414,6 +436,7 @@ pub enum LinkFlow {
     Subsonic(subsonic::Flow),
     Jellyfin(jellyfin::Flow),
     Plex(plex::Flow),
+    Audiobookshelf(audiobookshelf::Flow),
 }
 
 pub type Input = std::collections::HashMap<String, String>;
@@ -438,6 +461,10 @@ impl LinkFlow {
                 let (f, s) = plex::Flow::start(http).await?;
                 (Self::Plex(f), s)
             }
+            ProviderKind::Audiobookshelf => {
+                let (f, s) = audiobookshelf::Flow::start(http);
+                (Self::Audiobookshelf(f), s)
+            }
         })
     }
 
@@ -447,6 +474,7 @@ impl LinkFlow {
             Self::Subsonic(f) => f.step(input).await,
             Self::Jellyfin(f) => f.step(input).await,
             Self::Plex(f) => f.step(input).await,
+            Self::Audiobookshelf(f) => f.step(input).await,
         }
     }
 
@@ -456,6 +484,7 @@ impl LinkFlow {
             Self::Subsonic(_) => ProviderKind::Subsonic,
             Self::Jellyfin(_) => ProviderKind::Jellyfin,
             Self::Plex(_) => ProviderKind::Plex,
+            Self::Audiobookshelf(_) => ProviderKind::Audiobookshelf,
         }
     }
 }
