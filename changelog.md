@@ -4,6 +4,10 @@
 
 ### Added
 
+- A list of possible features (`docs/planning/possible-features.md`):
+  services, photo sources, photo and now-playing features, and features for
+  makers.
+
 - Album mode and series mode, two settings that are off by default.
   - Album mode: while an album plays track after track, the panel shows the
     album and does not refresh at each track. Gatefold sees an album from

@@ -710,6 +710,9 @@ now playing for a time, or read the current state.
 
 These features are not planned. We can add them if owners ask.
 
+The full list of possible features, with services and photo sources, is
+in `possible-features.md`.
+
 - **Cover-art chain:** for a source with no usable art. Gatefold looks in
   MusicBrainz and the Cover Art Archive, then in the iTunes Search API
   (services.md).
