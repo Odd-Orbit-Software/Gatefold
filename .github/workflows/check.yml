@@ -21,9 +21,8 @@ jobs:
           persist-credentials: false
       - name: Check the version and the changelog
         if: github.ref != 'refs/heads/main'
-        run: |
-          git fetch --tags --quiet origin
-          python3 scripts/version.py check --base origin/main
+        # fetch-depth 0 gives all branches and tags, so origin/main is here.
+        run: python3 scripts/version.py check --base origin/main
       - name: Install Rust
         run: |
           rustup toolchain install 1.96.0 --profile minimal --component rustfmt,clippy
