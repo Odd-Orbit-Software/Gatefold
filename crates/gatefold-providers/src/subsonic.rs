@@ -160,6 +160,7 @@ fn item(e: &Value) -> Option<MediaItem> {
         subtitle: s("displayArtist").or_else(|| s("artist")),
         context: s("album"),
         duration_ms: e.get("duration").and_then(Value::as_u64).map(|d| d * 1000),
+        credits: Default::default(),
         art: s("coverArt").map(ArtRef),
     })
 }

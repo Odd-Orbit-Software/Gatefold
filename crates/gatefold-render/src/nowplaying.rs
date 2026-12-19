@@ -109,15 +109,15 @@ pub fn render(
     d.canvas.into_frame(orientation)
 }
 
-struct Draw<'a> {
-    canvas: Canvas,
-    profile: &'a PanelProfile,
-    tone: ArtTone,
-    portrait: bool,
+pub(crate) struct Draw<'a> {
+    pub(crate) canvas: Canvas,
+    pub(crate) profile: &'a PanelProfile,
+    pub(crate) tone: ArtTone,
+    pub(crate) portrait: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Align {
+pub(crate) enum Align {
     Left,
     Centre,
     Right,
@@ -126,17 +126,22 @@ enum Align {
 // The drawing helpers take a position, a size, an alignment and a colour.
 #[allow(clippy::too_many_arguments)]
 impl Draw<'_> {
-    fn w(&self) -> i32 {
+    pub(crate) fn w(&self) -> i32 {
         self.canvas.width() as i32
     }
 
-    fn h(&self) -> i32 {
+    pub(crate) fn h(&self) -> i32 {
         self.canvas.height() as i32
     }
 
     /// The cover in `r`, cropped to fill it. Without art, a plain record.
-    fn cover(&mut self, scene: &Scene, r: Rect, empty_ink: Colour) {
-        match &scene.art {
+    pub(crate) fn cover(&mut self, scene: &Scene, r: Rect, empty_ink: Colour) {
+        self.art(scene.art.as_ref(), r, empty_ink);
+    }
+
+    /// The art in `r`, cropped to fill it. Without art, a plain record.
+    pub(crate) fn art(&mut self, art: Option<&RgbImage>, r: Rect, empty_ink: Colour) {
+        match art {
             Some(art) => {
                 let mut img = fit_image(art, r.w, r.h, Fit::COVER_CENTRE);
                 tone::lift_shadows(&mut img, self.tone.lift);
@@ -148,7 +153,7 @@ impl Draw<'_> {
     }
 
     /// A record on a field of `ink`, for an item that has no art.
-    fn no_art(&mut self, r: Rect, ink: Colour) {
+    pub(crate) fn no_art(&mut self, r: Rect, ink: Colour) {
         self.canvas.fill(r, ink);
         let cx = r.x as f32 + r.w as f32 / 2.0;
         let cy = r.y as f32 + r.h as f32 / 2.0;
@@ -165,7 +170,7 @@ impl Draw<'_> {
 
     /// Draw fitted lines. The top of the capitals of the first line is at
     /// `top`. Returns the baseline of the last line.
-    fn lines(
+    pub(crate) fn lines(
         &mut self,
         f: &Fitted,
         x: i32,
@@ -189,7 +194,7 @@ impl Draw<'_> {
 
     /// Draw fitted lines so that the baseline of the last line is at `base`.
     /// Returns the top of the capitals of the first line.
-    fn lines_up(
+    pub(crate) fn lines_up(
         &mut self,
         f: &Fitted,
         x: i32,
@@ -207,7 +212,16 @@ impl Draw<'_> {
         top
     }
 
-    fn line(&mut self, s: Style, text: &str, x: i32, w: i32, base: f32, a: Align, c: Colour) {
+    pub(crate) fn line(
+        &mut self,
+        s: Style,
+        text: &str,
+        x: i32,
+        w: i32,
+        base: f32,
+        a: Align,
+        c: Colour,
+    ) {
         let run = shape(s, text);
         let left = match a {
             Align::Left => x as f32,
@@ -219,7 +233,7 @@ impl Draw<'_> {
 }
 
 /// The ink of the cover, or `fallback` for a cover with no strong colour.
-fn cover_ink(scene: &Scene, fallback: Colour) -> Colour {
+pub(crate) fn cover_ink(scene: &Scene, fallback: Colour) -> Colour {
     scene
         .art
         .as_ref()

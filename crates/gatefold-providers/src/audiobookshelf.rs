@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    ArtRef, Field, Input, LinkStep, Linked, MediaItem, MediaKind, Playback, ProviderError,
+    ArtRef, Credits, Field, Input, LinkStep, Linked, MediaItem, MediaKind, Playback, ProviderError,
     ProviderKind, Result, StepResult, check_status, field, normalise_server_url,
 };
 
@@ -62,6 +62,9 @@ pub struct Client {
     secret: Secret,
     access: Option<(String, Instant)>,
     changed: bool,
+    /// The number and the date of the last podcast episode: (episode id,
+    /// number, date). One more request for each new episode only.
+    episode: Option<(String, Option<String>, Option<String>)>,
 }
 
 impl Client {
@@ -72,6 +75,7 @@ impl Client {
             secret,
             access: None,
             changed: false,
+            episode: None,
         }
     }
 
@@ -174,7 +178,28 @@ impl Client {
             return Ok(Playback::Idle);
         };
         let now = date2.or(date).unwrap_or_else(unix_ms);
-        Ok(now_playing(&session, now))
+        let mut playback = now_playing(&session, now);
+        if let Playback::Playing { item, .. } = &mut playback
+            && item.kind == MediaKind::PodcastEpisode
+            && let (Some(lib), Some(ep)) = (
+                text(&session, "/libraryItemId"),
+                text(&session, "/episodeId"),
+            )
+        {
+            if self.episode.as_ref().is_none_or(|(id, ..)| *id != ep) {
+                // A failure here only loses the number and the date.
+                let found = match self.get(&format!("/api/items/{lib}")).await {
+                    Ok(Some((v, _))) => episode_facts(&v, &ep),
+                    _ => (None, None),
+                };
+                self.episode = Some((ep.clone(), found.0, found.1));
+            }
+            if let Some((_, number, published)) = &self.episode {
+                item.credits.episode = number.clone();
+                item.credits.published = published.clone();
+            }
+        }
+        Ok(playback)
     }
 
     pub async fn up_next(&mut self) -> Result<Vec<MediaItem>> {
@@ -203,6 +228,46 @@ fn unix_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// The number and the release date (YYYY-MM-DD) of one episode, from a
+/// podcast library item.
+fn episode_facts(item: &Value, episode: &str) -> (Option<String>, Option<String>) {
+    let Some(e) = item
+        .pointer("/media/episodes")
+        .and_then(Value::as_array)
+        .and_then(|a| {
+            a.iter()
+                .find(|e| text(e, "/id").as_deref() == Some(episode))
+        })
+    else {
+        return (None, None);
+    };
+    let number = text(e, "/episode").or_else(|| {
+        e.get("episode")
+            .and_then(Value::as_u64)
+            .map(|n| n.to_string())
+    });
+    let date = e
+        .get("publishedAt")
+        .and_then(Value::as_i64)
+        .filter(|ms| *ms > 0)
+        .map(|ms| ymd(ms.div_euclid(86_400_000)));
+    (number, date)
+}
+
+/// Days since 1970-01-01 as YYYY-MM-DD (the civil calendar, UTC).
+fn ymd(days: i64) -> String {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 fn text(v: &Value, ptr: &str) -> Option<String> {
     v.pointer(ptr)
         .and_then(Value::as_str)
@@ -224,12 +289,29 @@ fn now_playing(s: &Value, now: i64) -> Playback {
     let episode = text(s, "/episodeId");
     let podcast = s.get("mediaType").and_then(Value::as_str) == Some("podcast");
     let title = text(s, "/displayTitle").unwrap_or_else(|| "Untitled".into());
+    let mut credits = Credits::default();
     let (subtitle, context) = if podcast {
+        credits.publisher = text(s, "/mediaMetadata/author");
         (
             text(s, "/mediaMetadata/title").or_else(|| text(s, "/displayAuthor")),
             None,
         )
     } else {
+        credits.narrator = s
+            .pointer("/mediaMetadata/narrators")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .filter(|n| !n.is_empty())
+            .or_else(|| text(s, "/mediaMetadata/narratorName"));
+        credits.series = text(s, "/mediaMetadata/series/0/name");
+        credits.part = text(s, "/mediaMetadata/series/0/sequence");
         let series = s
             .pointer("/mediaMetadata/series/0")
             .and_then(|x| {
@@ -265,6 +347,7 @@ fn now_playing(s: &Value, now: i64) -> Playback {
             subtitle,
             context,
             duration_ms,
+            credits,
             art: s
                 .get("coverPath")
                 .and_then(Value::as_str)
@@ -404,6 +487,7 @@ mod tests {
             "duration": 36000.5, "currentTime": 100.0, "updatedAt": updated,
             "coverPath": "/audiobooks/x/cover.jpg",
             "mediaMetadata": {"title": "The Lighthouse Keeper",
+                "narrators": ["Tomás Reyes", " "],
                 "series": [{"id": "x", "name": "Harbour Tales", "sequence": "2"}]}
         })
     }
@@ -424,6 +508,9 @@ mod tests {
         assert_eq!(item.id, "li1");
         assert_eq!(item.subtitle.as_deref(), Some("Ada Quill"));
         assert_eq!(item.context.as_deref(), Some("Harbour Tales #2"));
+        assert_eq!(item.credits.narrator.as_deref(), Some("Tomás Reyes"));
+        assert_eq!(item.credits.series.as_deref(), Some("Harbour Tales"));
+        assert_eq!(item.credits.part.as_deref(), Some("2"));
         assert_eq!(item.art, Some(ArtRef("li1".into())));
         assert_eq!(progress_ms, Some(110_000));
         let Playback::Playing {
@@ -455,5 +542,20 @@ mod tests {
         assert_eq!(item.title, "Episode 9: Fog");
         assert_eq!(item.subtitle.as_deref(), Some("Shipping Forecasts"));
         assert_eq!(item.art, None);
+    }
+
+    #[test]
+    fn the_episode_number_and_date_come_from_the_item() {
+        let item = json!({"media": {"episodes": [
+            {"id": "ep8", "episode": "8", "publishedAt": 1},
+            {"id": "ep9", "episode": "9", "publishedAt": 1_797_552_000_000_i64}
+        ]}});
+        assert_eq!(
+            episode_facts(&item, "ep9"),
+            (Some("9".into()), Some("2026-12-18".into()))
+        );
+        assert_eq!(episode_facts(&item, "nope"), (None, None));
+        assert_eq!(ymd(0), "1970-01-01");
+        assert_eq!(ymd(11_016), "2000-02-29");
     }
 }

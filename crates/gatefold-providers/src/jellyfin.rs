@@ -180,7 +180,8 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
             };
             (MediaKind::TvEpisode, s(i, "SeriesName"), se)
         }
-        "AudioBook" | "PodcastEpisode" => (MediaKind::PodcastEpisode, artists, s(i, "Album")),
+        "AudioBook" => (MediaKind::Audiobook, artists, s(i, "Album")),
+        "PodcastEpisode" => (MediaKind::PodcastEpisode, artists, s(i, "Album")),
         _ => (MediaKind::Other, None, None),
     };
     Some(MediaItem {
@@ -190,6 +191,7 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
         subtitle,
         context,
         duration_ms: ticks_ms(i.get("RunTimeTicks").and_then(Value::as_i64)),
+        credits: Default::default(),
         art: art(i),
     })
 }

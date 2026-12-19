@@ -7,9 +7,10 @@ use gatefold_core::SceneInfo;
 use gatefold_panel::{IndexedFrame, PanelProfile};
 use gatefold_providers::{MediaItem, MediaKind};
 use gatefold_render::nowplaying::{self, ArtTone, Scene, Track};
+use gatefold_render::spoken::{self, Spoken};
 
 use crate::accounts::NowPlaying;
-use crate::store::{Layout, Settings};
+use crate::store::{AudiobookLayout, Layout, PodcastLayout, Settings};
 
 /// After the refresh time, this much more time for the art and the drawing
 /// before an anticipated refresh.
@@ -23,11 +24,25 @@ fn is_music(item: &MediaItem) -> bool {
     matches!(item.kind, MediaKind::Track | MediaKind::Other)
 }
 
+/// Music, audiobooks and podcasts have scenes. Films and TV do not yet.
+fn has_scene(item: &MediaItem) -> bool {
+    is_music(item) || matches!(item.kind, MediaKind::Audiobook | MediaKind::PodcastEpisode)
+}
+
+/// The layout of the scene for this item, as a word for the key.
+fn layout_of(item: &MediaItem, settings: &Settings) -> String {
+    match item.kind {
+        MediaKind::Audiobook => format!("{:?}", settings.now_playing.audiobook),
+        MediaKind::PodcastEpisode => format!("{:?}", settings.now_playing.podcast),
+        _ => format!("{:?}", settings.layout),
+    }
+}
+
 fn item_key(account: &str, item: &MediaItem, paused: bool, settings: &Settings) -> String {
     format!(
-        "{account}\u{1f}{}\u{1f}{paused}\u{1f}{:?}\u{1f}{:?}\u{1f}{}",
+        "{account}\u{1f}{}\u{1f}{paused}\u{1f}{}\u{1f}{:?}\u{1f}{}",
         item.id,
-        settings.layout,
+        layout_of(item, settings),
         settings.orientation,
         item.art.is_some(),
     )
@@ -38,8 +53,8 @@ fn item_key(account: &str, item: &MediaItem, paused: bool, settings: &Settings) 
 /// orientation. Up next is not part of the key: a change to up next alone
 /// never causes a refresh (plan §5.3).
 ///
-/// Only music has layouts now. For podcasts, films and TV, the result is
-/// `None`, so the panel keeps the photos until their layouts come.
+/// Music, audiobooks and podcasts have layouts. For films and TV, the
+/// result is `None`, so the panel keeps the photos until their layouts come.
 ///
 /// With anticipation on, the result also has the key of the next track and
 /// the time to start its refresh: the refresh time of the panel, plus a
@@ -49,10 +64,11 @@ pub fn info(
     settings: &Settings,
     profile: &PanelProfile,
 ) -> Option<SceneInfo> {
-    let np = np.filter(|n| is_music(&n.item))?;
+    let np = np.filter(|n| has_scene(&n.item))?;
     let key = item_key(&np.account, &np.item, np.paused, settings);
     let next = (|| {
-        if !settings.now_playing.anticipate || np.paused {
+        // Only music changes often enough for anticipation.
+        if !settings.now_playing.anticipate || np.paused || !is_music(&np.item) {
             return None;
         }
         let next = np.up_next.first().filter(|i| is_music(i))?;
@@ -135,6 +151,41 @@ pub fn render(
         }
         None => ArtTone::default(),
     };
+    let orientation = settings.orientation.render();
+    let kind = match np.item.kind {
+        MediaKind::Audiobook => Some(spoken::Kind::Audiobook),
+        MediaKind::PodcastEpisode => Some(spoken::Kind::Podcast),
+        _ => None,
+    };
+    if let Some(kind) = kind {
+        let i = &np.item;
+        let c = &i.credits;
+        let s = Spoken {
+            kind,
+            title: i.title.clone(),
+            by: i.subtitle.clone(),
+            narrator: c.narrator.clone(),
+            series: c.series.clone(),
+            part: c.part.clone(),
+            episode: c.episode.clone(),
+            published: c.published.clone(),
+            publisher: c.publisher.clone(),
+            art,
+            service: np.provider_name.to_string(),
+            paused: np.paused,
+        };
+        let layout = match kind {
+            spoken::Kind::Audiobook => match settings.now_playing.audiobook {
+                AudiobookLayout::Listing => spoken::Layout::Listing,
+                AudiobookLayout::Shelf => spoken::Layout::Shelf,
+            },
+            spoken::Kind::Podcast => match settings.now_playing.podcast {
+                PodcastLayout::Ticket => spoken::Layout::Ticket,
+                PodcastLayout::Listing => spoken::Layout::Listing,
+            },
+        };
+        return Ok(spoken::render(&s, layout, profile, orientation, tone));
+    }
     let scene = Scene {
         now: track(&np.item),
         next: np.up_next.first().map(track),
@@ -147,7 +198,7 @@ pub fn render(
         &scene,
         layout(settings.layout),
         profile,
-        settings.orientation.render(),
+        orientation,
         tone,
     ))
 }
@@ -166,6 +217,7 @@ mod tests {
             subtitle: None,
             context: None,
             duration_ms: Some(ms),
+            credits: Default::default(),
             art: None,
         }
     }

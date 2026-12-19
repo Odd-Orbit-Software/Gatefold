@@ -142,6 +142,7 @@ pub(crate) fn media_item(m: &Value) -> Option<MediaItem> {
         subtitle,
         context,
         duration_ms: m.get("duration").and_then(Value::as_u64),
+        credits: Default::default(),
         art: art.map(ArtRef),
     })
 }

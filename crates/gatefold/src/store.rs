@@ -197,12 +197,36 @@ pub struct NowPlayingConfig {
     /// Start the refresh of the next track before the current track ends,
     /// so that the refresh completes when the next track starts.
     pub anticipate: bool,
+    /// The layout for audiobooks.
+    pub audiobook: AudiobookLayout,
+    /// The layout for podcast episodes.
+    pub podcast: PodcastLayout,
 }
 
 impl Default for NowPlayingConfig {
     fn default() -> Self {
-        Self { anticipate: true }
+        Self {
+            anticipate: true,
+            audiobook: AudiobookLayout::default(),
+            podcast: PodcastLayout::default(),
+        }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum AudiobookLayout {
+    #[default]
+    Listing,
+    Shelf,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum PodcastLayout {
+    #[default]
+    Ticket,
+    Listing,
 }
 
 impl Settings {

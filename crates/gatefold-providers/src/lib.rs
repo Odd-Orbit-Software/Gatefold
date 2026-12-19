@@ -101,9 +101,43 @@ pub struct MediaItem {
     /// Album, "S2 · E5" or the year.
     pub context: Option<String>,
     pub duration_ms: Option<u64>,
+    /// More credits for the spoken-word scenes. Empty for music.
+    #[serde(default, skip_serializing_if = "Credits::is_empty")]
+    pub credits: Credits,
     /// Where to get the art. Only the provider can read it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub art: Option<ArtRef>,
+}
+
+/// The credits of an audiobook or a podcast episode, where the service
+/// gives them. Gatefold does not guess a missing value.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Credits {
+    /// The reader of an audiobook.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub narrator: Option<String>,
+    /// The name of the series of a book.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
+    /// The position in the series, as the service writes it: "2", "2.5".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
+    /// The number of a podcast episode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub episode: Option<String>,
+    /// The release date of a podcast episode: YYYY-MM-DD.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub published: Option<String>,
+    /// The publisher or the author of a podcast.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub publisher: Option<String>,
+}
+
+impl Credits {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// A reference to art. For self-hosted servers this is a path that needs the
@@ -113,6 +147,8 @@ pub struct ArtRef(pub String);
 
 /// What an account plays now.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+// One value at a time, for a short time: the size does not matter.
+#[allow(clippy::large_enum_variant)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Playback {
     Idle,

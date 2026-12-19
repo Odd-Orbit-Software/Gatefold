@@ -17,6 +17,7 @@ pub mod dither;
 pub mod fit;
 pub mod ink;
 pub mod nowplaying;
+pub mod spoken;
 pub mod text;
 pub mod tone;
 

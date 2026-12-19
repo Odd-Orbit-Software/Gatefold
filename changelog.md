@@ -4,6 +4,28 @@
 
 ### Added
 
+- Layouts for audiobooks and podcast episodes, in landscape and portrait
+  (`gatefold-render/src/spoken.rs`).
+  - Audiobooks: Listing (default) and Off the shelf. Podcasts: Admit One
+    (default) and Listing. The owner selected them from two impeccable
+    rounds of three structures each.
+  - New settings `now_playing.audiobook` and `now_playing.podcast`, with a
+    group in Settings.
+  - `MediaItem` has a new `credits` field: narrator, series, part, episode
+    number, release date and publisher. Audiobookshelf gives the narrator
+    and the series. It gives the episode number and the date from
+    `/api/items/:id`, with one request for each new episode. Spotify gives
+    the publisher and the date of an episode.
+  - Jellyfin `AudioBook` items are now of the kind `audiobook`, not
+    `podcast_episode`.
+  - Anticipation stays for music only.
+  - Desktop checks: the workspace tests (three new tests), clippy and the
+    web build pass. Previews of the four layout sets in both orientations,
+    with long titles, a pause, missing credits and no art. On the local
+    server with Audiobookshelf 2.39.0, a book with a narrator and a series
+    shows the Listing. A change to Off the shelf in the settings refreshes
+    the frame.
+
 - Audiobookshelf service (audiobooks and podcasts).
   - Login with the server address, username and password. Admin rights are
     not necessary. Gatefold keeps the refresh token, encrypted, and saves
@@ -12,8 +34,7 @@
   - Gatefold reads `/api/me/listening-sessions` and `/api/session/:id`. A
     sync older than 45 s is a pause. An open session with no sync for
     2 hours is a stopped player.
-  - The new media kind `audiobook`. Audiobooks and podcasts keep the
-    photos until their layouts come.
+  - The new media kind `audiobook`.
   - Desktop checks with Audiobookshelf 2.39.0 in Docker and a user without
     admin rights. They were a wrong password, a link, play, a pause after
     50 s, a restart with the saved token and a close. Two unit tests.

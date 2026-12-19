@@ -1,6 +1,6 @@
 // Settings: frame, slideshow, refresh speed, layout, colour, password.
 
-import { api, type DitherMode, type Layout, type Orientation, type Settings, type Speed } from './api';
+import { api, type AudiobookLayout, type DitherMode, type Layout, type Orientation, type PodcastLayout, type Settings, type Speed } from './api';
 import { data, setSettings, stopLive } from './data';
 import { h, replace, svg, type Child } from './dom';
 import { DITHER, SPEEDS, intervalText, plural } from './format';
@@ -38,6 +38,57 @@ const LAYOUTS: { value: Layout; name: string; desc: string; art: string }[] = [
     art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#262a33"/><rect x="0" y="0" width="80" height="60" fill="#2747b3" opacity="0.25"/><rect x="25" y="6" width="30" height="30" fill="#e6c02a"/><rect x="28" y="9" width="24" height="24" fill="#c3312d" opacity="0.6"/><rect x="22" y="42" width="36" height="4" fill="#fff"/><rect x="28" y="49" width="24" height="2.5" fill="#fff" opacity="0.7"/></svg>`,
   },
 ];
+
+const LISTING_ART = (slab: string) =>
+  `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="4" y="4" width="40" height="40" fill="#2747b3"/><rect x="48" y="4" width="28" height="6" fill="${slab}"/><rect x="48" y="14" width="26" height="6" fill="#141414"/><rect x="48" y="23" width="18" height="6" fill="#141414"/><rect x="48" y="33" width="28" height="1.5" fill="#141414"/><rect x="48" y="37" width="20" height="3" fill="#141414"/><rect y="49" width="80" height="11" fill="#141414"/><rect x="4" y="52" width="16" height="4" fill="#fff"/></svg>`;
+
+/** Small drawings of the spoken-word layouts. */
+const AUDIOBOOK_LAYOUTS: { value: AudiobookLayout; name: string; desc: string; art: string }[] = [
+  {
+    value: 'listing',
+    name: 'Listing',
+    desc: 'A radio-guide listing: the series and part, a large title, then who reads it and who wrote it.',
+    art: LISTING_ART('#c3312d'),
+  },
+  {
+    value: 'shelf',
+    name: 'Off the shelf',
+    desc: 'The book out of its shelf, with the title on its spine and its number in the series.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2c7a41"/><rect x="2" y="10" width="4" height="38" fill="#141414"/><rect x="7" y="12" width="4" height="36" fill="#141414"/><rect x="13" y="14" width="34" height="34" fill="#2747b3"/><rect x="49" y="4" width="8" height="44" fill="#fff" stroke="#141414" stroke-width="0.6"/><rect x="49" y="40" width="8" height="8" fill="#e6c02a"/><rect x="60" y="8" width="4" height="40" fill="#141414"/><rect x="65" y="12" width="4" height="36" fill="#141414"/><rect x="70" y="6" width="4" height="42" fill="#141414"/><rect y="48" width="80" height="2" fill="#141414"/><rect x="13" y="53" width="20" height="3" fill="#fff"/><rect x="56" y="53" width="18" height="2.5" fill="#fff"/></svg>`,
+  },
+];
+
+const PODCAST_LAYOUTS: { value: PodcastLayout; name: string; desc: string; art: string }[] = [
+  {
+    value: 'ticket',
+    name: 'Admit One',
+    desc: 'An admission ticket. The stub shows the episode number, or the date when the show has no numbers.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#e6c02a"/><rect x="4" y="6" width="72" height="48" fill="#fff" stroke="#141414" stroke-width="1"/><path d="M24 8 V52" stroke="#141414" stroke-width="1" stroke-dasharray="2 2"/><rect x="9" y="20" width="10" height="16" fill="#141414"/><rect x="28" y="10" width="20" height="20" fill="#2c7a41"/><rect x="51" y="12" width="20" height="5" fill="#141414"/><rect x="28" y="36" width="40" height="6" fill="#141414"/><rect x="28" y="46" width="44" height="1" fill="#141414"/></svg>`,
+  },
+  {
+    value: 'listing',
+    name: 'Listing',
+    desc: 'The same listing as for audiobooks: the show and the episode number, a large title, the publisher and the date.',
+    art: LISTING_ART('#2747b3'),
+  },
+];
+
+function layoutChoice<T extends string>(name: string, label: string, opts: { value: T; name: string; desc: string; art: string }[], current: T, onChange: (v: T) => void): HTMLElement {
+  return h(
+    'div',
+    { class: 'layouts', role: 'radiogroup', 'aria-label': label },
+    opts.map(l =>
+      h(
+        'label',
+        { class: 'layout-opt' },
+        h('input', { type: 'radio', name, value: l.value, checked: current === l.value, onchange: () => onChange(l.value) }),
+        svg(l.art),
+        h('span', { class: 'name' }, l.name, svg(icons.check, 'check')),
+        h('span', { class: 'desc' }, l.desc),
+      ),
+    ),
+  );
+}
 
 function group(title: string, help: Child): { el: HTMLElement; body: HTMLElement; saved: () => void } {
   const heading = h('h2', null, title);
@@ -240,6 +291,13 @@ export function settingsScreen(): Screen {
       ),
     );
 
+    // Spoken word
+    const spoken = group('Audiobook and podcast layout', 'What the frame shows for audiobooks and podcast episodes.');
+    spoken.body.append(
+      field('Audiobooks', layoutChoice('layout-audiobook', 'Audiobook layout', AUDIOBOOK_LAYOUTS, s.now_playing.audiobook, v => void save({ now_playing: { audiobook: v } }, spoken))),
+      field('Podcasts', layoutChoice('layout-podcast', 'Podcast layout', PODCAST_LAYOUTS, s.now_playing.podcast, v => void save({ now_playing: { podcast: v } }, spoken))),
+    );
+
     // Colour
     const colour = group('Photo colour', 'The panel has six inks. This method mixes them into the colours of your photos.');
     colour.body.append(
@@ -259,7 +317,7 @@ export function settingsScreen(): Screen {
       h('p', { class: 'help small mute' }, 'You can also set the method for one photo, on its page.'),
     );
 
-    replace(live, frame.el, show.el, speed.el, layout.el, colour.el);
+    replace(live, frame.el, show.el, speed.el, layout.el, spoken.el, colour.el);
   }
 
   function renderFixed(): void {

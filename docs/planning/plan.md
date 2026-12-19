@@ -409,7 +409,9 @@ The panel test is next.
 - Podcast episodes (Spotify, Audiobookshelf) have their own layout.
 - Audiobooks have their own layout. Audiobookshelf is a new service, after
   the current services. Status: the service is done (2026-12-19). The
-  layouts are open.
+  layouts are done (2026-12-19): Listing and Off the shelf for audiobooks,
+  Admit One and Listing for podcasts, in `gatefold-render/src/spoken.rs`.
+  Film and TV are next.
 - Each of these layouts has a landscape and a portrait version.
 - The design of these layouts comes after the music panel test.
 

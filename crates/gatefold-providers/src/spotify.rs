@@ -15,7 +15,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    ArtRef, CopyValue, Field, Input, LinkStep, Linked, MediaItem, MediaKind, Playback,
+    ArtRef, CopyValue, Credits, Field, Input, LinkStep, Linked, MediaItem, MediaKind, Playback,
     ProviderError, ProviderKind, Result, StepResult, check_status, field, random_hex,
 };
 
@@ -205,6 +205,13 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
             subtitle: s("/show/name"),
             context: s("/show/publisher"),
             duration_ms,
+            credits: Credits {
+                publisher: s("/show/publisher"),
+                // "2026-12-18". A date with a lower precision ("2026") is
+                // not a day, so the ticket does not show it.
+                published: s("/release_date").filter(|d| d.len() == 10),
+                ..Default::default()
+            },
             art: largest(i.get("images")).or_else(|| largest(i.pointer("/show/images"))),
         },
         _ => MediaItem {
@@ -223,6 +230,7 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
                 .filter(|a| !a.is_empty()),
             context: s("/album/name"),
             duration_ms,
+            credits: Default::default(),
             art: largest(i.pointer("/album/images")),
         },
     })

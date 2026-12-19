@@ -80,8 +80,9 @@ Audiobookshelf, Gatefold keeps a token only.
 - Audiobookshelf has no queue, so NEXT and THEN do not show.
 - The token of an Audiobookshelf login ends after 30 days without use. If
   the frame is off for longer, link the account again.
-- Until the layouts for audiobooks and podcasts come, the frame shows
-  photos for them.
+- Gatefold reads the narrator and the series of a book. For a podcast
+  episode, it reads the episode number and the date with one more request
+  for each new episode.
 
 ### If the frame cannot find the server
 
@@ -151,8 +152,28 @@ Each layout has a landscape version and a portrait version.
 - Each now-playing refresh uses the now-playing speed (default 78).
 - The frame shows only the service name, for example "Navidrome". It never
   shows the account name.
-- In this release, only music has layouts. For podcasts, films and TV, the
-  frame continues to show photos.
+- In this release, films and TV have no layouts. For them, the frame
+  continues to show photos.
+
+### Audiobooks and podcasts
+
+Audiobooks and podcast episodes have their own layouts. Select them in
+**Settings → Audiobook and podcast layout**.
+
+| Layout | For | What it shows |
+|---|---|---|
+| **Listing** | Audiobooks and podcasts | A radio-guide listing. The cover is at the left. A slab of one ink from the cover shows the series and the part, or the show and the episode number. The title is in very large capitals. Under it are READ BY and WRITTEN BY, or FROM and OUT. |
+| **Off the shelf** | Audiobooks | The book is out of its shelf. The title reads down its spine. The number in the series is at the foot of the spine. |
+| **Admit One** | Podcasts | An admission ticket. The stub shows the episode number. If the show has no numbers, the stub shows the date. |
+
+- The default for audiobooks is Listing. The default for podcasts is
+  Admit One.
+- The frame shows only the credits that the service gives. Spotify gives
+  the publisher and the date of an episode, but no episode number.
+  Audiobookshelf gives the narrator, the series and the episode number.
+- A pause shows the word PAUSED.
+- Gatefold does not start the refresh of the next item early for
+  audiobooks and podcasts.
 
 ## Refresh speed
 
