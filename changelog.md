@@ -71,6 +71,9 @@
   - Secrets are in `secrets.bin`, encrypted with XChaCha20-Poly1305.
   - The Now screen shows the account that has the frame, with the art.
     The panel shows photos until the now-playing layouts come.
+  - When the frame cannot find the name of a server, the login step says
+    so and tells you what to change. Each login step that fails goes to
+    the service log.
 - Warm and cold refresh times in the panel profile, and
   `PanelProfile::expected_refresh`. A refresh within 20 s after the previous
   refresh uses the warm time. `gatefold panel info` shows the two times. The

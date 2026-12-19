@@ -68,6 +68,28 @@ Gatefold keeps the passwords and tokens encrypted on the frame
 logins need it for each request. For Jellyfin, Plex and Spotify, Gatefold
 keeps a token only.
 
+### If the frame cannot find the server
+
+The frame uses the DNS server that your router gives it. Some routers
+drop a DNS answer that points to a local address, such as `192.168.1.20`.
+This protection is "DNS rebinding protection". A name like
+`music.example.org` can then work on your laptop and not on the frame.
+
+Do one of these steps:
+
+- Add the name to the DNS of your router, or add an exception for your
+  domain.
+- Set a different DNS server on the frame. For example, with
+  NetworkManager:
+
+  ```sh
+  sudo nmcli con mod "CONNECTION" ipv4.dns "9.9.9.9 149.112.112.112" ipv4.ignore-auto-dns yes
+  sudo nmcli dev reapply wlan0
+  ```
+
+The service log (`journalctl -u gatefold`) shows each login step that
+fails.
+
 ## The crate
 
 When two accounts play at the same time, the record nearer the front of the

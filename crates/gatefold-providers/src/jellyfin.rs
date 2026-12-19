@@ -305,9 +305,9 @@ impl Flow {
         {
             Ok(r) => r,
             Err(e) => {
-                return again(&format!(
-                    "Gatefold cannot connect to the server: {}",
-                    ProviderError::from(e)
+                return again(&crate::connect_message(
+                    &url,
+                    &ProviderError::from(e).to_string(),
                 ));
             }
         };

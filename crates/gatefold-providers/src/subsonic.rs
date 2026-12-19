@@ -276,7 +276,7 @@ impl Flow {
                 return again("The server refused this username or password.");
             }
             Err(ProviderError::Network(e)) => {
-                return again(&format!("Gatefold cannot connect to the server: {e}"));
+                return again(&crate::connect_message(&url, &e));
             }
             Err(e) => return again(&format!("{e}.")),
         }

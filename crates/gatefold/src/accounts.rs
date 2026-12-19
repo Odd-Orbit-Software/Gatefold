@@ -707,10 +707,12 @@ impl Accounts {
         else {
             return Err("This login is too old. Start again.".into());
         };
+        let service = entry.flow.kind().name();
         let result = entry.flow.step(input).await;
         let result = match result {
             Ok(r) => r,
             Err(e) => {
+                tracing::warn!("{service} login stopped: {e}");
                 flows.remove(flow_id);
                 return Err(sentence(&e.to_string()));
             }
@@ -721,11 +723,15 @@ impl Accounts {
                 step,
                 error: None,
             }),
-            StepResult::Retry(step, msg) => Ok(StepReply::Step {
-                flow: flow_id.into(),
-                step,
-                error: Some(msg),
-            }),
+            StepResult::Retry(step, msg) => {
+                // The messages never hold what the owner typed.
+                tracing::info!("{service} login step refused: {msg}");
+                Ok(StepReply::Step {
+                    flow: flow_id.into(),
+                    step,
+                    error: Some(msg),
+                })
+            }
             StepResult::Linked(linked) => {
                 let entry = flows.remove(flow_id).expect("flow");
                 drop(flows);

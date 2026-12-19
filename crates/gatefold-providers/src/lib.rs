@@ -482,6 +482,28 @@ pub fn normalise_server_url(raw: &str) -> Result<String, String> {
     Ok(u.as_str().trim_end_matches('/').to_string())
 }
 
+/// The message for a login step that cannot connect to a server.
+/// A name that does not resolve gets its own message, because the
+/// usual cause is the network of the frame, not the server.
+pub(crate) fn connect_message(url: &str, err: &str) -> String {
+    let host = url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_else(|| url.to_string());
+    let lower = err.to_ascii_lowercase();
+    if lower.contains("dns error") || lower.contains("failed to lookup address") {
+        return format!(
+            "The frame cannot find {host}. The DNS server of the frame has no address for this name. \
+             Some routers remove an answer that points to a local address. \
+             Add the name to the DNS of your router, or set a different DNS server on the frame."
+        );
+    }
+    if lower.contains("certificate") {
+        return format!("The frame does not trust the certificate of {host}: {err}");
+    }
+    format!("Gatefold cannot connect to {host}: {err}")
+}
+
 /// Random bytes as lowercase hex.
 pub(crate) fn random_hex(bytes: usize) -> String {
     let mut b = vec![0u8; bytes];
@@ -496,6 +518,20 @@ pub(crate) fn ticks_ms(t: Option<i64>) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_name_that_does_not_resolve_gets_a_clear_message() {
+        let m = super::connect_message(
+            "https://navidrome.example.org",
+            "error sending request: client error (Connect): dns error: failed to lookup address information: Name or service not known",
+        );
+        assert!(
+            m.starts_with("The frame cannot find navidrome.example.org."),
+            "{m}"
+        );
+        let m = super::connect_message("http://10.0.0.2:4533", "connection refused");
+        assert_eq!(m, "Gatefold cannot connect to 10.0.0.2: connection refused");
+    }
+
     use super::*;
 
     #[test]
