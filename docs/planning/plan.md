@@ -1,163 +1,193 @@
 # Gatefold plan
 
-Drafted 2026-12-18. Agreed decisions are in §10. Open questions are in §11.
+We wrote the first draft on 2026-12-18. The agreed decisions are in §10. The
+open questions are in §11.
 
-## 1. What it is
+## 1. What Gatefold is
 
-A photo frame that turns into a record sleeve or film poster. It has two modes:
+Gatefold is a photo frame that changes into a record sleeve or a film poster.
+It has two modes:
 
-- **Photos (idle):** cycle through photos uploaded from the web UI.
-- **Now playing:** when a linked account is playing something, show it:
-  - **Music:** album art, artist, title and album, plus "up next" where the
-    service provides it.
-  - **Video (Jellyfin, Plex):** the poster, the title, and series, season and
-    episode for TV, plus up next where available.
+- **Photos (idle):** Gatefold shows the photos that the owner uploads from the
+  web UI, one after another.
+- **Now playing:** when a linked account plays an item, Gatefold shows the
+  item:
+  - **Music:** the album art, artist, title and album. When the service gives
+    the next item, Gatefold also shows "up next".
+  - **Video (Jellyfin, Plex):** the poster and the title. For TV, Gatefold also
+    shows the series, season and episode, and up next when available.
 
-The owner links any number of accounts, including several from the same
-service (two Spotify users, two Navidrome servers). They drag the accounts into
-priority order. The highest-priority account that is playing wins the screen.
+The owner can link many accounts, also from the same service (for example two
+Spotify users or two Navidrome servers). The owner drags the accounts into
+priority order. The account with the highest priority that plays an item receives
+the screen.
 
-**Audience:** a public Odd Orbit release for makers, tinkerers and developers,
-not the general public. That means:
-- **Documentation:** clear docs and a simulator that runs on a desktop.
-- **Automation and contributions:** a documented JSON API, a provider
-  interface contributors can implement, and panel profiles so other Inky sizes
-  can be added.
-- **Polish:** the UI can assume some technical comfort. For example, creating
-  a Spotify app is acceptable.
+**Audience:** Gatefold is a public Odd Orbit release for makers, tinkerers and
+developers. It is not for the general public. This has these results:
 
-It deliberately does much less than Paperphase: no layout editor, plugins,
+- **Documentation:** clear documents, and a simulator that runs on a desktop
+  computer.
+- **Automation and contributions:**
+  - a documented JSON API
+  - a provider interface that contributors can implement
+  - panel profiles, so that contributors can add other Inky sizes
+- **UI:** the UI can expect some technical knowledge. For example, the owner
+  must make a Spotify app.
+
+Gatefold does much less than Paperphase. It has no layout editor, plugins,
 pages or components.
 
 ## 2. Hardware and its limits
 
-The owner's board is a **pre-November-2025 13.3" Inky Impression (side-mounted
-buttons)**. Pimoroni's driver tables list only Spectra 6 variants for the 13.3"
-(EEPROM display IDs 21 and 27, both "Spectra 6 13.3 1600 x 1200 (EL133UF1)").
-No 7-colour 13.3" exists, so the panel is assumed to be Spectra 6. Milestone 0
-records the actual EEPROM ID (21 or 27) to confirm this.
+The owner's board is a **2025-edition 13.3" Inky Impression with side
+buttons**. Pimoroni moved the buttons to the rear in November 2025, so the
+owner's board is from before that change.
+
+We read its EEPROM on 2026-12-18. The values:
+
+- width 1600, height 1200, colour 6, PCB variant 100
+- **`display_variant` 21: "Spectra 6 13.3 1600 x 1200 (EL133UF1)"**
+- written on 2025-08-15
+
+The Pimoroni tables also list ID 27 for the same panel ("AC"). The Gatefold
+13.3" profile accepts the two IDs.
 
 | | |
 |---|---|
-| Panel | Inky Impression 13.3", E Ink Spectra 6, EL133UF1 controller (two controllers, one per half) |
+| Panel | Inky Impression 13.3", E Ink Spectra 6, EL133UF1 controller (two controllers, one for each half) |
 | Resolution | 1600 × 1200 (4:3). Landscape and portrait |
 | Colours | 6: black, white, yellow, red, blue, green (driver codes 0, 1, 2, 3, 5, 6) |
-| Refresh | ~12 s panel time; Pimoroni quotes 20–35 s per real-world cycle. No partial refresh used |
-| Board | Raspberry Pi Zero 2 W, 512 MB RAM |
-| Buttons | 4 (A–D). Pins to confirm on this board: BCM 16 is the 13.3"'s second chip select, so the older button map (5, 6, 16, 24) can't be right here |
+| Refresh | Measured on the owner's Pi: 28.1 s for one full `show()` (reset, init, ~1 MB SPI at 10 MHz, refresh). CPU temperature: 34 °C. Pimoroni gives ~12 s panel time at 25–50 °C. Gatefold does not use partial refresh |
+| Board | Raspberry Pi Zero 2 W, 512 MB RAM (415 MB available) |
+| Buttons | 4, active-low, with pull-ups. Measured on 2026-12-19: **A = BCM 5, B = BCM 6, C = BCM 25, D = BCM 24**. The older Inky map (5, 6, 16, 24) does not apply, because BCM 16 is the second chip select of the 13.3" |
 
-A **panel profile** (`width`, `height`, `palette` as measured colours plus
-driver codes, `typical_refresh`, `driver`, button pins) is chosen at startup
-from the EEPROM display ID, with a manual override in settings. The renderer,
-ditherer, frame format and refresh policy read everything from the profile.
-Gatefold ships the 13.3" profile. Other Inky panels (7.3" Spectra 6, older
-7-colour boards) are left for contributors, because each needs its own
-controller driver.
+### Panel profile
 
-What follows from this:
+A **panel profile** contains these values:
 
-- **Every change costs a full refresh of about 30 s.** The screen is a
-  slideshow of states, not a live display. Rapid skipping must collapse into
-  one refresh of the latest state (see §5.3).
-- **Image quality depends on dithering.** Six colours need good error diffusion
-  against the panel's *measured* colours, not the nominal RGB values. This is
-  the biggest quality factor and gets its own milestone.
-- **RAM is tight.** Phone photos are 12–48 MP. Process each photo once, at
-  upload time, into ready-to-display frames, so the slideshow just streams a
-  stored buffer. Photos are processed one at a time, in a queue.
+- `width` and `height`
+- `palette`: the measured colours and the driver codes
+- `typical_refresh`
+- `driver`
+- the button pins
+
+At start-up, Gatefold selects the profile from the EEPROM field
+`display_variant`. The owner can select a different profile in the settings. The renderer, the ditherer, the
+frame format and the refresh rules read all their values from the profile.
+
+The first release includes only the 13.3" profile. Each other Inky panel
+(7.3" Spectra 6, older 7-colour boards) needs its own controller driver.
+Contributors can add these panels.
+
+### Results of these limits
+
+- **Each change costs a full refresh of approximately 30 s.** The screen shows
+  a series of states. It is not a live screen. When the owner skips tracks
+  quickly, Gatefold must combine the skips into one refresh of the latest
+  state (§5.3).
+- **Image quality depends on the dithering.** Six colours need good error
+  diffusion against the *measured* colours of the panel, not the nominal RGB
+  values. This has the largest effect on quality, so it has its own milestone.
+- **There is little RAM.** Phone photos have 12–48 MP. Gatefold processes each
+  photo one time, at upload. It makes frames that are ready for the panel, so
+  the slideshow only reads a stored buffer. Gatefold processes one photo at a
+  time, in a queue.
 
 ## 3. Architecture
 
-Same stack as Paperphase so knowledge and tooling carry over: a single Rust
-binary (axum + tokio), a small embedded TypeScript web UI, and a systemd unit
-on Raspberry Pi OS Lite.
+Gatefold uses the same stack as Paperphase, so we can use the same knowledge
+and tools:
 
-```
-┌───────────────────────── gatefold (one process) ──────────────────────────┐
-│                                                                           │
-│  Web UI + JSON API (axum)        Providers (one task per account)         │
-│   ├ Photos: upload/delete         ├ spotify   ├ subsonic  ├ jellyfin      │
-│   ├ Services: link, reorder       ├ plex      └ lastfm / listenbrainz     │
-│   ├ Now: preview of panel                │ Playback                       │
-│   └ Settings                             ▼                                │
-│                                 Arbiter (priority + grace rules)          │
-│  Photo pipeline (queued)                 │ desired Scene                  │
-│   upload → decode → orient               ▼                                │
-│   → crop/fit → dither → frames  Scene renderer (layout, fonts, dither)    │
-│                                          │ indexed frame (from profile)   │
-│                                          ▼                                │
-│                                 Display worker (coalescing, timing)       │
-│                                   ├ el133uf1 driver (Rust, Pi)            │
-│                                   └ simulator (PNG, desktop)              │
-└───────────────────────────────────────────────────────────────────────────┘
-```
+- one Rust binary (axum + tokio)
+- a small TypeScript web UI, embedded in the binary
+- a systemd unit on Raspberry Pi OS Lite
+
+[architecture.md](architecture.md) gives the full design: components, data
+flow, interfaces, storage, API, memory budget, build and tests.
 
 ### Crates
 
-- `gatefold`: binary, HTTP server, scheduler, providers, display worker.
-- `gatefold-render`: layout, text (fontdue), resizing, palette and dithering.
-  It is pure, with no I/O, so it can be tested on the desktop and in the browser preview.
-- `gatefold-core`: state types, the priority arbiter, config and storage.
+- `gatefold`: the binary, the HTTP server, the workers and the embedded UI.
+- `gatefold-core`: shared types, the Director (the state machine that selects
+  the account and controls the timing), settings and storage.
+- `gatefold-providers`: the `Provider` and login-flow traits, and all music and
+  video services.
+- `gatefold-render`: layout, text (fontdue), scaling, palette and dithering.
+  This crate does no I/O, so we can test it on a desktop computer.
 - `gatefold-panel`: panel profiles, EEPROM detection and controller drivers
-  (`spidev` + `gpiocdev`, I²C for the EEPROM). It is a separate crate so the
-  driver can be tested on its own and reused.
+  (`spidev` + `gpiocdev`, I²C for the EEPROM). It is a separate crate, so we
+  can test the driver alone and use it again in other projects.
 
-### Display driver: native Rust
+### Panel driver: native Rust
 
-Porting Pimoroni's `inky_el133uf1.py` (MIT) is a small job, estimated at about
-300–400 lines of Rust and 1–2 days, most of it spent testing on the hardware.
-Gatefold does all the image work itself, so the port is only the hardware
-sequence:
+We will port the Pimoroni driver `inky_el133uf1.py` (MIT) to Rust. We estimate
+300–400 lines of Rust and 1–2 days. Most of this time is tests on the hardware.
+Gatefold does all the image work itself, so the port contains only the
+hardware sequence:
 
-- **SPI:** `/dev/spidev0.0` at 10 MHz. The two controllers are selected by
-  GPIO-driven chip selects (BCM 26 = left half, BCM 16 = right half), not by
-  the hardware CE line.
+- **SPI:** `/dev/spidev0.0` at 10 MHz. Two GPIO chip selects select the two
+  controllers: BCM 26 for the left half and BCM 16 for the right half. The
+  driver does not use the hardware CE line.
 - **GPIO:**
   - reset: BCM 27
   - DC (command/data): BCM 22
   - busy: BCM 17, active-low, with pull-up
-- **Init:** reset, then a fixed list of about 21 register writes, each sent to
-  CS0, CS1 or both. The bytes are copied verbatim from the Pimoroni driver,
-  with attribution.
-- **Frame:** rotate the 1600 × 1200 index buffer to the panel's 1200 wide ×
-  1600 tall orientation. Split it into two 600-column halves, packed at 4 bpp
-  (two pixels per byte, high nibble first), about 480 KB per controller.
-- **Refresh:** send DTM (0x10) to each half, then PON (0x04), wait for busy,
-  DRF (0x12), wait up to 65 s for busy to clear, then POF (0x02).
-- **EEPROM:** I²C address 0x50, 29-byte struct (`<HHBBB22p`). The display
-  variant is byte 6.
+- **Init:** a reset, then a constant list of approximately 21 register writes. The
+  driver sends each write to CS0, CS1 or the two. We copy the bytes exactly
+  from the Pimoroni driver, with attribution.
+- **Frame:**
+  1. Turn the 1600 × 1200 index buffer to the panel orientation (1200 wide ×
+     1600 tall).
+  2. Divide it into two halves of 600 columns.
+  3. Pack each half at 4 bpp (two pixels in each byte, high nibble first). Each
+     controller receives approximately 480 KB.
+- **Refresh:**
+  1. Send DTM (0x10) to each half.
+  2. Send PON (0x04) and wait for busy.
+  3. Send DRF (0x12) and wait for busy to clear. Wait 65 s at most.
+  4. Send POF (0x02).
+- **EEPROM:** I²C address 0x50, a 29-byte struct (`<HHBBB22p`). Byte 6 is the
+  `display_variant` field.
 
-Pimoroni's Python library is used once, in milestone 0, as a known-good
-reference for the hardware. The Pi needs no Python at runtime. The plan
-avoids the `rppal` crate (its long-term maintenance is uncertain) and uses
-the kernel `spidev` and GPIO character-device interfaces directly.
+We use the Pimoroni Python library one time, in milestone 0, as a known-good
+reference for the hardware. The Pi does not need Python at run time.
+
+The plan does not use the `rppal` crate, because its long-term maintenance is
+not certain. The driver uses the kernel `spidev` and GPIO character-device
+interfaces directly.
 
 ## 4. Data and storage
 
 ```
-/opt/gatefold/live/
+/var/lib/gatefold/
   config.json          settings, account list (priority order), no secrets
   secrets.bin          AEAD-encrypted tokens/passwords (key in key.bin, 0600)
   photos/<id>/
-    original.<ext>     kept for re-processing (needed to switch orientation)
+    original.<ext>     kept to process the photo again (for example after a profile change)
     thumb.webp         ~320 px dithered preview for the UI
     frame-l.gfb        landscape frame, 4 bpp palette indices
     frame-p.gfb        portrait frame
     meta.json          name, upload date, crop focus per orientation, enabled,
-                       panel profile the frames were made for
-  art-cache/           album art and posters by key, LRU-capped (~200 MB)
+                       panel profile of the frames
+  art-cache/           album art and posters by key, LRU limit (~200 MB)
 ```
 
-An **account** record holds an id, provider, display label (such as
-"Alex's Spotify"), enabled flag, provider settings and a pointer into
-`secrets.bin`. **Priority** is simply the order of the accounts array.
+An **account** record contains:
+
+- an id and a provider
+- a label for the UI (for example "Alex's Spotify")
+- an "enabled" flag
+- the provider settings
+- a pointer into `secrets.bin`
+
+The **priority** is the order of the accounts array.
 
 ## 5. Behaviour
 
 ### 5.1 Providers
 
-Each enabled account runs a polling task behind a `Provider` trait, which is
-documented for contributors. Each task produces:
+Each enabled account runs a polling task through a `Provider` trait. We
+document this trait for contributors. Each task gives this result:
 
 ```rust
 enum Playback {
@@ -179,136 +209,208 @@ struct MediaItem {
 }
 ```
 
-Service details are in [services.md](services.md). Spotify is supported
-**directly only**. Last.fm and ListenBrainz come later, and only as bridges for
-services that have no now-playing API.
+[services.md](services.md) gives the details of each service. Gatefold connects
+to Spotify **only directly**. A later release adds Last.fm and ListenBrainz,
+only as bridges for services that have no now-playing API.
 
 ### 5.1a Polling and latency
 
-No service offers push updates, so Gatefold polls. Slow idle polling would make
-the screen badly late: with a 30–60 s idle poll plus a ~30 s panel refresh, a
-song could be a minute in before it appears, and a short track might never
-appear. The idle poll therefore stays fast, and the timing logic in §5.3 hides
-most of the panel's slowness.
+No service sends push updates, so Gatefold polls. Slow polling when idle makes
+the screen very late. Example: with a 30–60 s idle poll and a ~30 s refresh, a
+song can play for one minute before it appears. A short track can be over
+before it appears. For this reason, the idle poll stays fast. The timing rules
+in §5.3 hide most of the panel delay.
 
-| State | Spotify poll | Why |
+| State | Spotify poll | Reason |
 |---|---|---|
-| Playing | Every 5 s, plus a poll timed for 1 s after `duration − progress` | Catch skips, and confirm track changes immediately |
-| Recently active (within 20 min of the last playback) | Every 5 s | People pause and resume, or pick the next album |
-| Idle (awake hours) | Every 10 s (setting: 5–30 s) | Playback start appears on screen within ~10 s + refresh time |
-| Quiet hours | Every 60 s, or off if now playing is suppressed overnight | Nothing will be drawn anyway |
+| Playing | Every 5 s, and one poll 1 s after `duration − progress` | Find skips, and see each track change immediately |
+| Recently active (20 min or less after the last playback) | Every 5 s | People pause and continue, or select the next album |
+| Idle (during the day) | Every 10 s (setting: 5–30 s) | The art appears ~10 s + refresh time after the owner starts playback |
+| Quiet hours | Every 60 s. No polling when the settings stop now playing at night | Gatefold does not change the screen at night |
 
-Self-hosted servers (Navidrome, Jellyfin, Plex) have no quota, so they use the
-same rates.
+Self-hosted servers (Navidrome, Jellyfin, Plex) have no quota, so Gatefold uses
+the same rates for them.
 
-- **Budget:** a request is about 2 KB. 10 s idle polling is about 8,600
-  requests a day per account. Spotify's Personal-tier quota is shared across a
-  developer account's apps and is **unpublished**, so:
-  - every account shows its request rate in the Services UI
-  - `429` with `reason: QUOTA_EXCEEDED` stops polling until `Retry-After`
-    (which can be long) and shows "Spotify quota reached" in the UI. A plain
-    `429` backs off for `Retry-After` and retries 3–5 times
-  - milestone 5 includes a multi-day soak test on a real account to find a safe
-    idle rate before choosing the default
-- `/me/player/queue` is fetched only on a track change, not every poll, because
-  up next is drawn only then (and for the anticipation in §5.3).
-- **Worst case from pressing play to the art on screen:** idle poll (≤10 s) +
-  render (~2 s, cached art less) + panel (~20–35 s).
+- **Budget:** a request is approximately 2 KB. At 10 s, idle polling makes
+  approximately 8,600 requests each day for each account. All apps of a Spotify
+  developer account share one Personal-tier quota. Spotify does not publish the
+  quota. For this reason:
+  - The Services screen shows the request rate of each account.
+  - A `429` with `reason: QUOTA_EXCEEDED` stops polling until `Retry-After`.
+    This time can be long. The UI shows "Spotify quota reached".
+  - A plain `429` waits for `Retry-After`, then tries again 3–5 times.
+  - Milestone 5 includes a test of several days on a real account. This test
+    finds a safe idle rate before we set the default.
+- Gatefold fetches `/me/player/queue` only when the track changes, not at each
+  poll. Gatefold shows up next only after a track change, and it uses the queue
+  for anticipation (§5.3).
+- **Longest delay from "play" to the art on the screen:** idle poll (≤10 s) +
+  render (~2 s, less with cached art) + panel (~20–35 s).
 
-### 5.2 Arbiter (which account wins)
+### 5.2 Account selection (which account receives the screen)
 
-1. Walk the accounts in priority order. The first account that is **playing
-   (not paused)** wins.
-2. If none is playing, an account that **paused** within the grace period
-   (default 3 min, and longer for video, default 10 min) keeps the screen.
-3. Otherwise the screen goes to **Photos**.
-4. **Stickiness:** a lower-priority account that is playing is never
-   interrupted by a higher-priority account *pausing*. It is interrupted only
-   when the higher one *starts playing*. This avoids flip-flopping.
-5. Errors count as idle. They show in the UI, never on the panel.
+1. Examine the accounts in priority order. The first account that **plays (not
+   paused)** receives the screen.
+2. If no account plays, an account that **paused** during the grace period
+   keeps the screen. The grace period is 3 min for music and 10 min for video
+   (defaults).
+3. In all other conditions, the screen shows **Photos**.
+4. **Stickiness:** when an account with a higher priority *pauses*, an account
+   with a lower priority that plays keeps the screen. It loses the screen only
+   when the account with the higher priority *starts to play*. This rule stops
+   fast changes between accounts.
+5. An account with an error counts as idle. The UI shows the error. The panel
+   never shows it.
 
-### 5.3 Display worker (refresh policy)
+### 5.3 Panel worker (refresh rules)
 
-- It holds a single "desired frame" slot. The arbiter and slideshow overwrite
-  it, and the worker always renders the latest one when the panel is free.
-  Ten skips in 30 s cost at most two refreshes.
-- **Measured refresh time:** the worker records how long each refresh takes
-  (`T_refresh`, moving average). It varies with temperature. The timing rules
-  below use it.
-- **Pre-render:** as soon as up next is known, render and dither its frame in
-  the background and fetch its art. When the change comes, the refresh starts
-  with no render delay.
-- **Anticipation (default on):** while a track plays uninterrupted and up next
-  is known, start refreshing the *next* track's frame `T_refresh` seconds before
-  the current track ends. The panel then finishes as the next song begins,
-  instead of 30 s into it. If the poll just after the change shows a different
-  track (shuffle reshuffled, skip, stop), the worker corrects with one more
-  refresh. That's the cost of a wrong guess. Anticipation is skipped for
-  tracks with no up next (radio, last in queue) and redone after a seek.
-- **Short tracks:** a track that would be on screen for less than about 15 s
-  is not drawn. This applies whether its refresh would finish late (a change
-  that wasn't anticipated, with less than `T_refresh + 15 s` left) or whether
-  the track itself is shorter than that (interludes, skits). Gatefold anticipates
-  the track after it instead, which needs the queue to have 2+ entries. If
-  there's no up next, show the short track anyway so the screen doesn't keep
-  stale content. Each skipped track is listed in the Now screen of the web UI,
-  so it's clear why it never appeared.
-- **Settle delay:** after a change that wasn't anticipated (a manual skip),
-  wait about 3 s before refreshing. This catches skip-throughs cheaply.
-- **Same-content check:** skip the refresh when the new frame hashes the same
-  as the current one.
-- **Album mode** (setting): show album art and album/artist only, so playing
-  an album straight through doesn't refresh on every track. Default is off.
-  Video has an equivalent: "series mode" shows the series poster only.
-- **Up-next changes alone never trigger a refresh.** Up next is drawn only as
-  part of a track-change refresh.
-- **No progress bars.** Showing progress would mean refreshing during playback.
-- **Quiet hours:** no refreshes overnight (default 23:00–07:00). The
-  slideshow pauses, and optionally now playing too.
-- On shutdown or long idle, leave the last image on screen (e-paper keeps it
-  with no power).
+- The panel worker has one slot for the frame to show next. The Director
+  writes a new frame into this slot and replaces the old frame. When the panel
+  is free, the worker shows the latest frame. Ten skips in 30 s cause two
+  refreshes at most.
+- **Measured refresh time:** the worker records the time of each refresh
+  (`T_refresh`, moving average). This time changes with the temperature. The
+  timing rules below use it.
+- **Pre-render:** when Gatefold knows up next, it renders and dithers its frame
+  in the background and fetches its art. When the track changes, the refresh
+  starts immediately, with no render delay.
+- **Anticipation (on by default):** Gatefold starts the refresh of the *next*
+  track `T_refresh` seconds before the current track ends. This rule applies
+  when the track plays without interruption and Gatefold knows up next.
+  - The panel completes the refresh when the next song starts, not 30 s after
+    it starts.
+  - The first poll after the change can show a different track (new shuffle
+    order, skip, stop). In that case, the worker corrects the screen with one
+    more refresh. This is the cost of a wrong prediction.
+  - Gatefold does not use anticipation for tracks with no up next (radio, last
+    track in the queue). After a seek, Gatefold calculates the time again.
+- **Short tracks:** Gatefold does not show a track that would stay on the
+  screen for less than approximately 15 s. This rule applies in two cases:
+  - The refresh would complete late. This is a change without anticipation,
+    with less than `T_refresh + 15 s` of the track left.
+  - The track itself is shorter than that limit (interludes, skits).
+
+  In these cases, Gatefold anticipates the track after the short track. This
+  needs 2 or more entries in the queue. If there is no up next, Gatefold shows
+  the short track, so that the screen does not show old content. The Now
+  screen of the web UI lists each track that Gatefold did not show, so the
+  owner can see the reason.
+- **Settle delay:** after a change without anticipation (a manual skip),
+  Gatefold waits approximately 3 s before the refresh. When the owner skips
+  several tracks quickly, this delay prevents extra refreshes.
+- **Same-content check:** if the new frame has the same hash as the current
+  frame, Gatefold does not do the refresh.
+- **Album mode** (setting, off by default): Gatefold shows only the album art,
+  the album and the artist. When the owner plays a full album, the screen does
+  not change at each track. For video, "series mode" shows only the series
+  poster.
+- **A change to up next alone never causes a refresh.** Gatefold shows up next
+  only as part of a refresh for a track change.
+- **No progress bars.** A progress bar needs refreshes during playback.
+- **Quiet hours:** no refreshes at night (default 23:00–07:00). The slideshow
+  stops. A setting can also stop now playing.
+- At shutdown, or after a long idle time, the last image stays on the screen.
+  E-paper keeps the image with no power.
 
 ### 5.4 Photo slideshow
 
 - Settings:
   - interval: default 15 min, minimum 2 min
-  - order: shuffle with no repeats until every photo has shown, or upload order
-  - fit mode: **fill** crops to the screen's aspect ratio using a focus point;
-    **fit** letterboxes on a chosen palette colour
-- When playback ends, return to the photo that was interrupted.
-- Optional small caption (photo name or date) in a corner.
-- Stretch: on a landscape screen, pair two portrait photos side by side
-  (and two landscape photos stacked on a portrait screen).
+  - order: shuffle (no photo shows again until all photos showed), or upload
+    order
+  - fit mode: **fill** crops the photo to the aspect ratio of the screen,
+    around a focus point. **Fit** adds borders in a palette colour that the
+    owner selects.
+- When playback ends, Gatefold shows the photo that playback interrupted.
+- Optional: a small caption (photo name or date) in a corner.
+- Stretch goal: on a landscape screen, show two portrait photos side by side.
+  On a portrait screen, show two landscape photos, one above the other.
 
 ### 5.5 Orientation
 
-- Landscape (1600 × 1200) and portrait (1200 × 1600) are supported from the
-  first release. Orientation is a setting (0°, 90°, 180° or 270°), so the frame
-  can hang either way up and with the cable on any side.
-- Every photo gets both frames at upload time, each with its own crop focus.
-  Changing orientation is instant. A profile change re-processes from originals
-  in the background.
-- Every now-playing layout has a landscape and a portrait version.
+- The first release supports landscape (1600 × 1200) and portrait
+  (1200 × 1600). Orientation is a setting (0°, 90°, 180° or 270°). The owner
+  can hang the frame in each direction, with the cable on any side.
+- At upload, Gatefold makes the two frames for each photo. Each frame has its
+  own crop focus. A change of orientation is immediate. After a profile
+  change, Gatefold processes the originals again in the background.
+- Each now-playing layout has a landscape version and a portrait version.
 
 ### 5.6 Now-playing layouts
 
-Music, landscape (classic):
+**Status:** we will select the layouts later. The layout choice does not
+change the architecture, because each layout is only a function in
+`gatefold-render`. The candidates are below.
+
+#### Shelf (music)
+
+The owner made this layout on this panel for an earlier version of the
+project. We keep the photo of it privately, not in the repository.
+
+```
+┌──────────────────────────────────────────────────────────┐
+│             ┌────────────────────────┐                   │
+│             │                        │                   │
+│ ┌─────────┐ │                        │ ┌─────────┐       │
+│ │previous │ │      current art       │ │  next   │       │
+│ │ (cut by │ │      ~1000 × 1000      │ │ (cut by │       │
+│ │  edge)  │ │      with shadow       │ │  edge)  │       │
+│ └─────────┘ │                        │ └─────────┘       │
+│  Prev title │                        │  Next title       │
+│  Artist     └────────────────────────┘  Artist           │
+│                   TITLE OF THE TRACK                     │
+│                      Artist Name                         │
+└──────────────────────────────────────────────────────────┘
+```
+
+- The **current cover** is large, in the centre, with a soft drop shadow.
+- The **previous** and **next** covers are smaller (~55–60 % scale). They are
+  at the vertical centre and go off the left and right edges. Their title and
+  artist are below them in smaller text. The edges also cut this text.
+- The **title** (bold) and the **artist** are in the centre, below the current
+  cover.
+- The **background** is a strong blur of the current cover. Gatefold makes it
+  darker and less saturated, so it looks like a tinted dark grey. The light
+  text is on this background. The covers look like records on a shelf. A blur
+  keeps only large areas of colour, and the panel dithers these areas well.
+- **Previous** is the last item that Gatefold showed for this account. It needs
+  no API call. **Next** comes from the queue. If one of the two is missing,
+  that space stays empty and the current cover stays in the centre.
+- At each track change, the shelf moves one position. This agrees with the
+  anticipation in §5.3: the next cover is on the screen before it moves to the
+  centre.
+- **Portrait:** the same layout, but vertical. The current cover is in the
+  centre at full width. The previous and next covers come in from the top and
+  bottom edges. The text is below the current cover.
+
+#### Classic (music)
 
 ```
 ┌──────────────────────────────────────────────────────────┐
 │ ┌──────────────────────────┐                             │
 │ │                          │   TITLE OF THE TRACK        │
-│ │                          │   Artist Name               │
-│ │       album art          │   Album · 1997              │
-│ │       1100 × 1100        │                             │
-│ │                          │                             │
+│ │       album art          │   Artist Name               │
+│ │       1100 × 1100        │   Album · 1997              │
 │ │                          │   Up next                   │
 │ │                          │   Next Title — Next Artist  │
 │ └──────────────────────────┘   ● Spotify · Alex          │
 └──────────────────────────────────────────────────────────┘
 ```
 
-Video, landscape (poster is 2:3):
+Portrait: the square art is at the top, and the text is below it.
+
+#### Other candidates (music)
+
+- **Liner:** black text on a white background, as on the liner notes of a
+  record. The cover is on the left, with a thin border. The title, artist,
+  album and year are in large text on the right. Black on white is the
+  sharpest result that this panel can give.
+- **Sleeve:** the cover fills the full height on the left (1200 px). The right
+  side is a solid area in one palette colour that Gatefold selects from the
+  cover. Solid areas need no dithering, so they give the strongest colour on
+  Spectra 6.
+
+#### Poster (video)
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -323,134 +425,171 @@ Video, landscape (poster is 2:3):
 └──────────────────────────────────────────────────────────┘
 ```
 
-- **Music, portrait:** square art full width at the top, with text below.
-- **Video, portrait:** the 2:3 poster fills most of the 3:4 screen, with a
-  text band beneath. This is the most natural fit.
-- **Full-bleed (optional):** music art fills the height, or for video the
-  landscape backdrop fills the screen, with text on a solid band.
-- **Background:** white, or a palette colour derived from the art.
-- **Text:** large, high-contrast black on white. Coloured text looks poor at
-  small sizes on colour e-paper, so colour is kept for accents.
+- **Portrait:** the 2:3 poster fills most of the 3:4 screen. A text band is
+  below the poster. This is the best fit for a poster.
+- **Full-bleed (optional):** the landscape backdrop fills the screen. The text
+  is on a solid band.
 
-### 5.7 Physical buttons (stretch)
+#### Rules for all layouts
 
-A: next photo. B: switch to photos now (snooze now playing for 30 min).
-C: force a refresh. D: hold for 5 s to show the IP/QR code for the web UI.
-Pins come from the panel profile.
+- **Gatefold never dithers text.** When dithering touches anti-aliased text
+  edges, they become noise. Gatefold draws text after dithering, directly into
+  the palette buffer, as solid white or black pixels. The minimum text size is
+  ~28 px. On a busy background, a solid or dark band goes behind the text.
+- **Colour:** small coloured text looks bad on colour e-paper. Gatefold uses
+  colour only for accents.
+
+### 5.7 Physical buttons (stretch goal)
+
+- **A:** show the next photo.
+- **B:** show photos now, and stop now playing for 30 min.
+- **C:** do a refresh now.
+- **D:** push and hold for 5 s to show the IP address and a QR code for the web
+  UI.
+
+The button pins come from the panel profile.
 
 ## 6. Image pipeline
 
-1. **Decode** at reduced scale (JPEG DCT scaling or `zune-jpeg`) straight to
-   about 2× the target size. Never decode a 48 MP image at full size on the Pi.
-   - **HEIC/HEIF:** supported through system `libheif` (via `libheif-rs`).
-     libheif can't decode at reduced scale, so a 12 MP HEIC uses about 36 MB
-     while decoding, which is fine. A 48 MP one uses about 150 MB, so large
-     HEICs are decoded alone in the queue, with a pixel cap and a clear error
-     above it. Many iPhone browser uploads already arrive as JPEG, because
-     iOS converts them when picking a file. Desktop exports usually stay HEIC.
-   - Also accepted: JPEG, PNG and WebP.
-2. **Apply EXIF orientation**, then crop (fill) or fit for each screen
-   orientation.
-3. **Tone:** mild saturation and contrast boost, tuned per panel profile, with
-   optional per-photo adjustments later.
-4. **Dither** to the measured panel palette in a perceptual space (OKLab),
-   using Floyd–Steinberg as the baseline and comparing Atkinson and blue-noise
-   ordered dithering for photos. Pimoroni blends saturated and desaturated
-   palettes at 0.5 saturation. That's a reasonable starting point before
-   measuring.
-5. **Store** packed 4 bpp frames (960 KB each) plus a WebP preview of the
-   *dithered* result, so the UI shows what the panel will look like.
+1. **Decode** the photo at a smaller scale (JPEG DCT scaling or `zune-jpeg`),
+   to approximately 2× the target size. Never decode a 48 MP image at full size
+   on the Pi.
+   - **HEIC/HEIF:** Gatefold uses the system `libheif` (through `libheif-rs`).
+     libheif cannot decode at a smaller scale.
+     - A 12 MP HEIC uses approximately 36 MB during the decode. This is
+       acceptable.
+     - A 48 MP HEIC uses approximately 150 MB. Gatefold decodes large HEIC
+       files alone in the queue. It has a pixel limit, and it shows a clear
+       error above that limit.
+     - On an iPhone, the browser frequently converts the photo to JPEG before
+       the upload. Exports from desktop computers usually stay HEIC.
+   - Gatefold also accepts JPEG, PNG and WebP.
+2. **Apply the EXIF orientation.** Then crop (fill) or fit the photo for each
+   screen orientation.
+3. **Tone:** increase saturation and contrast a little. The panel profile sets
+   the values. Adjustments for each photo can come later.
+4. **Dither** to the measured palette of the panel, in a perceptual colour
+   space (OKLab).
+   - Floyd–Steinberg is the baseline.
+   - Compare Atkinson and blue-noise ordered dithering for photos.
+   - Pimoroni mixes saturated and desaturated palettes at 0.5 saturation. This
+     is a good start value before we measure the panel.
+5. **Store** the packed 4 bpp frames (960 KB each) and a WebP preview of the
+   *dithered* result. The UI then shows the result as it will look on the
+   panel.
 
-Album art and posters follow the same path at render time (cache the dithered
-art by key so repeat plays are instant).
+Album art and posters go through the same pipeline at render time. Gatefold
+keeps the dithered art in a cache, by key. When an album plays again, its art
+is ready immediately.
 
 ## 7. Web UI
 
-Four screens, in the Paperphase visual family (warm paper) with its own accent:
+The UI has four screens. They use the Paperphase visual family (warm paper),
+with a different accent colour.
 
-1. **Now:** a live preview of the panel as rendered (the dithered image),
-   which account is active, what's queued for the next refresh, and recently
-   skipped short tracks.
-2. **Photos:** drag-and-drop or multi-file upload with per-file progress and
-   queue position, a grid of dithered thumbnails, enable/disable, delete, and a
-   focus point per orientation.
-3. **Services:** the account list as a **draggable priority list** (with
-   up/down buttons for keyboard use). Each row shows:
-   - status: playing, idle, needs re-login or error
-   - request rate
-   - an on/off toggle and a menu
+1. **Now:**
+   - a live preview of the panel (the dithered image)
+   - the active account
+   - the frame for the next refresh
+   - the short tracks that Gatefold did not show
+2. **Photos:**
+   - drag-and-drop or multi-file upload, with the progress and queue position
+     of each file
+   - a grid of dithered thumbnails
+   - enable, disable and delete
+   - a focus point for each orientation
+3. **Services:** the account list is a **priority list that the owner can
+   drag**. Up and down buttons also move the accounts, for keyboard users. Each
+   row shows:
+   - the status: playing, idle, login necessary, or error
+   - the request rate
+   - an on/off switch and a menu
 
-   **Add account** opens a picker: Spotify, Navidrome/Subsonic, Jellyfin,
-   Plex, and later Last.fm, ListenBrainz, TIDAL, YouTube Music, Amazon Music
-   and Deezer. Choosing a bridged service opens its guided Last.fm or
-   ListenBrainz flow.
+   **Add account** opens a list of services: Spotify, Navidrome/Subsonic,
+   Jellyfin and Plex. A later release adds Last.fm, ListenBrainz, TIDAL,
+   YouTube Music, Amazon Music and Deezer. A bridged service opens its guided
+   Last.fm or ListenBrainz flow.
 4. **Settings:**
-   - display: orientation, slideshow, now-playing layouts
-   - playback: album/series mode, grace periods
+   - screen: orientation, slideshow, now-playing layouts
+   - playback: album and series mode, grace periods
    - schedule: quiet hours, time zone
    - device: name and password
-   - advanced: panel profile override, poll rates
+   - advanced: panel profile, poll rates
 
-**Access:** LAN only. Set a UI password on first run, because the UI holds
-account tokens.
+**Access:** LAN only. The owner sets a UI password at the first start, because
+the UI has the account tokens.
 
-**API:** every UI action goes through a documented JSON API (token auth), so
-makers can script Gatefold. For example: push a photo from Home Assistant,
-snooze now playing, or read the current state.
+**API:** each UI action uses a documented JSON API with token auth. Makers can
+write scripts for Gatefold. Examples: send a photo from Home Assistant, stop
+now playing for a time, or read the current state.
 
 ## 8. Security
 
-- Tokens and passwords are encrypted at rest (AEAD, local key, 0600), as in
-  Paperphase. Prefer tokens or API keys over stored passwords wherever the
-  service allows.
-- Secrets never go to the browser after saving. Masked fields; never logged.
-- PKCE for Spotify: no client secret on the Pi.
-- API tokens are separate from the UI password, can be revoked, and are listed
-  in Settings.
+- Gatefold encrypts tokens and passwords on the disk (AEAD, local key, 0600),
+  as Paperphase does. When a service allows tokens or API keys, Gatefold uses
+  them and does not store the password.
+- After the owner saves a secret, Gatefold never sends it to the browser
+  again. The UI masks secret fields. Gatefold never writes secrets to the log.
+- Spotify uses PKCE, so the Pi has no client secret.
+- API tokens are separate from the UI password. The owner can revoke them. The
+  Settings screen lists them.
 
 ## 9. Delivery milestones
 
 | # | Milestone | Done when |
 |---|---|---|
-| 0 | **Panel spike** | EEPROM display ID (21 or 27) and button pins recorded here. A test image is shown using Pimoroni's Python library as the reference. Refresh time measured. Panel colours photographed and measured for the palette profile |
-| 1 | **Skeleton + Rust driver + simulator** | Rust workspace, `gatefold-panel` EL133UF1 driver showing the same test image as milestone 0, EEPROM detection, simulator writes PNGs, display worker with coalescing, systemd unit |
-| 2 | **Photos** | Upload (JPEG, PNG, WebP, HEIC), queued processing, both orientations, dithering compared on the real panel, slideshow, Photos UI |
-| 3 | **Navidrome** | Subsonic provider end to end (no OAuth, so it's the easiest first provider), music layouts in both orientations |
-| 4 | **Arbiter + Services UI** | Several accounts, drag priority, grace and stickiness rules, status display |
-| 5 | **Spotify (direct)** | Guided Client ID setup, PKCE with paste-back code, queue for up next, pre-render and anticipation, short-track rules. Multi-day soak test on a real account to set the default idle poll rate |
-| 6 | **Jellyfin + Plex** | Both providers, video layouts (poster, series/episode), series mode, Plex PIN linking |
-| 7 | **Bridges (non-Spotify services)** | Last.fm and ListenBrainz, guided flows for TIDAL, YouTube Music, Amazon Music and Deezer, cover-art fallback chain |
-| 8 | **Polish + release** | Quiet hours, buttons, album mode, first-run password, JSON API docs, install script, signed release packaging, docs site |
+| 0 | **Panel tests** | Partly done. 2026-12-18: EEPROM ID 21 read. A reference test image shown with the Pimoroni library. `show()` 28.1 s. Peak memory 79 MB (Python). 2026-12-19: buttons measured (A=5, B=6, C=25, D=24). The owner says the colours are clear but muted, as expected for Spectra 6. Open: a daylight photo of the panel, to measure the palette |
+| 1 | **Skeleton + Rust driver + simulator** | Rust workspace. The `gatefold-panel` EL133UF1 driver shows the same test image as milestone 0. EEPROM detection. The simulator writes PNG files. Panel worker with one frame slot. systemd unit |
+| 2 | **Photos** | Upload (JPEG, PNG, WebP, HEIC). Processing in a queue. The two orientations. Dithering compared on the real panel. Slideshow. Photos screen |
+| 3 | **Navidrome** | The Subsonic provider works from login to screen. It is the easiest first provider, because it needs no OAuth. Music layouts in the two orientations |
+| 4 | **Account selection + Services screen** | Many accounts. Priority by drag. Grace and stickiness rules. Status of each account |
+| 5 | **Spotify (direct)** | Guided Client ID setup. PKCE with a pasted code. Queue for up next. Pre-render and anticipation. Short-track rules. A test of several days on a real account sets the default idle poll rate |
+| 6 | **Jellyfin + Plex** | The two providers. Video layouts (poster, series and episode). Series mode. Plex PIN link |
+| 7 | **Bridges (services other than Spotify)** | Last.fm and ListenBrainz. Guided flows for TIDAL, YouTube Music, Amazon Music and Deezer. Cover-art chain |
+| 8 | **Finish + release** | Quiet hours, buttons, album mode, first-start password, JSON API documents, install script, signed release package, documentation site |
 
 ## 10. Decisions
 
-- **2026-12-18: Spotify is direct only.** Last.fm and ListenBrainz are used only
-  as bridges for services with no now-playing API.
-- **2026-12-18: each owner creates their own Spotify app (Personal tier).**
-  Odd Orbit is a personal project, not a registered business, so the Business
-  tier (KYB verification) isn't an option. Limits that follow from this: up to 6
-  Spotify users per app (owner + 5), the app owner needs Premium, and quota is
-  shared across the owner's developer account. The connect flow must make
-  creating the app painless.
-- **2026-12-18: Spotify login uses a pasted code (loopback redirect).** No
-  relay at first. The owner registers `http://127.0.0.1:43117/callback`,
-  approves access, then copies the address the browser ends up on into
-  Gatefold. Gatefold takes the code from it and exchanges it with its PKCE
-  verifier. A relay can be added later if this proves too awkward.
-- **2026-12-18: Jellyfin and Plex are in scope, including video.** Movies and
-  TV show the poster for the playing item.
-- **2026-12-18: landscape and portrait from the first release.**
-- **2026-12-18: HEIC uploads are supported** through system libheif.
-- **2026-12-18: native Rust panel driver.** Pimoroni's Python library is used
+- **2026-12-18: Gatefold connects to Spotify only directly.** Gatefold uses
+  Last.fm and ListenBrainz only as bridges for services that have no
+  now-playing API.
+- **2026-12-18: each owner makes a Spotify app (Personal tier).** The Business
+  tier needs a registered business with KYB verification. Odd Orbit is a
+  personal project, not a registered business. The results:
+  - up to 6 Spotify users for each app (the owner + 5)
+  - the app owner needs Premium
+  - all apps of the owner's developer account share one quota
+
+  The connect flow must make the app setup easy.
+- **2026-12-18: the Spotify login uses a pasted code (loopback redirect).**
+  There is no relay in the first release.
+  1. The owner registers `http://127.0.0.1:43117/callback`.
+  2. The owner gives access.
+  3. The owner copies the final browser address into Gatefold.
+  4. Gatefold reads the code from the address and exchanges it with its PKCE
+     verifier.
+
+  If this method is too difficult for owners, we can add a relay later.
+- **2026-12-18: Jellyfin and Plex are in scope, with video.** For films and TV,
+  Gatefold shows the poster of the item that plays.
+- **2026-12-18: landscape and portrait in the first release.**
+- **2026-12-18: Gatefold accepts HEIC uploads** through the system libheif.
+- **2026-12-18: native Rust panel driver.** We use the Pimoroni Python library
   only as a reference in milestone 0.
 - **2026-12-18: public release for makers, tinkerers and developers.**
-- **2026-12-18: the owner's panel is a pre-Nov-2025 13.3" (side buttons),
-  assumed Spectra 6.** It is still to be confirmed from the EEPROM in
-  milestone 0.
-- **2026-12-18: PolyForm Noncommercial 1.0.0**, the same as Paperphase
-  (`LICENCE.md`). The driver port keeps Pimoroni's MIT notice.
-- **2026-12-18: repository is `Odd-Orbit-Software/Gatefold` on GitHub.**
+- **2026-12-18: the owner's panel is the Spectra 6 13.3", EEPROM `display_variant`
+  21** (side buttons, written on 2025-08-15). We read this value from the
+  EEPROM.
+- **2026-12-18: licence PolyForm Noncommercial 1.0.0**, the same as Paperphase
+  (`LICENCE.md`). The driver port keeps the Pimoroni MIT notice.
+- **2026-12-18: the repository is `Odd-Orbit-Software/Gatefold` on GitHub.**
+- **2026-12-19: button pins A = BCM 5, B = BCM 6, C = BCM 25, D = BCM 24.**
+  The owner pushed the buttons from D to A, and we recorded the pins.
+- **2026-12-19: write all documentation in Simplified Technical English
+  (ASD-STE100).**
 
 ## 11. Open questions for the owner
 
-None at the moment.
+1. **Layouts:** which music layouts go into the first release (shelf, classic,
+   liner, sleeve)? We will decide later. This choice does not change the code
+   structure.
