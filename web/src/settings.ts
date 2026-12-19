@@ -220,6 +220,25 @@ export function settingsScreen(): Screen {
         ),
       ),
     );
+    const anticipate = h('input', {
+      type: 'checkbox',
+      checked: s.now_playing.anticipate,
+      onchange: () => void save({ now_playing: { anticipate: anticipate.checked } }, layout),
+    });
+    layout.body.append(
+      h(
+        'label',
+        { class: 'switch' },
+        h(
+          'span',
+          null,
+          h('strong', null, 'Change before the next track'),
+          h('br'),
+          h('span', { class: 'mute small' }, 'The refresh starts before the track ends, so the next track is on the frame when it starts. A skip or a new order causes one more refresh.'),
+        ),
+        anticipate,
+      ),
+    );
 
     // Colour
     const colour = group('Photo colour', 'The panel has six inks. This method mixes them into the colours of your photos.');

@@ -80,10 +80,15 @@
     bidirectional algorithm. Chinese and Japanese lines break between
     characters. `install-pi.sh` installs `fonts-noto-cjk`. The rasterizer is
     now ab_glyph, which reads each glyph only when it is necessary.
-  - NOW, NEXT and THEN. The services give up to two items of the queue:
-    Spotify (its queue), Jellyfin (the queue of the player), Navidrome (only
-    when the player saves its play queue). Plex gives none. Tour Bill shows
+  - NOW, NEXT and THEN. Spotify and Jellyfin give up to two items of the
+    queue. Navidrome gives them only when the player saves its play queue.
+    Plex gives none. Tour Bill shows
     the three rows. The other layouts show NEXT.
+  - Anticipation (setting `now_playing.anticipate`, on by default). The
+    refresh of the next track starts before the current track ends: the
+    refresh time of the panel plus 4 s for the drawing. A wrong prediction
+    causes one more refresh. Gatefold does not anticipate after a short
+    track.
   - The Director has a now-playing scene. It waits 3 s after a change, and
     shows the interrupted photo again when playback stops.
   - `cargo run -p gatefold-render --example nowplaying -- OUT [COVER]`

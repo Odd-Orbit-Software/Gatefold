@@ -7,8 +7,9 @@
 //! It runs the photo slideshow and the now-playing scene. Account selection
 //! is in [`select`]. The caller gives the Director a key for the scene that
 //! must be on the screen ([`Event::NowPlaying`]), and the Director decides
-//! when it goes to the panel. Anticipation and pre-render (plan §5.3) come
-//! later.
+//! when it goes to the panel. With anticipation (plan §5.3), the caller also
+//! gives the key of the next item and the time to start its refresh, so the
+//! refresh completes when the next item starts.
 
 pub mod select;
 pub mod slideshow;
@@ -38,7 +39,7 @@ pub enum Event {
     /// The now-playing scene that must be on the screen, as a key that
     /// changes when the screen must change (a new item, pause, a new
     /// layout). `None`: nothing plays, show photos.
-    NowPlaying(Option<String>),
+    NowPlaying(Option<SceneInfo>),
     /// The time from [`Director::next_wakeup`] came.
     Tick,
 }
@@ -50,6 +51,25 @@ pub enum Effect {
     /// Render the now-playing scene with this key and send it to the panel
     /// worker with this request id.
     ShowNowPlaying { request: u64, scene: String },
+}
+
+/// The now-playing scene that must be on the screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneInfo {
+    /// Changes when the screen must change (a new item, pause, a new layout).
+    pub key: String,
+    /// Anticipation: the key of the next item, and when its refresh must
+    /// start. `None`: no anticipation for this item.
+    pub next: Option<(String, Instant)>,
+}
+
+impl SceneInfo {
+    pub fn new(key: impl Into<String>) -> Self {
+        Self {
+            key: key.into(),
+            next: None,
+        }
+    }
 }
 
 /// What a request shows.
@@ -76,6 +96,8 @@ pub struct Director {
     /// The now-playing scene that must show, and when it can go to the
     /// panel.
     scene: Option<(String, Instant)>,
+    /// Anticipation for the scene: the next key and when to start it.
+    scene_next: Option<(String, Instant)>,
     /// The now-playing scene on the panel. `None`: a photo (or nothing).
     scene_shown: Option<String>,
     /// When the next photo is due. `None`: nothing to do.
@@ -94,6 +116,7 @@ impl Director {
             slideshow: slideshow::Slideshow::new(settings, seed),
             current: None,
             scene: None,
+            scene_next: None,
             scene_shown: None,
             due: None,
             in_flight: None,
@@ -113,10 +136,24 @@ impl Director {
             return None;
         }
         match &self.scene {
-            Some((key, _)) if self.scene_shown.as_ref() == Some(key) => None,
+            Some(_) if self.scene_done() => self
+                .scene_next
+                .as_ref()
+                .filter(|(k, _)| self.scene_shown.as_ref() != Some(k))
+                .map(|(_, at)| *at),
             Some((_, at)) => Some(*at),
             None => self.due,
         }
+    }
+
+    /// True when the panel shows the scene, or already shows the next item
+    /// of the scene (anticipation).
+    fn scene_done(&self) -> bool {
+        let Some(shown) = &self.scene_shown else {
+            return false;
+        };
+        self.scene.as_ref().is_some_and(|(k, _)| k == shown)
+            || self.scene_next.as_ref().is_some_and(|(k, _)| k == shown)
     }
 
     /// True when the panel shows a now-playing scene.
@@ -179,12 +216,21 @@ impl Director {
                     None => {}
                 }
             }
-            Event::NowPlaying(Some(key)) => {
-                if self.scene.as_ref().is_none_or(|(k, _)| *k != key) {
-                    self.scene = Some((key, now + SETTLE));
+            Event::NowPlaying(Some(info)) => {
+                if self.scene.as_ref().is_none_or(|(k, _)| *k != info.key) {
+                    // The anticipated item is now the current item: no
+                    // refresh is necessary, so no settle delay either.
+                    let at = if self.scene_shown.as_ref() == Some(&info.key) {
+                        now
+                    } else {
+                        now + SETTLE
+                    };
+                    self.scene = Some((info.key, at));
                 }
+                self.scene_next = info.next;
             }
             Event::NowPlaying(None) => {
+                self.scene_next = None;
                 if self.scene.take().is_some() && self.scene_shown.is_some() {
                     self.photo_after_scene(now);
                 }
@@ -218,15 +264,29 @@ impl Director {
             return Vec::new();
         }
         if let Some((key, at)) = &self.scene {
-            if self.scene_shown.as_ref() == Some(key) || *at > now {
+            let key = if self.scene_done() {
+                // Anticipation starts only when the current item shows, so
+                // an item never replaces itself before it is on the panel.
+                match &self.scene_next {
+                    Some((next, at))
+                        if self.scene.as_ref().map(|s| &s.0) == self.scene_shown.as_ref()
+                            && *at <= now =>
+                    {
+                        next.clone()
+                    }
+                    _ => return Vec::new(),
+                }
+            } else if *at > now {
                 return Vec::new();
-            }
+            } else {
+                key.clone()
+            };
             let request = self.next_request;
             self.next_request += 1;
             self.in_flight = Some((request, Shown::Scene(key.clone())));
             return vec![Effect::ShowNowPlaying {
                 request,
-                scene: key.clone(),
+                scene: key,
             }];
         }
         if self.due.is_none_or(|due| due > now) {
@@ -307,11 +367,17 @@ mod tests {
         let fx = d.handle(Event::Photos(ids(3)), t0);
         assert!(done(&mut d, &fx, t0).is_empty());
         // Play: nothing before the settle delay.
-        assert!(d.handle(Event::NowPlaying(Some("a".into())), t0).is_empty());
+        assert!(
+            d.handle(Event::NowPlaying(Some(SceneInfo::new("a"))), t0)
+                .is_empty()
+        );
         assert_eq!(d.next_wakeup(), Some(t0 + SETTLE));
         // A skip during the settle delay starts the delay again.
         let t1 = t0 + Duration::from_secs(2);
-        assert!(d.handle(Event::NowPlaying(Some("b".into())), t1).is_empty());
+        assert!(
+            d.handle(Event::NowPlaying(Some(SceneInfo::new("b"))), t1)
+                .is_empty()
+        );
         let fx = d.handle(Event::Tick, t1 + SETTLE);
         assert_eq!(
             fx,
@@ -328,7 +394,7 @@ mod tests {
         assert!(d.handle(Event::Tick, t2 + 60 * MIN).is_empty());
         // The same key again: no refresh.
         assert!(
-            d.handle(Event::NowPlaying(Some("b".into())), t2 + 61 * MIN)
+            d.handle(Event::NowPlaying(Some(SceneInfo::new("b"))), t2 + 61 * MIN)
                 .is_empty()
         );
         // Stop: the interrupted photo comes back at once.
@@ -346,12 +412,50 @@ mod tests {
     }
 
     #[test]
+    fn anticipation_shows_the_next_item_before_it_starts() {
+        let t0 = Instant::now();
+        let mut d = Director::new(settings(Order::Upload), 1);
+        let fx = d.handle(Event::Photos(ids(2)), t0);
+        done(&mut d, &fx, t0);
+        let start_next = t0 + 5 * MIN;
+        let info = |key: &str, next: Option<(&str, Instant)>| {
+            Event::NowPlaying(Some(SceneInfo {
+                key: key.into(),
+                next: next.map(|(k, t)| (k.into(), t)),
+            }))
+        };
+        d.handle(info("a", Some(("b", start_next))), t0);
+        let fx = d.handle(Event::Tick, t0 + SETTLE);
+        assert!(matches!(&fx[..], [Effect::ShowNowPlaying { scene, .. }] if scene == "a"));
+        done(&mut d, &fx, t0 + SETTLE);
+        assert_eq!(d.next_wakeup(), Some(start_next));
+        let fx = d.handle(Event::Tick, start_next);
+        assert!(matches!(&fx[..], [Effect::ShowNowPlaying { scene, .. }] if scene == "b"));
+        done(&mut d, &fx, start_next);
+        // "a" still plays: no correction back to "a".
+        assert!(
+            d.handle(info("a", Some(("b", start_next))), start_next)
+                .is_empty()
+        );
+        assert_eq!(d.next_wakeup(), None);
+        // "b" starts: it is already on the panel.
+        let t = start_next + Duration::from_secs(20);
+        assert!(d.handle(info("b", None), t).is_empty());
+        assert!(d.handle(Event::Tick, t + SETTLE).is_empty());
+        // A wrong prediction: "c" plays instead. One refresh corrects it.
+        let fx = d.handle(info("c", None), t + MIN);
+        assert!(fx.is_empty());
+        let fx = d.handle(Event::Tick, t + MIN + SETTLE);
+        assert!(matches!(&fx[..], [Effect::ShowNowPlaying { scene, .. }] if scene == "c"));
+    }
+
+    #[test]
     fn playback_that_ends_before_the_settle_delay_changes_nothing() {
         let t0 = Instant::now();
         let mut d = Director::new(settings(Order::Upload), 1);
         let fx = d.handle(Event::Photos(ids(2)), t0);
         done(&mut d, &fx, t0);
-        d.handle(Event::NowPlaying(Some("a".into())), t0);
+        d.handle(Event::NowPlaying(Some(SceneInfo::new("a"))), t0);
         assert!(
             d.handle(Event::NowPlaying(None), t0 + Duration::from_secs(1))
                 .is_empty()

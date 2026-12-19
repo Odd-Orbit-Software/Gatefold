@@ -156,6 +156,7 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `refresh.now_playing` | `normal`, `medium`, `fast` | `fast` |
 | `layout` | `tour-bill`, `centre-label`, `riso-print`, `standard` | `tour-bill` |
 | `dither` | `auto`, `pimoroni`, `gatefold` | `auto` |
+| `now_playing.anticipate` | `true`, `false`: start the refresh of the next track before the current track ends | `true` |
 
 A change to `fit`, `border` or `dither` processes all photos again.
 

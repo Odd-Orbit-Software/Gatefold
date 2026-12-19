@@ -125,6 +125,12 @@ Each layout has a landscape version and a portrait version.
 - NEXT and THEN come from the queue of the service. Spotify and Jellyfin
   give the queue. Navidrome gives it only when the player saves its play
   queue. Plex does not give it.
+- **Change before the next track** is a setting. It is on by default. The
+  service must give NEXT and the length of the track. Then the refresh of
+  the next track starts before the current track ends. The next track is then on
+  the frame when it starts. If you skip or change the order, Gatefold does
+  one more refresh to correct the frame. Gatefold does not do this for a
+  track shorter than the refresh time plus 15 seconds.
 - A pause shows the word PAUSED. A change to the next track alone does not
   cause a refresh.
 - Each now-playing refresh uses the now-playing speed (default 78).

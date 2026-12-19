@@ -188,6 +188,21 @@ pub struct Settings {
     pub refresh: RefreshConfig,
     pub layout: Layout,
     pub dither: DitherMode,
+    pub now_playing: NowPlayingConfig,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NowPlayingConfig {
+    /// Start the refresh of the next track before the current track ends,
+    /// so that the refresh completes when the next track starts.
+    pub anticipate: bool,
+}
+
+impl Default for NowPlayingConfig {
+    fn default() -> Self {
+        Self { anticipate: true }
+    }
 }
 
 impl Settings {

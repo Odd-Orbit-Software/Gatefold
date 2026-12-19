@@ -1,6 +1,9 @@
 //! The now-playing scene: its key for the Director, and its frame.
 
+use std::time::Duration;
+
 use anyhow::Result;
+use gatefold_core::SceneInfo;
 use gatefold_panel::{IndexedFrame, PanelProfile};
 use gatefold_providers::{MediaItem, MediaKind};
 use gatefold_render::nowplaying::{self, ArtTone, Scene, Track};
@@ -8,23 +11,80 @@ use gatefold_render::nowplaying::{self, ArtTone, Scene, Track};
 use crate::accounts::NowPlaying;
 use crate::store::{Layout, Settings};
 
-/// A key that changes when the screen must change: another account, another
-/// item, pause or play, another layout or orientation. Up next is not part of
-/// the key: a change to up next alone never causes a refresh (plan §5.3).
-///
-/// Only music has layouts now. For podcasts, films and TV, the key is `None`,
-/// so the panel keeps the photos until their layouts come.
-pub fn key(np: Option<&NowPlaying>, settings: &Settings) -> Option<String> {
-    let np = np.filter(|n| matches!(n.item.kind, MediaKind::Track | MediaKind::Other))?;
-    Some(format!(
-        "{}\u{1f}{}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{}",
-        np.account,
-        np.item.id,
-        np.paused,
+/// After the refresh time, this much more time for the art and the drawing
+/// before an anticipated refresh.
+const RENDER_MARGIN: Duration = Duration::from_secs(4);
+
+/// Gatefold does not anticipate the track after a track that would stay on
+/// the screen for less than this (plan §5.3, short tracks).
+const SHORT: Duration = Duration::from_secs(15);
+
+fn is_music(item: &MediaItem) -> bool {
+    matches!(item.kind, MediaKind::Track | MediaKind::Other)
+}
+
+fn item_key(account: &str, item: &MediaItem, paused: bool, settings: &Settings) -> String {
+    format!(
+        "{account}\u{1f}{}\u{1f}{paused}\u{1f}{:?}\u{1f}{:?}\u{1f}{}",
+        item.id,
         settings.layout,
         settings.orientation,
-        np.item.art.is_some(),
-    ))
+        item.art.is_some(),
+    )
+}
+
+/// The scene for the Director. The key changes when the screen must change:
+/// another account, another item, pause or play, another layout or
+/// orientation. Up next is not part of the key: a change to up next alone
+/// never causes a refresh (plan §5.3).
+///
+/// Only music has layouts now. For podcasts, films and TV, the result is
+/// `None`, so the panel keeps the photos until their layouts come.
+///
+/// With anticipation on, the result also has the key of the next track and
+/// the time to start its refresh: the refresh time of the panel, plus a
+/// margin for the drawing, before the current track ends.
+pub fn info(
+    np: Option<&NowPlaying>,
+    settings: &Settings,
+    profile: &PanelProfile,
+) -> Option<SceneInfo> {
+    let np = np.filter(|n| is_music(&n.item))?;
+    let key = item_key(&np.account, &np.item, np.paused, settings);
+    let next = (|| {
+        if !settings.now_playing.anticipate || np.paused {
+            return None;
+        }
+        let next = np.up_next.first().filter(|i| is_music(i))?;
+        let polled = np.polled_at?;
+        let duration = Duration::from_millis(np.item.duration_ms?);
+        let left = duration.checked_sub(Duration::from_millis(np.progress_ms?))?;
+        let lead =
+            profile.expected_refresh(settings.refresh.now_playing.panel(), None) + RENDER_MARGIN;
+        if duration < lead + SHORT {
+            return None;
+        }
+        let start = (polled + left).checked_sub(lead)?;
+        Some((item_key(&np.account, next, false, settings), start))
+    })();
+    Some(SceneInfo { key, next })
+}
+
+/// The now-playing state for a scene key: the current item, or the next item
+/// for an anticipated refresh. `None` if the key is for neither.
+pub fn for_key(np: &NowPlaying, key: &str, settings: &Settings) -> Option<NowPlaying> {
+    if item_key(&np.account, &np.item, np.paused, settings) == key {
+        return Some(np.clone());
+    }
+    let next = np.up_next.first()?;
+    (item_key(&np.account, next, false, settings) == key).then(|| NowPlaying {
+        item: next.clone(),
+        paused: false,
+        progress_ms: None,
+        up_next: np.up_next[1..].to_vec(),
+        polled_at: None,
+        ..np.clone()
+    })
 }
 
 fn track(item: &MediaItem) -> Track {
@@ -90,4 +150,74 @@ pub fn render(
         settings.orientation.render(),
         tone,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gatefold_providers::ProviderKind;
+    use std::time::Instant;
+
+    fn item(id: &str, ms: u64) -> MediaItem {
+        MediaItem {
+            kind: MediaKind::Track,
+            id: id.into(),
+            title: id.into(),
+            subtitle: None,
+            context: None,
+            duration_ms: Some(ms),
+            art: None,
+        }
+    }
+
+    #[test]
+    fn anticipation_starts_the_refresh_time_before_the_end() {
+        let profile = PanelProfile::inky_impression_13();
+        let mut settings = Settings::default();
+        let t = Instant::now();
+        let np = NowPlaying {
+            account: "a".into(),
+            label: "label".into(),
+            provider: ProviderKind::Subsonic,
+            provider_name: "Navidrome",
+            paused: false,
+            item: item("one", 200_000),
+            progress_ms: Some(50_000),
+            up_next: vec![item("two", 180_000)],
+            polled_at: Some(t),
+        };
+        let i = info(Some(&np), &settings, &profile).unwrap();
+        let (next_key, start) = i.next.clone().unwrap();
+        let lead =
+            profile.expected_refresh(settings.refresh.now_playing.panel(), None) + RENDER_MARGIN;
+        assert_eq!(start, t + Duration::from_secs(150) - lead);
+        // The key of the anticipated item draws the next item.
+        let n = for_key(&np, &next_key, &settings).unwrap();
+        assert_eq!(n.item.id, "two");
+        assert!(n.up_next.is_empty());
+        // Paused, a short track, or the setting off: no anticipation.
+        let paused = NowPlaying {
+            paused: true,
+            ..np.clone()
+        };
+        assert!(
+            info(Some(&paused), &settings, &profile)
+                .unwrap()
+                .next
+                .is_none()
+        );
+        let short = NowPlaying {
+            item: item("one", 20_000),
+            progress_ms: Some(1_000),
+            ..np.clone()
+        };
+        assert!(
+            info(Some(&short), &settings, &profile)
+                .unwrap()
+                .next
+                .is_none()
+        );
+        settings.now_playing.anticipate = false;
+        assert!(info(Some(&np), &settings, &profile).unwrap().next.is_none());
+    }
 }

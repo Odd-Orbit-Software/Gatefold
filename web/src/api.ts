@@ -141,6 +141,7 @@ export interface Settings {
   refresh: { photos: Speed; now_playing: Speed };
   layout: Layout;
   dither: DitherMode;
+  now_playing: { anticipate: boolean };
 }
 
 export class ApiError extends Error {

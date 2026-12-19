@@ -90,7 +90,11 @@ struct FlowEntry {
 }
 
 /// The art of one item: (item id, bytes).
-type CachedArt = (String, Arc<Vec<u8>>);
+type CachedArt = Vec<(String, Arc<Vec<u8>>)>;
+
+/// How many covers Gatefold keeps for each account: the current item and
+/// the queue.
+const ART_KEEP: usize = 3;
 
 pub struct Accounts {
     root: PathBuf,
@@ -810,20 +814,26 @@ impl Accounts {
 
     /// The art of the item that an account plays now.
     pub async fn art(&self, id: &str) -> Result<Option<Arc<Vec<u8>>>> {
-        let Some(item) = self
+        let item = self
             .live
             .read()
             .expect("live lock")
             .get(id)
-            .and_then(|l| l.item.clone())
-        else {
-            return Ok(None);
-        };
+            .and_then(|l| l.item.clone());
+        match item {
+            Some(item) => self.art_for(id, &item).await,
+            None => Ok(None),
+        }
+    }
+
+    /// The art of an item of this account (the current item or a queued
+    /// item). Gatefold keeps the art of the last few items.
+    pub async fn art_for(&self, id: &str, item: &MediaItem) -> Result<Option<Arc<Vec<u8>>>> {
         let Some(art) = item.art.clone() else {
             return Ok(None);
         };
-        if let Some((cached, bytes)) = self.art.lock().expect("art lock").get(id)
-            && *cached == item.id
+        if let Some(list) = self.art.lock().expect("art lock").get(id)
+            && let Some((_, bytes)) = list.iter().find(|(i, _)| *i == item.id)
         {
             return Ok(Some(bytes.clone()));
         }
@@ -832,10 +842,13 @@ impl Accounts {
         };
         let client = Client::new(self.http.clone(), &linked).map_err(|e| anyhow::anyhow!("{e}"))?;
         let bytes = Arc::new(client.art(&art).await.map_err(|e| anyhow::anyhow!("{e}"))?);
-        self.art
-            .lock()
-            .expect("art lock")
-            .insert(id.to_string(), (item.id, bytes.clone()));
+        let mut cache = self.art.lock().expect("art lock");
+        let list = cache.entry(id.to_string()).or_default();
+        list.retain(|(i, _)| *i != item.id);
+        list.push((item.id.clone(), bytes.clone()));
+        if list.len() > ART_KEEP {
+            list.remove(0);
+        }
         Ok(Some(bytes))
     }
 }

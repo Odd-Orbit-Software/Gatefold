@@ -303,8 +303,12 @@ async fn director_loop(
             }
         };
         // The scene first: when something plays, it has the screen.
-        let key = crate::scene::key(lp.accounts.now_playing().as_ref(), &lp.store.settings());
-        let effects = director.handle(Event::NowPlaying(key), now);
+        let info = crate::scene::info(
+            lp.accounts.now_playing().as_ref(),
+            &lp.store.settings(),
+            &lp.profile,
+        );
+        let effects = director.handle(Event::NowPlaying(info), now);
         lp.apply(&mut director, effects).await;
         let effects = director.handle(event, now);
         lp.apply(&mut director, effects).await;
@@ -343,17 +347,20 @@ impl Loop {
         .await?
     }
 
-    /// Draw the now-playing scene with its art.
-    async fn scene_frame(&self) -> Result<IndexedFrame> {
-        let np = self.accounts.now_playing().context("nothing plays now")?;
-        let art = match self.accounts.art(&np.account).await {
+    /// Draw the now-playing scene with this key, with its art: the current
+    /// item, or the next item for an anticipated refresh.
+    async fn scene_frame(&self, key: &str) -> Result<IndexedFrame> {
+        let now = self.accounts.now_playing().context("nothing plays now")?;
+        let settings = self.store.settings();
+        // If the state changed after the Director asked, draw what plays.
+        let np = crate::scene::for_key(&now, key, &settings).unwrap_or(now);
+        let art = match self.accounts.art_for(&np.account, &np.item).await {
             Ok(a) => a,
             Err(e) => {
                 tracing::warn!("cannot get the cover art: {e:#}");
                 None
             }
         };
-        let settings = self.store.settings();
         let profile = self.profile.clone();
         tokio::task::spawn_blocking(move || {
             crate::scene::render(
@@ -376,9 +383,9 @@ impl Loop {
                     let f = self.photo_frame(&photo, orientation).await;
                     (request, Some(photo), f, settings.refresh.photos.panel())
                 }
-                Effect::ShowNowPlaying { request, .. } => {
+                Effect::ShowNowPlaying { request, scene } => {
                     let t = Instant::now();
-                    let f = self.scene_frame().await;
+                    let f = self.scene_frame(&scene).await;
                     tracing::info!(
                         ms = t.elapsed().as_millis() as u64,
                         "now-playing frame drawn"
