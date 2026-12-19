@@ -138,7 +138,7 @@ export interface Settings {
     fit: 'fill' | 'fit';
     border: [number, number, number];
   };
-  refresh: { photos: Speed; now_playing: Speed };
+  refresh: { photos: Speed; now_playing: Speed; spoken: Speed; video: Speed };
   layout: Layout;
   dither: DitherMode;
   now_playing: { anticipate: boolean; audiobook: AudiobookLayout; podcast: PodcastLayout };

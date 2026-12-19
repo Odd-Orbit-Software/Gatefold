@@ -250,7 +250,9 @@ export function settingsScreen(): Screen {
     );
     speed.body.append(
       field('Photos', speedSwitch('speed-photos', 'Refresh speed for photos', s.refresh.photos, v => void save({ refresh: { photos: v } }, speed))),
-      field('Now playing', speedSwitch('speed-now', 'Refresh speed for now playing', s.refresh.now_playing, v => void save({ refresh: { now_playing: v } }, speed))),
+      field('Music', speedSwitch('speed-now', 'Refresh speed for music', s.refresh.now_playing, v => void save({ refresh: { now_playing: v } }, speed))),
+      field('Audiobooks and podcasts', speedSwitch('speed-spoken', 'Refresh speed for audiobooks and podcasts', s.refresh.spoken, v => void save({ refresh: { spoken: v } }, speed)), 'These play for a long time, so a slow refresh with deeper colour is the default.'),
+      field('Films and TV', speedSwitch('speed-video', 'Refresh speed for films and TV', s.refresh.video, v => void save({ refresh: { video: v } }, speed))),
     );
 
     // Layout

@@ -4,6 +4,11 @@
 
 ### Added
 
+- Refresh speeds for audiobooks and podcasts (`refresh.spoken`) and for
+  films and TV (`refresh.video`). The default for both is `normal` (33⅓),
+  because these items play for a long time. The music speed keeps its
+  setting. Desktop checks: the tests, clippy and the web build pass.
+
 - Layouts for audiobooks and podcast episodes, in landscape and portrait
   (`gatefold-render/src/spoken.rs`).
   - Audiobooks: Listing (default) and Off the shelf. Podcasts: Admit One

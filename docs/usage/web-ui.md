@@ -149,7 +149,7 @@ Each layout has a landscape version and a portrait version.
   track shorter than the refresh time plus 15 seconds.
 - A pause shows the word PAUSED. A change to the next track alone does not
   cause a refresh.
-- Each now-playing refresh uses the now-playing speed (default 78).
+- Each music refresh uses the music speed (default 78).
 - The frame shows only the service name, for example "Navidrome". It never
   shows the account name.
 - In this release, films and TV have no layouts. For them, the frame
@@ -187,6 +187,11 @@ The speeds have the names of record speeds:
 
 The times are for a panel that was idle for more than a minute. A panel that
 refreshed less than 20 seconds before is faster.
+
+There are four speed settings: photos, music, audiobooks and podcasts, and
+films and TV. Audiobooks, podcasts, films and TV change less often than
+music. Thus their default is 33⅓, for the best colour. The default for
+music is 78.
 
 ## Live updates
 

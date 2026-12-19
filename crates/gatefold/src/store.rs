@@ -168,7 +168,13 @@ impl Default for SlideshowConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct RefreshConfig {
     pub photos: Speed,
+    /// Music.
     pub now_playing: Speed,
+    /// Audiobooks and podcasts. They play for a long time, so a slow
+    /// refresh with deeper colour is the default.
+    pub spoken: Speed,
+    /// Films and TV.
+    pub video: Speed,
 }
 
 impl Default for RefreshConfig {
@@ -176,6 +182,20 @@ impl Default for RefreshConfig {
         Self {
             photos: Speed::Normal,
             now_playing: Speed::Fast,
+            spoken: Speed::Normal,
+            video: Speed::Normal,
+        }
+    }
+}
+
+impl RefreshConfig {
+    /// The speed for a now-playing scene of this kind.
+    pub fn for_kind(&self, kind: gatefold_providers::MediaKind) -> Speed {
+        use gatefold_providers::MediaKind as K;
+        match kind {
+            K::Audiobook | K::PodcastEpisode => self.spoken,
+            K::Movie | K::TvEpisode => self.video,
+            K::Track | K::Other => self.now_playing,
         }
     }
 }

@@ -153,7 +153,9 @@ curl -X DELETE http://127.0.0.1:8080/api/v1/photos/<id>
 | `slideshow.fit` | `fill` (crop around the focus point), `fit` (borders) | `fill` |
 | `slideshow.border` | sRGB colour for `fit`, for example `[255, 255, 255]` | white |
 | `refresh.photos` | `normal`, `medium`, `fast` | `normal` |
-| `refresh.now_playing` | `normal`, `medium`, `fast` | `fast` |
+| `refresh.now_playing` | `normal`, `medium`, `fast`: for music | `fast` |
+| `refresh.spoken` | `normal`, `medium`, `fast`: for audiobooks and podcasts | `normal` |
+| `refresh.video` | `normal`, `medium`, `fast`: for films and TV | `normal` |
 | `layout` | `tour-bill`, `centre-label`, `riso-print`, `standard` | `tour-bill` |
 | `dither` | `auto`, `pimoroni`, `gatefold` | `auto` |
 | `now_playing.anticipate` | `true`, `false`: start the refresh of the next track before the current track ends | `true` |

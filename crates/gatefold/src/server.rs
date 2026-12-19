@@ -349,7 +349,11 @@ impl Loop {
 
     /// Draw the now-playing scene with this key, with its art: the current
     /// item, or the next item for an anticipated refresh.
-    async fn scene_frame(&self, key: &str) -> Result<IndexedFrame> {
+    /// The frame for a scene key, and the kind of the item that it shows.
+    async fn scene_frame(
+        &self,
+        key: &str,
+    ) -> Result<(IndexedFrame, gatefold_providers::MediaKind)> {
         let now = self.accounts.now_playing().context("nothing plays now")?;
         let settings = self.store.settings();
         // If the state changed after the Director asked, draw what plays.
@@ -362,7 +366,8 @@ impl Loop {
             }
         };
         let profile = self.profile.clone();
-        tokio::task::spawn_blocking(move || {
+        let kind = np.item.kind;
+        let frame = tokio::task::spawn_blocking(move || {
             crate::scene::render(
                 &np,
                 art.as_deref().map(|v| v.as_slice()),
@@ -370,7 +375,8 @@ impl Loop {
                 &profile,
             )
         })
-        .await?
+        .await??;
+        Ok((frame, kind))
     }
 
     async fn run_effects(&mut self, effects: Vec<Effect>) -> Vec<u64> {
@@ -390,7 +396,11 @@ impl Loop {
                         ms = t.elapsed().as_millis() as u64,
                         "now-playing frame drawn"
                     );
-                    (request, None, f, settings.refresh.now_playing.panel())
+                    let speed = match &f {
+                        Ok((_, kind)) => settings.refresh.for_kind(*kind),
+                        Err(_) => settings.refresh.now_playing,
+                    };
+                    (request, None, f.map(|(frame, _)| frame), speed.panel())
                 }
             };
             match loaded {
