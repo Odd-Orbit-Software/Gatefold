@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, watch};
 
+use crate::accounts::{Accounts, NowPlaying, StepReply, valid_account_id};
 use crate::auth::{self, Auth, AuthError};
 use crate::photos::{self, PhotoQueue};
 use crate::store::{DitherMode, Orientation, PhotoMeta, PhotoStatus, Settings, Store, valid_id};
@@ -55,6 +56,7 @@ pub struct AppState {
     status: Arc<RwLock<Status>>,
     profile: Arc<PanelProfile>,
     auth: Arc<Auth>,
+    accounts: Arc<Accounts>,
     /// Incremented after each change that the UI shows.
     changes: Arc<watch::Sender<u64>>,
     /// True when the server stops. Open event streams then end.
@@ -143,6 +145,7 @@ pub async fn serve(options: ServeOptions, panel: Box<dyn Panel>) -> Result<()> {
     // latch the panel into a fault. (The panel worker holds a sender to the
     // loop, so the loop cannot wait for the channel to close.)
     tracing::info!("stopping; waiting for the panel to complete its refresh");
+    state.accounts.stop_all();
     let _ = state.director.send(Msg::Shutdown);
     director.await?;
     Ok(())
@@ -158,6 +161,8 @@ fn start(
     let store = Arc::new(Store::open(data)?);
     let auth = Arc::new(Auth::open(data)?);
     let changes = Arc::new(watch::channel(0u64).0);
+    let accounts = Accounts::open(data, changes.clone())?;
+    accounts.start_all();
     let (tx, rx) = mpsc::unbounded_channel();
 
     let photo_tx = tx.clone();
@@ -182,6 +187,7 @@ fn start(
         status: status.clone(),
         profile: profile.clone(),
         auth,
+        accounts,
         changes: changes.clone(),
         stopping,
     };
@@ -494,6 +500,18 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/photos/{id}/show", post(show_photo))
         .route("/api/v1/preview/current.png", get(preview_current))
         .route("/api/v1/actions/next-photo", post(next_photo))
+        .route("/api/v1/accounts", get(list_accounts))
+        .route("/api/v1/accounts/order", axum::routing::put(order_accounts))
+        .route("/api/v1/accounts/link", post(link_start))
+        .route(
+            "/api/v1/accounts/link/{flow}",
+            post(link_step).delete(link_cancel),
+        )
+        .route(
+            "/api/v1/accounts/{id}",
+            axum::routing::patch(patch_account).delete(delete_account),
+        )
+        .route("/api/v1/accounts/{id}/art", get(account_art))
         .route("/api/v1/auth/password", post(auth_password))
         .route("/api/v1/auth/logout", post(auth_logout))
         .route_layer(middleware::from_fn_with_state(
@@ -835,6 +853,9 @@ struct StateResponse {
     /// The catalogue number and name of the photo on the panel.
     current: Option<CurrentPhoto>,
     photos: PhotoCounts,
+    /// The account with the screen, when one plays.
+    now_playing: Option<NowPlaying>,
+    accounts: usize,
 }
 
 #[derive(Serialize)]
@@ -882,9 +903,16 @@ async fn get_state(State(app): State<AppState>) -> Json<StateResponse> {
             number: p.number,
             name: p.name.clone(),
         });
+    let now_playing = app.accounts.now_playing();
     Json(StateResponse {
         version: env!("CARGO_PKG_VERSION"),
-        mode: "photos",
+        mode: if now_playing.is_some() {
+            "now_playing"
+        } else {
+            "photos"
+        },
+        accounts: app.accounts.views().len(),
+        now_playing,
         panel: PanelInfo {
             profile: app.profile.id,
             name: app.profile.name,
@@ -912,6 +940,166 @@ async fn get_state(State(app): State<AppState>) -> Json<StateResponse> {
             failed: count(PhotoStatus::Failed),
         },
     })
+}
+
+// ------------------------------------------------------------- accounts
+
+#[derive(Serialize)]
+struct ProviderInfo {
+    slug: &'static str,
+    name: &'static str,
+}
+
+async fn list_accounts(State(app): State<AppState>) -> Json<serde_json::Value> {
+    let providers: Vec<ProviderInfo> = gatefold_providers::ProviderKind::ALL
+        .iter()
+        .map(|k| ProviderInfo {
+            slug: k.slug(),
+            name: k.name(),
+        })
+        .collect();
+    Json(serde_json::json!({ "accounts": app.accounts.views(), "providers": providers }))
+}
+
+#[derive(Deserialize)]
+struct OrderBody {
+    ids: Vec<String>,
+}
+
+async fn order_accounts(
+    State(app): State<AppState>,
+    Json(body): Json<OrderBody>,
+) -> ApiResult<StatusCode> {
+    app.accounts
+        .set_order(&body.ids)
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct LinkStart {
+    provider: String,
+    /// Link again: the account to replace.
+    replace: Option<String>,
+}
+
+async fn link_start(
+    State(app): State<AppState>,
+    Json(body): Json<LinkStart>,
+) -> ApiResult<Json<StepReply>> {
+    let kind = gatefold_providers::ProviderKind::parse(&body.provider).ok_or_else(|| {
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            "Gatefold does not know this service.".into(),
+        )
+    })?;
+    app.accounts
+        .start_link(kind, body.replace)
+        .await
+        .map(Json)
+        .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, e))
+}
+
+#[derive(Deserialize)]
+struct LinkInput {
+    #[serde(default)]
+    input: gatefold_providers::Input,
+}
+
+async fn link_step(
+    State(app): State<AppState>,
+    Path(flow): Path<String>,
+    Json(body): Json<LinkInput>,
+) -> ApiResult<Json<StepReply>> {
+    if !valid_account_id(&flow) {
+        return Err(ApiError(
+            StatusCode::NOT_FOUND,
+            "no login with this id".into(),
+        ));
+    }
+    app.accounts
+        .step_link(&flow, &body.input)
+        .await
+        .map(Json)
+        .map_err(|e| ApiError(StatusCode::GONE, e))
+}
+
+async fn link_cancel(State(app): State<AppState>, Path(flow): Path<String>) -> StatusCode {
+    app.accounts.cancel_link(&flow).await;
+    StatusCode::NO_CONTENT
+}
+
+#[derive(Deserialize)]
+struct AccountPatch {
+    label: Option<String>,
+    enabled: Option<bool>,
+}
+
+fn check_account(id: &str) -> ApiResult<()> {
+    if valid_account_id(id) {
+        Ok(())
+    } else {
+        Err(ApiError(
+            StatusCode::NOT_FOUND,
+            "no account with this id".into(),
+        ))
+    }
+}
+
+async fn patch_account(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<AccountPatch>,
+) -> ApiResult<StatusCode> {
+    check_account(&id)?;
+    match app.accounts.update(&id, body.label, body.enabled) {
+        Ok(true) => Ok(StatusCode::NO_CONTENT),
+        Ok(false) => Err(ApiError(
+            StatusCode::NOT_FOUND,
+            "no account with this id".into(),
+        )),
+        Err(e) => Err(ApiError(StatusCode::BAD_REQUEST, format!("{e:#}"))),
+    }
+}
+
+async fn delete_account(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    check_account(&id)?;
+    if app.accounts.remove(&id)? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError(
+            StatusCode::NOT_FOUND,
+            "no account with this id".into(),
+        ))
+    }
+}
+
+async fn account_art(State(app): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
+    check_account(&id)?;
+    let bytes = app
+        .accounts
+        .art(&id)
+        .await
+        .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "no art".into()))?;
+    let mime = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "image/png"
+    } else if bytes.starts_with(b"RIFF") {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    };
+    Ok((
+        [
+            (header::CONTENT_TYPE, mime),
+            (header::CACHE_CONTROL, "private, max-age=3600"),
+        ],
+        bytes.to_vec(),
+    )
+        .into_response())
 }
 
 async fn get_settings(State(app): State<AppState>) -> Json<Settings> {

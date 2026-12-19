@@ -3,6 +3,7 @@
 //! The Gatefold program: `serve`, plus commands to inspect and test the panel
 //! and the photo pipeline.
 
+mod accounts;
 mod auth;
 mod photos;
 mod server;

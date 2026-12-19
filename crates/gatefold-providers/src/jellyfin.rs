@@ -1,0 +1,408 @@
+//! Jellyfin, for music and video.
+//!
+//! Login: `POST /Users/AuthenticateByName` gives an access token. Gatefold
+//! keeps the token and never the password. `GET /Sessions` gives the
+//! sessions of the user, with `NowPlayingItem` and `PlayState`.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::{
+    ArtRef, Field, Input, LinkStep, Linked, MediaItem, MediaKind, Playback, ProviderError,
+    ProviderKind, Result, StepResult, check_status, field, normalise_server_url, random_hex,
+    ticks_ms,
+};
+
+const SERVICE: &str = "The Jellyfin server";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Settings {
+    pub url: String,
+    pub user_id: String,
+    pub username: String,
+    pub device_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Secret {
+    pub token: String,
+}
+
+fn auth_header(device_id: &str, token: Option<&str>) -> String {
+    let mut h = format!(
+        r#"MediaBrowser Client="Gatefold", Device="Gatefold frame", DeviceId="{device_id}", Version="{}""#,
+        env!("CARGO_PKG_VERSION")
+    );
+    if let Some(t) = token {
+        h.push_str(&format!(r#", Token="{t}""#));
+    }
+    h
+}
+
+pub struct Client {
+    http: reqwest::Client,
+    settings: Settings,
+    secret: Secret,
+    queue: Vec<String>,
+}
+
+impl Client {
+    pub fn new(http: reqwest::Client, settings: Settings, secret: Secret) -> Self {
+        Self {
+            http,
+            settings,
+            secret,
+            queue: vec![],
+        }
+    }
+
+    fn get(&self, path: &str) -> reqwest::RequestBuilder {
+        self.http
+            .get(format!("{}{path}", self.settings.url))
+            .header(
+                reqwest::header::AUTHORIZATION,
+                auth_header(&self.settings.device_id, Some(&self.secret.token)),
+            )
+    }
+
+    pub async fn poll(&mut self) -> Result<Playback> {
+        let res = self
+            .get("/Sessions")
+            .query(&[("activeWithinSeconds", "120")])
+            .send()
+            .await?;
+        check_status(&res, SERVICE)?;
+        let sessions: Value = res.json().await?;
+        let (playback, queue) =
+            now_playing(&sessions, &self.settings.user_id, &self.settings.device_id);
+        self.queue = queue;
+        Ok(playback)
+    }
+
+    pub async fn up_next(&mut self) -> Result<Option<MediaItem>> {
+        let Playback::Playing { item, .. } = self.poll().await? else {
+            return Ok(None);
+        };
+        let Some(at) = self.queue.iter().position(|id| *id == item.id) else {
+            return Ok(None);
+        };
+        let Some(next) = self.queue.get(at + 1) else {
+            return Ok(None);
+        };
+        let res = self
+            .get(&format!("/Users/{}/Items/{next}", self.settings.user_id))
+            .send()
+            .await?;
+        check_status(&res, SERVICE)?;
+        Ok(media_item(&res.json::<Value>().await?))
+    }
+
+    pub async fn art(&self, art: &ArtRef) -> Result<Vec<u8>> {
+        let res = self
+            .get(&art.0)
+            .query(&[("maxHeight", "1600"), ("quality", "90")])
+            .send()
+            .await?;
+        check_status(&res, SERVICE)?;
+        Ok(res.bytes().await?.to_vec())
+    }
+}
+
+fn s(v: &Value, k: &str) -> Option<String> {
+    v.get(k)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// The poster of a movie, the series poster of an episode, the album cover
+/// of a track.
+fn art(i: &Value) -> Option<ArtRef> {
+    let id = s(i, "Id")?;
+    let own = i.pointer("/ImageTags/Primary").is_some();
+    let path = |id: &str| ArtRef(format!("/Items/{id}/Images/Primary"));
+    match s(i, "Type").as_deref() {
+        Some("Episode") => match (s(i, "SeriesId"), s(i, "SeriesPrimaryImageTag")) {
+            (Some(series), Some(_)) => Some(path(&series)),
+            _ => own.then(|| path(&id)),
+        },
+        Some("Audio") => match (s(i, "AlbumId"), s(i, "AlbumPrimaryImageTag")) {
+            (Some(album), Some(_)) => Some(path(&album)),
+            _ => own.then(|| path(&id)),
+        },
+        _ => own.then(|| path(&id)),
+    }
+}
+
+pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
+    let ty = s(i, "Type")?;
+    let artists = i
+        .get("Artists")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .filter(|a| !a.is_empty());
+    let (kind, subtitle, context) = match ty.as_str() {
+        "Audio" => (
+            MediaKind::Track,
+            artists.or_else(|| s(i, "AlbumArtist")),
+            s(i, "Album"),
+        ),
+        "Movie" => (
+            MediaKind::Movie,
+            None,
+            i.get("ProductionYear")
+                .and_then(Value::as_u64)
+                .map(|y| y.to_string()),
+        ),
+        "Episode" => {
+            let se = match (
+                i.get("ParentIndexNumber").and_then(Value::as_u64),
+                i.get("IndexNumber").and_then(Value::as_u64),
+            ) {
+                (Some(s), Some(e)) => Some(format!("S{s} · E{e}")),
+                (None, Some(e)) => Some(format!("E{e}")),
+                _ => None,
+            };
+            (MediaKind::TvEpisode, s(i, "SeriesName"), se)
+        }
+        "AudioBook" | "PodcastEpisode" => (MediaKind::PodcastEpisode, artists, s(i, "Album")),
+        _ => (MediaKind::Other, None, None),
+    };
+    Some(MediaItem {
+        kind,
+        id: s(i, "Id")?,
+        title: s(i, "Name").unwrap_or_default(),
+        subtitle,
+        context,
+        duration_ms: ticks_ms(i.get("RunTimeTicks").and_then(Value::as_i64)),
+        art: art(i),
+    })
+}
+
+/// The session of the linked user with an item. A playing session wins over
+/// a paused one. Gatefold's own session (its device id) is not a player.
+pub(crate) fn now_playing(
+    sessions: &Value,
+    user_id: &str,
+    own_device: &str,
+) -> (Playback, Vec<String>) {
+    let mut best: Option<(Playback, Vec<String>)> = None;
+    for se in sessions.as_array().into_iter().flatten() {
+        if s(se, "UserId").as_deref() != Some(user_id)
+            || s(se, "DeviceId").as_deref() == Some(own_device)
+        {
+            continue;
+        }
+        let Some(item) = se.get("NowPlayingItem").and_then(media_item) else {
+            continue;
+        };
+        let paused = se
+            .pointer("/PlayState/IsPaused")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let progress_ms = ticks_ms(
+            se.pointer("/PlayState/PositionTicks")
+                .and_then(Value::as_i64),
+        );
+        let queue = se
+            .get("NowPlayingQueue")
+            .and_then(Value::as_array)
+            .map(|q| q.iter().filter_map(|e| s(e, "Id")).collect())
+            .unwrap_or_default();
+        let replace = match &best {
+            None => true,
+            Some((Playback::Playing { paused: p, .. }, _)) => *p && !paused,
+            Some(_) => true,
+        };
+        if replace {
+            best = Some((
+                Playback::Playing {
+                    item,
+                    progress_ms,
+                    paused,
+                },
+                queue,
+            ));
+        }
+    }
+    best.unwrap_or((Playback::Idle, vec![]))
+}
+
+pub struct Flow {
+    http: reqwest::Client,
+    device_id: String,
+}
+
+fn form(url: Option<&str>, username: Option<&str>) -> LinkStep {
+    let mut u =
+        Field::new("url", "Server address", "url").placeholder("http://jellyfin.local:8096");
+    if let Some(v) = url {
+        u = u.value(v);
+    }
+    let mut n = Field::new("username", "Username", "text");
+    if let Some(v) = username {
+        n = n.value(v);
+    }
+    LinkStep::Form {
+        title: "Link a Jellyfin server".into(),
+        intro: "Gatefold shows the music, films and TV that this user plays.".into(),
+        steps: vec![],
+        copy: vec![],
+        link: None,
+        fields: vec![
+            u,
+            n,
+            Field::new("password", "Password", "password")
+                .help("Gatefold uses the password one time to get an access token. It does not keep the password."),
+        ],
+        submit: "Link the server",
+    }
+}
+
+impl Flow {
+    pub fn start(http: reqwest::Client) -> (Self, LinkStep) {
+        (
+            Self {
+                http,
+                device_id: format!("gatefold-{}", random_hex(8)),
+            },
+            form(None, None),
+        )
+    }
+
+    pub async fn step(&mut self, input: &Input) -> Result<StepResult> {
+        let raw_url = field(input, "url").unwrap_or("");
+        let username = field(input, "username");
+        let again = |msg: &str| {
+            Ok(StepResult::Retry(
+                form(Some(raw_url), username),
+                msg.to_string(),
+            ))
+        };
+        let url = match normalise_server_url(raw_url) {
+            Ok(u) => u,
+            Err(e) => return again(&e),
+        };
+        let Some(username) = username else {
+            return again("Type the username.");
+        };
+        let password = input.get("password").cloned().unwrap_or_default();
+        let res = match self
+            .http
+            .post(format!("{url}/Users/AuthenticateByName"))
+            .header(
+                reqwest::header::AUTHORIZATION,
+                auth_header(&self.device_id, None),
+            )
+            .json(&json!({"Username": username, "Pw": password}))
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                return again(&format!(
+                    "Gatefold cannot connect to the server: {}",
+                    ProviderError::from(e)
+                ));
+            }
+        };
+        match check_status(&res, SERVICE) {
+            Ok(()) => {}
+            Err(ProviderError::Auth(_)) => {
+                return again("The server refused this username or password.");
+            }
+            Err(e) => return again(&format!("{e}. Check the server address.")),
+        }
+        let body: Value = match res.json().await {
+            Ok(b) => b,
+            Err(_) => return again("This address is not a Jellyfin server."),
+        };
+        let (Some(token), Some(user_id)) = (
+            s(&body, "AccessToken"),
+            body.pointer("/User/Id").and_then(Value::as_str),
+        ) else {
+            return again("This address is not a Jellyfin server.");
+        };
+        let name = body
+            .pointer("/User/Name")
+            .and_then(Value::as_str)
+            .unwrap_or(username)
+            .to_string();
+        let host = url::Url::parse(&url)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_string))
+            .unwrap_or_default();
+        Ok(StepResult::Linked(Linked {
+            provider: ProviderKind::Jellyfin,
+            label: format!("{name} on {host}"),
+            settings: serde_json::to_value(Settings {
+                url,
+                user_id: user_id.into(),
+                username: name,
+                device_id: self.device_id.clone(),
+            })
+            .expect("json"),
+            secret: serde_json::to_value(Secret { token }).expect("json"),
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_users_session_and_the_series_poster() {
+        let sessions = json!([
+            {"UserId": "other", "NowPlayingItem": {"Id": "x", "Type": "Movie", "Name": "Not mine"}},
+            {"UserId": "u1", "DeviceId": "tv",
+             "PlayState": {"IsPaused": true, "PositionTicks": 600_000_000},
+             "NowPlayingItem": {"Id": "ep", "Type": "Episode", "Name": "Pilot", "SeriesName": "Show",
+               "SeriesId": "ser", "SeriesPrimaryImageTag": "t", "ParentIndexNumber": 1, "IndexNumber": 2,
+               "RunTimeTicks": 30_000_000_000i64}}
+        ]);
+        let (
+            Playback::Playing {
+                item,
+                paused,
+                progress_ms,
+            },
+            _,
+        ) = now_playing(&sessions, "u1", "me")
+        else {
+            panic!()
+        };
+        assert!(paused);
+        assert_eq!(progress_ms, Some(60_000));
+        assert_eq!(item.kind, MediaKind::TvEpisode);
+        assert_eq!(item.subtitle.as_deref(), Some("Show"));
+        assert_eq!(item.context.as_deref(), Some("S1 · E2"));
+        assert_eq!(item.art, Some(ArtRef("/Items/ser/Images/Primary".into())));
+        assert_eq!(item.duration_ms, Some(3_000_000));
+    }
+
+    #[test]
+    fn a_playing_session_wins_over_a_paused_one() {
+        let sessions = json!([
+            {"UserId": "u", "PlayState": {"IsPaused": true}, "NowPlayingItem": {"Id": "1", "Type": "Audio", "Name": "Paused"}},
+            {"UserId": "u", "PlayState": {"IsPaused": false}, "NowPlayingItem": {"Id": "2", "Type": "Audio", "Name": "Plays",
+              "Artists": ["A", "B"], "Album": "LP", "AlbumId": "al", "AlbumPrimaryImageTag": "t"},
+             "NowPlayingQueue": [{"Id": "2"}, {"Id": "3"}]},
+            {"UserId": "u", "DeviceId": "me", "NowPlayingItem": {"Id": "9", "Type": "Audio"}}
+        ]);
+        let (Playback::Playing { item, paused, .. }, queue) = now_playing(&sessions, "u", "me")
+        else {
+            panic!()
+        };
+        assert!(!paused);
+        assert_eq!(item.title, "Plays");
+        assert_eq!(item.subtitle.as_deref(), Some("A, B"));
+        assert_eq!(item.art, Some(ArtRef("/Items/al/Images/Primary".into())));
+        assert_eq!(queue, ["2", "3"]);
+    }
+}

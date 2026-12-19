@@ -22,9 +22,79 @@ export interface RefreshInfo {
   idle_before: number | null;
 }
 
+export type ProviderSlug = 'spotify' | 'subsonic' | 'jellyfin' | 'plex';
+export type MediaKind = 'track' | 'podcast_episode' | 'movie' | 'tv_episode' | 'other';
+
+export interface MediaItem {
+  kind: MediaKind;
+  id: string;
+  title: string;
+  subtitle: string | null;
+  context: string | null;
+  duration_ms: number | null;
+}
+
+export type AccountState = 'starting' | 'idle' | 'playing' | 'paused' | 'error' | 'needs_login' | 'off';
+
+export interface Account {
+  id: string;
+  provider: ProviderSlug;
+  provider_name: string;
+  label: string;
+  enabled: boolean;
+  added: number;
+  server?: string;
+  has_screen: boolean;
+  state: AccountState;
+  item?: MediaItem;
+  progress_ms?: number;
+  up_next?: MediaItem;
+  error?: string;
+  last_poll?: number;
+  polls_last_hour: number;
+}
+
+export interface NowPlaying {
+  account: string;
+  label: string;
+  provider: ProviderSlug;
+  provider_name: string;
+  paused: boolean;
+  item: MediaItem;
+  progress_ms?: number;
+  up_next?: MediaItem;
+}
+
+export interface Field {
+  name: string;
+  label: string;
+  kind: 'text' | 'url' | 'password';
+  placeholder?: string;
+  help?: string;
+  value?: string;
+}
+
+export type LinkStep =
+  | {
+      type: 'form';
+      title: string;
+      intro: string;
+      steps?: string[];
+      copy?: { label: string; value: string }[];
+      link?: [string, string];
+      fields: Field[];
+      submit: string;
+    }
+  | { type: 'show_code'; title: string; intro: string; code: string; url: string; poll_seconds: number }
+  | { type: 'choose'; title: string; intro: string; options: { value: string; label: string; detail?: string }[] };
+
+export type StepReply = { result: 'step'; flow: string; step: LinkStep; error?: string } | { result: 'linked'; account: string };
+
 export interface State {
   version: string;
-  mode: 'photos';
+  mode: 'photos' | 'now_playing';
+  now_playing: NowPlaying | null;
+  accounts: number;
   panel: {
     profile: string;
     name: string;

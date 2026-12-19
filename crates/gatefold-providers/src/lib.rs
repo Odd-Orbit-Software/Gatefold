@@ -1,0 +1,514 @@
+//! Music and video services.
+//!
+//! Each service is one module. A module gives three things:
+//!
+//! - a login flow ([`LinkFlow`]), as a list of steps that the web UI shows in
+//!   one standard way,
+//! - a client that reads the playback ([`Client::poll`]) and the next item
+//!   ([`Client::up_next`]),
+//! - an art fetch ([`Client::art`]). Art goes through Gatefold, because the
+//!   art addresses of self-hosted servers contain credentials.
+//!
+//! The clients change API responses into Gatefold types only. The account
+//! supervisor in the `gatefold` crate owns the poll timers, retries and the
+//! storage of secrets.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+pub mod jellyfin;
+pub mod plex;
+pub mod spotify;
+pub mod subsonic;
+
+/// The services that Gatefold can link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProviderKind {
+    Spotify,
+    /// Navidrome and other Subsonic servers.
+    Subsonic,
+    Jellyfin,
+    Plex,
+}
+
+impl ProviderKind {
+    pub const ALL: [ProviderKind; 4] = [Self::Spotify, Self::Subsonic, Self::Jellyfin, Self::Plex];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Spotify => "Spotify",
+            Self::Subsonic => "Navidrome",
+            Self::Jellyfin => "Jellyfin",
+            Self::Plex => "Plex",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.slug() == s)
+    }
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Spotify => "spotify",
+            Self::Subsonic => "subsonic",
+            Self::Jellyfin => "jellyfin",
+            Self::Plex => "plex",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaKind {
+    Track,
+    PodcastEpisode,
+    Movie,
+    TvEpisode,
+    Other,
+}
+
+impl MediaKind {
+    pub fn is_video(self) -> bool {
+        matches!(self, Self::Movie | Self::TvEpisode)
+    }
+}
+
+/// One item that plays. The panel shows these fields, never account names.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MediaItem {
+    pub kind: MediaKind,
+    /// The id of the item at the service. Gatefold uses it to see a change
+    /// of item.
+    pub id: String,
+    pub title: String,
+    /// Artist, show or series.
+    pub subtitle: Option<String>,
+    /// Album, "S2 · E5" or the year.
+    pub context: Option<String>,
+    pub duration_ms: Option<u64>,
+    /// Where to get the art. Only the provider can read it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub art: Option<ArtRef>,
+}
+
+/// A reference to art. For self-hosted servers this is a path that needs the
+/// account's credentials. For Spotify this is a public address.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ArtRef(pub String);
+
+/// What an account plays now.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Playback {
+    Idle,
+    Playing {
+        item: MediaItem,
+        progress_ms: Option<u64>,
+        paused: bool,
+    },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProviderError {
+    /// A login is necessary. Polling stops until the owner links again.
+    #[error("{0}")]
+    Auth(String),
+    #[error("rate limited")]
+    RateLimited { retry_after: Duration, quota: bool },
+    /// Wait, then try again.
+    #[error("{0}")]
+    Network(String),
+    #[error("{0}")]
+    Unexpected(String),
+}
+
+impl From<reqwest::Error> for ProviderError {
+    fn from(e: reqwest::Error) -> Self {
+        if e.is_decode() {
+            return Self::Unexpected(format!(
+                "the server sent a response that Gatefold cannot read: {e}"
+            ));
+        }
+        let mut msg = e.to_string();
+        let mut src = std::error::Error::source(&e);
+        while let Some(s) = src {
+            msg = format!("{msg}: {s}");
+            src = s.source();
+        }
+        Self::Network(msg)
+    }
+}
+
+pub type Result<T, E = ProviderError> = std::result::Result<T, E>;
+
+/// Check an HTTP status. 401 and 403 mean a new login is necessary.
+pub(crate) fn check_status(res: &reqwest::Response, service: &str) -> Result<()> {
+    let s = res.status();
+    if s.is_success() {
+        return Ok(());
+    }
+    match s.as_u16() {
+        401 | 403 => Err(ProviderError::Auth(format!("{service} refused the login"))),
+        429 => {
+            let retry = res
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(30);
+            Err(ProviderError::RateLimited {
+                retry_after: Duration::from_secs(retry),
+                quota: false,
+            })
+        }
+        500..=599 => Err(ProviderError::Network(format!(
+            "{service} has a problem (HTTP {s})"
+        ))),
+        _ => Err(ProviderError::Unexpected(format!(
+            "{service} sent HTTP {s}"
+        ))),
+    }
+}
+
+/// The HTTP client for all services. It uses the system certificates and the
+/// ring provider (no AWS-LC to cross-compile), and it does not follow
+/// redirects to other hosts.
+// The ring provider has no post-quantum key exchange. That is acceptable for
+// now-playing reads, and it avoids an AWS-LC cross-compile for the Pi.
+#[allow(deprecated)]
+pub fn http_client() -> anyhow_free::Result<reqwest::Client> {
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+    let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|e| anyhow_free::Error(e.to_string()))?
+    .with_root_certificates(roots)
+    .with_no_client_auth();
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(tls)
+        .user_agent(concat!("Gatefold/", env!("CARGO_PKG_VERSION")))
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .timeout(Duration::from_secs(15))
+        .connect_timeout(Duration::from_secs(8))
+        .pool_max_idle_per_host(2)
+        .build()
+        .map_err(|e| anyhow_free::Error(e.to_string()))
+}
+
+/// A small error type, so this crate does not need anyhow.
+pub use reqwest;
+
+pub mod anyhow_free {
+    #[derive(Debug, thiserror::Error)]
+    #[error("{0}")]
+    pub struct Error(pub String);
+    pub type Result<T> = std::result::Result<T, Error>;
+}
+
+/// A linked account: its client, ready to poll.
+pub enum Client {
+    Spotify(spotify::Client),
+    Subsonic(subsonic::Client),
+    Jellyfin(jellyfin::Client),
+    Plex(plex::Client),
+}
+
+/// The stored form of a linked account. `settings` is not secret and the web
+/// UI can show it. `secret` goes into the encrypted store only.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Linked {
+    pub provider: ProviderKind,
+    /// A name for the web UI, for example "Navidrome · alex". The panel never
+    /// shows it.
+    pub label: String,
+    pub settings: serde_json::Value,
+    pub secret: serde_json::Value,
+}
+
+impl Client {
+    pub fn new(http: reqwest::Client, linked: &Linked) -> Result<Self> {
+        let bad = |e: serde_json::Error| {
+            ProviderError::Unexpected(format!("the stored account is not valid: {e}"))
+        };
+        Ok(match linked.provider {
+            ProviderKind::Spotify => Self::Spotify(spotify::Client::new(
+                http,
+                serde_json::from_value(linked.secret.clone()).map_err(bad)?,
+            )),
+            ProviderKind::Subsonic => Self::Subsonic(subsonic::Client::new(
+                http,
+                serde_json::from_value(linked.settings.clone()).map_err(bad)?,
+                serde_json::from_value(linked.secret.clone()).map_err(bad)?,
+            )),
+            ProviderKind::Jellyfin => Self::Jellyfin(jellyfin::Client::new(
+                http,
+                serde_json::from_value(linked.settings.clone()).map_err(bad)?,
+                serde_json::from_value(linked.secret.clone()).map_err(bad)?,
+            )),
+            ProviderKind::Plex => Self::Plex(plex::Client::new(
+                http,
+                serde_json::from_value(linked.settings.clone()).map_err(bad)?,
+                serde_json::from_value(linked.secret.clone()).map_err(bad)?,
+            )),
+        })
+    }
+
+    pub async fn poll(&mut self) -> Result<Playback> {
+        match self {
+            Self::Spotify(c) => c.poll().await,
+            Self::Subsonic(c) => c.poll().await,
+            Self::Jellyfin(c) => c.poll().await,
+            Self::Plex(c) => c.poll().await,
+        }
+    }
+
+    /// The next item, if the service knows it. Call this only when the item
+    /// changes.
+    pub async fn up_next(&mut self) -> Result<Option<MediaItem>> {
+        match self {
+            Self::Spotify(c) => c.up_next().await,
+            Self::Subsonic(c) => c.up_next().await,
+            Self::Jellyfin(c) => c.up_next().await,
+            Self::Plex(c) => c.up_next().await,
+        }
+    }
+
+    /// Fetch art bytes (JPEG or PNG) for the panel and the web UI.
+    pub async fn art(&self, art: &ArtRef) -> Result<Vec<u8>> {
+        match self {
+            Self::Spotify(c) => c.art(art).await,
+            Self::Subsonic(c) => c.art(art).await,
+            Self::Jellyfin(c) => c.art(art).await,
+            Self::Plex(c) => c.art(art).await,
+        }
+    }
+
+    /// The secret, when the client changed it (a new Spotify token). The
+    /// caller stores it, then the client clears the flag.
+    pub fn take_changed_secret(&mut self) -> Option<serde_json::Value> {
+        match self {
+            Self::Spotify(c) => c.take_changed_secret(),
+            _ => None,
+        }
+    }
+
+    /// The service needs a fast poll after the expected end of the item.
+    pub fn quota_limited(&self) -> bool {
+        matches!(self, Self::Spotify(_))
+    }
+}
+
+// ---- Login flows ----
+
+/// One field of a form step.
+#[derive(Clone, Debug, Serialize)]
+pub struct Field {
+    pub name: &'static str,
+    pub label: &'static str,
+    /// "text", "url", "password".
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+impl Field {
+    pub fn new(name: &'static str, label: &'static str, kind: &'static str) -> Self {
+        Self {
+            name,
+            label,
+            kind,
+            placeholder: None,
+            help: None,
+            value: None,
+        }
+    }
+    pub fn placeholder(mut self, p: &'static str) -> Self {
+        self.placeholder = Some(p);
+        self
+    }
+    pub fn help(mut self, h: impl Into<String>) -> Self {
+        self.help = Some(h.into());
+        self
+    }
+    pub fn value(mut self, v: impl Into<String>) -> Self {
+        self.value = Some(v.into());
+        self
+    }
+}
+
+/// A value the owner copies into another site, for example the Spotify
+/// redirect address.
+#[derive(Clone, Debug, Serialize)]
+pub struct CopyValue {
+    pub label: &'static str,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Choice {
+    pub value: String,
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// One step of a login, as the web UI shows it.
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LinkStep {
+    /// Fields to fill in. `steps` are numbered instructions above the form.
+    Form {
+        title: String,
+        intro: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        steps: Vec<String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        copy: Vec<CopyValue>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        link: Option<(String, String)>,
+        fields: Vec<Field>,
+        submit: &'static str,
+    },
+    /// Show a code that the owner types on another site. The UI sends an
+    /// empty step every few seconds until the step changes.
+    ShowCode {
+        title: String,
+        intro: String,
+        code: String,
+        url: String,
+        poll_seconds: u32,
+    },
+    /// Select one option.
+    Choose {
+        title: String,
+        intro: String,
+        options: Vec<Choice>,
+    },
+}
+
+/// The result of one step: show the next step, or the account is linked.
+pub enum StepResult {
+    Next(LinkStep),
+    /// The step had a problem that the owner can correct. Show the same step
+    /// again with the message.
+    Retry(LinkStep, String),
+    Linked(Linked),
+}
+
+/// A login in progress. Gatefold keeps it on the server. The state (PKCE
+/// verifier, PIN id, typed passwords) never goes back to the browser.
+pub enum LinkFlow {
+    Spotify(spotify::Flow),
+    Subsonic(subsonic::Flow),
+    Jellyfin(jellyfin::Flow),
+    Plex(plex::Flow),
+}
+
+pub type Input = std::collections::HashMap<String, String>;
+
+impl LinkFlow {
+    /// Start a login. Returns the flow and its first step.
+    pub async fn start(http: reqwest::Client, kind: ProviderKind) -> Result<(Self, LinkStep)> {
+        Ok(match kind {
+            ProviderKind::Spotify => {
+                let (f, s) = spotify::Flow::start(http);
+                (Self::Spotify(f), s)
+            }
+            ProviderKind::Subsonic => {
+                let (f, s) = subsonic::Flow::start(http);
+                (Self::Subsonic(f), s)
+            }
+            ProviderKind::Jellyfin => {
+                let (f, s) = jellyfin::Flow::start(http);
+                (Self::Jellyfin(f), s)
+            }
+            ProviderKind::Plex => {
+                let (f, s) = plex::Flow::start(http).await?;
+                (Self::Plex(f), s)
+            }
+        })
+    }
+
+    pub async fn step(&mut self, input: &Input) -> Result<StepResult> {
+        match self {
+            Self::Spotify(f) => f.step(input).await,
+            Self::Subsonic(f) => f.step(input).await,
+            Self::Jellyfin(f) => f.step(input).await,
+            Self::Plex(f) => f.step(input).await,
+        }
+    }
+
+    pub fn kind(&self) -> ProviderKind {
+        match self {
+            Self::Spotify(_) => ProviderKind::Spotify,
+            Self::Subsonic(_) => ProviderKind::Subsonic,
+            Self::Jellyfin(_) => ProviderKind::Jellyfin,
+            Self::Plex(_) => ProviderKind::Plex,
+        }
+    }
+}
+
+/// Read a field, trimmed. Empty means absent.
+pub(crate) fn field<'a>(input: &'a Input, name: &str) -> Option<&'a str> {
+    input.get(name).map(|s| s.trim()).filter(|s| !s.is_empty())
+}
+
+/// Clean a server address that the owner typed: add `http://` when it has no
+/// scheme, and remove a trailing slash.
+pub fn normalise_server_url(raw: &str) -> Result<String, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err("Type the address of the server.".into());
+    }
+    let with_scheme = if raw.contains("://") {
+        raw.to_string()
+    } else {
+        format!("http://{raw}")
+    };
+    let u =
+        url::Url::parse(&with_scheme).map_err(|_| "This is not a server address.".to_string())?;
+    if !matches!(u.scheme(), "http" | "https") || u.host_str().is_none() {
+        return Err("Use an http or https address.".into());
+    }
+    Ok(u.as_str().trim_end_matches('/').to_string())
+}
+
+/// Random bytes as lowercase hex.
+pub(crate) fn random_hex(bytes: usize) -> String {
+    let mut b = vec![0u8; bytes];
+    getrandom::fill(&mut b).expect("system random source");
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Ticks (100 ns) to milliseconds, for Jellyfin.
+pub(crate) fn ticks_ms(t: Option<i64>) -> Option<u64> {
+    t.filter(|t| *t > 0).map(|t| (t / 10_000) as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn server_urls_are_cleaned() {
+        assert_eq!(
+            normalise_server_url("music.lan:4533/").unwrap(),
+            "http://music.lan:4533"
+        );
+        assert_eq!(
+            normalise_server_url(" https://jf.example.org/jellyfin/ ").unwrap(),
+            "https://jf.example.org/jellyfin"
+        );
+        assert!(normalise_server_url("ftp://x").is_err());
+        assert!(normalise_server_url("").is_err());
+    }
+}

@@ -8,6 +8,7 @@
 //! now-playing timing rules (plan §5.2–5.3) come later, in the same
 //! `handle` function.
 
+pub mod select;
 pub mod slideshow;
 
 use std::time::{Duration, Instant};

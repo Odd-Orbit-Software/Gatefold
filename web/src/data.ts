@@ -1,16 +1,17 @@
 // The data the screens show, with live updates from /api/v1/events.
 
-import { api, type Photo, type Settings, type State } from './api';
+import { api, type Account, type Photo, type Settings, type State } from './api';
 
 export interface Data {
   state: State | null;
   photos: Photo[] | null;
   settings: Settings | null;
+  accounts: Account[] | null;
   /** False while the event stream is down. */
   live: boolean;
 }
 
-export const data: Data = { state: null, photos: null, settings: null, live: false };
+export const data: Data = { state: null, photos: null, settings: null, accounts: null, live: false };
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -30,12 +31,13 @@ export function imageVersion(p: Photo): number {
 }
 
 export async function loadAll(): Promise<void> {
-  const [state, photos, settings] = await Promise.all([
+  const [state, photos, settings, accounts] = await Promise.all([
     api<State>('GET', '/state'),
     api<Photo[]>('GET', '/photos'),
     api<Settings>('GET', '/settings'),
+    api<{ accounts: Account[] }>('GET', '/accounts'),
   ]);
-  Object.assign(data, { state, photos, settings });
+  Object.assign(data, { state, photos, settings, accounts: accounts.accounts });
   emit();
 }
 

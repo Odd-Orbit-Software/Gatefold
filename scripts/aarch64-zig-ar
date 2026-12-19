@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Archiver wrapper for C code in crates (ring): run `zig ar`.
+
+Set GATEFOLD_ZIG to the zig binary, or put zig on PATH.
+"""
+import os
+import shutil
+import sys
+
+zig = os.environ.get("GATEFOLD_ZIG") or shutil.which("zig")
+if not zig:
+    sys.exit("aarch64-zig-ar: set GATEFOLD_ZIG or put zig (0.15) on PATH")
+os.execv(zig, [zig, "ar", *sys.argv[1:]])

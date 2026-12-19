@@ -147,7 +147,33 @@ export function nowScreen(): Screen {
           h('div', null, h('strong', null, 'The panel did not refresh.'), h('p', { class: 'small' }, s.last_refresh.error ?? 'No reason was given.', ' Gatefold tries again in one minute.')),
         ),
       );
+    } else if (s.now_playing) {
+      const np = s.now_playing;
+      const key = `${np.account}:${np.item.id}`;
+      if (notice.dataset.key !== key || notice.dataset.paused !== String(np.paused)) {
+        notice.dataset.key = key;
+        notice.dataset.paused = String(np.paused);
+        const art = h('img', { class: 'np-art', alt: '', decoding: 'async', src: `/api/v1/accounts/${np.account}/art?v=${encodeURIComponent(np.item.id)}` });
+        art.onerror = () => art.remove();
+        replace(
+          notice,
+          h(
+            'a',
+            { class: 'np-card', href: '#/services' },
+            art,
+            h(
+              'div',
+              { class: 'np-words' },
+              h('p', { class: 'status-line small' }, mark(np.paused ? 'busy' : 'ok'), np.paused ? `Paused on ${np.provider_name}` : `Playing on ${np.provider_name}`),
+              h('strong', null, np.item.title),
+              np.item.subtitle ? h('span', null, np.item.subtitle) : null,
+              h('span', { class: 'small mute' }, 'The frame shows photos until the now-playing layouts come in the next release.'),
+            ),
+          ),
+        );
+      }
     } else {
+      delete notice.dataset.key;
       replace(notice);
     }
 

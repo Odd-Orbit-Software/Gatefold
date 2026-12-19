@@ -22,7 +22,7 @@ computer, they are at the top.
 |---|---|
 | **Now** | The photo on the frame, in the six panel colours. Under it, the state in words, the time of the next photo, and the last refresh. **Next photo** shows the next photo now. |
 | **Photos** | All photos, newest first. Each photo has a catalogue number, for example GF-0007. **Add photos** opens the camera roll on a phone. |
-| **Services** | Music and video accounts. This screen comes in the next release. |
+| **Services** | The linked music and video accounts, as records in a crate. Record 1 is at the front. |
 | **Settings** | The frame, the slideshow, the refresh speed, the now-playing layout, the photo colour and the password. Gatefold saves each change at once. |
 
 ## Add photos
@@ -47,6 +47,43 @@ Tap a photo in **Photos** to open its page.
 - **Colour method:** Pimoroni or Gatefold for this photo only. Read
   [render.md](../design/render.md).
 - **Delete photo:** tap it two times. A delete cannot be undone.
+
+## Link an account
+
+1. Open **Services**.
+2. Select **Link an account**, then select the service.
+3. Do the steps on the screen:
+   - **Navidrome** and **Jellyfin:** type the server address, the username
+     and the password.
+   - **Plex:** open plex.tv/link and type the code that Gatefold shows.
+     Then select the server.
+   - **Spotify:** make a Spotify app one time, and paste its Client ID.
+     Then allow access and paste the address of the page that does not
+     load. The screen tells you each step.
+
+You can link more than one account, also from the same service.
+
+Gatefold keeps the passwords and tokens encrypted on the frame
+(`secrets.bin`). Gatefold keeps a Navidrome password, because Subsonic
+logins need it for each request. For Jellyfin, Plex and Spotify, Gatefold
+keeps a token only.
+
+## The crate
+
+When two accounts play at the same time, the record nearer the front of the
+crate gets the frame.
+
+- To change the order, drag a record by its handle (the two lines at the
+  right). On a keyboard, select the handle and use the up and down arrows.
+- Tap a record to see its details. You can rename it, turn it off, move it,
+  link it again or unlink it.
+- A paused account keeps the frame for 3 minutes (music) or 10 minutes
+  (video). It keeps the frame only when no other account plays.
+
+The panel never shows account names. The names are for the web UI only.
+
+In this release, the Now screen shows what plays. The panel continues to
+show photos. The now-playing layouts on the panel come in the next release.
 
 ## Refresh speed
 

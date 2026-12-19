@@ -20,6 +20,12 @@ export const icons = {
   landscape: s('<rect x="3" y="6" width="18" height="12.5"/>'),
   portrait: s('<rect x="6" y="3" width="12.5" height="18"/>'),
   focus: '<svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="9" stroke="#fff" stroke-width="4"/><circle cx="14" cy="14" r="9" stroke="#141414" stroke-width="2"/><circle cx="14" cy="14" r="2" fill="#141414" stroke="#fff" stroke-width="1"/></svg>',
+  grip: s('<path d="M5 9h14M5 15h14"/>'),
+  up: s('<path d="m6 15 6-6 6 6"/>'),
+  down: s('<path d="m6 9 6 6 6-6"/>'),
+  copy: s('<rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/>'),
+  open: s('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>'),
+  close: s('<path d="M6 6l12 12M18 6 6 18"/>'),
   logout: s('<path d="M14 4H5v16h9"/><path d="m17 8 4 4-4 4M21 12H10"/>'),
 };
 

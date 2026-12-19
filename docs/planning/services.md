@@ -103,6 +103,9 @@ scrobbling in TIDAL, or install a scrobbler for YouTube Music.
   plays now.
 - **Art:** `getCoverArt?id=…&size=1200`.
 - Each server, and each user on a server, is a separate account.
+- **Test result (2026-12-19, Navidrome 0.65.0, local server):** a
+  `scrobble` with `submission=false` puts an entry into `getNowPlaying`, and
+  Gatefold sees it at the next poll. The entry has no pause state.
 
 ## Jellyfin
 
@@ -121,6 +124,11 @@ scrobbling in TIDAL, or install a scrobbler for YouTube Music.
   - Add `?maxHeight=1600&quality=90` to each image request.
 - **To check:** can the token of a user who is not an admin see the sessions of
   that user through `/Sessions`?
+- **Test result (2026-12-19, Jellyfin 12.4.0, local server):** a user who is
+  not an admin sees the sessions of that user. A test player sent
+  `NowPlayingQueue` with `/Sessions/Playing` and `/Sessions/Playing/Progress`,
+  but `/Sessions` gave an empty queue. Check up next with real clients
+  (Jellyfin web, Finamp, Feishin).
 
 ## Plex
 

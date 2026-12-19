@@ -63,6 +63,14 @@
     now-playing layout, the photo colour and the password.
   - Services: the crate, ready for the next release.
   - Read `docs/usage/web-ui.md`.
+- Accounts (`gatefold-providers`): link Spotify, Navidrome (and other
+  Subsonic servers), Jellyfin and Plex from the Services screen.
+  - Each enabled account has a polling task: every 5 s during playback and
+    for 20 minutes after, every 10 s when idle.
+  - The crate sets the priority. Drag a record, or use the arrow keys.
+  - Secrets are in `secrets.bin`, encrypted with XChaCha20-Poly1305.
+  - The Now screen shows the account that has the frame, with the art.
+    The panel shows photos until the now-playing layouts come.
 - Warm and cold refresh times in the panel profile, and
   `PanelProfile::expected_refresh`. A refresh within 20 s after the previous
   refresh uses the warm time. `gatefold panel info` shows the two times. The
