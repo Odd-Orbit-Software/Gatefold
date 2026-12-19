@@ -1,26 +1,39 @@
+<img src="web/src/icon.svg" alt="Gatefold logo" width="64" height="64">
+
 # Gatefold
 
-Gatefold is a colour e-paper frame for a Raspberry Pi. When nothing plays, it
-shows the photos that you upload from your browser, one after another.
+[![Latest Gatefold release](https://img.shields.io/github/v/release/Odd-Orbit-Software/Gatefold?sort=semver&label=release)](https://github.com/Odd-Orbit-Software/Gatefold/releases)
+[![CI on main](https://github.com/Odd-Orbit-Software/Gatefold/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Odd-Orbit-Software/Gatefold/actions/workflows/release.yml?query=branch%3Amain)
+[![Docs](https://img.shields.io/badge/docs-read-c3312d)](https://odd-orbit-software.github.io/Gatefold/)
 
-When one of your linked accounts plays music, Gatefold shows the album art,
-the artist and the title. For a film or a TV episode, it shows the poster.
-When the service gives the next item, Gatefold shows that item too.
+Hang your photos on the wall, and see the record sleeve when the music
+starts. Gatefold turns a Raspberry Pi and a 13.3-inch colour e-paper panel
+into a photo frame. When you play music or a film, the frame shows it.
 
-- **Hardware:** a Pimoroni Inky Impression 13.3" (Spectra 6, 1600 × 1200) on a
-  Raspberry Pi Zero 2 W. Landscape or portrait. A native Rust panel driver.
-- **Sources:** Spotify, Navidrome and other Subsonic servers, Jellyfin and
-  Plex (music and video). A later release adds Last.fm and ListenBrainz for
-  services that have no public now-playing API (TIDAL, YouTube Music, Amazon
-  Music, Deezer).
-- **Setup:** you do all setup in a web UI on your local network. Link
-  accounts, drag them into priority order and upload photos (JPEG, PNG, WebP,
-  HEIC). A documented JSON API lets you write scripts for Gatefold.
+![Now playing in the Tour Bill layout: a rainy city at night as the cover, the title in large capitals, and the next two tracks.](docs/images/panel-music-tour-bill.jpg)
 
-Gatefold is for makers, tinkerers and developers. Status: planning. Read
-[docs/planning/plan.md](docs/planning/plan.md).
+- **Your photos, in six inks.** Upload from your phone. Gatefold crops each
+  photo for landscape and portrait, and dithers it for the Spectra 6 panel.
+- **Now playing from your own services.** Spotify, Navidrome, Jellyfin,
+  Plex, Audiobookshelf, Last.fm and ListenBrainz. Music, audiobooks,
+  podcasts, films and TV each get their own poster-style layouts.
+- **Set it up from your browser.** Put your accounts in priority order and
+  set quiet hours. Give each of the four side buttons an action, such as
+  next track or a QR code for the web address.
 
-[Licence](LICENCE.md): PolyForm Noncommercial 1.0.0.
+[Install on a Raspberry Pi](https://odd-orbit-software.github.io/Gatefold/usage/install-pi/)
+or [read the handbook](https://odd-orbit-software.github.io/Gatefold/). The
+supported panel is the Pimoroni Inky Impression 13.3" (Spectra 6), on a
+Raspberry Pi Zero 2 W.
 
-A sibling of [Paperphase](https://github.com/Odd-Orbit-Software/Paperphase).
-Made by Odd Orbit Software.
+[User guide](https://odd-orbit-software.github.io/Gatefold/) · [Developer guide](https://odd-orbit-software.github.io/Gatefold/design/developer-guide/) · [API](https://odd-orbit-software.github.io/Gatefold/design/api/) · [Releases](https://github.com/Odd-Orbit-Software/Gatefold/releases) · [Changelog](changelog.md) · [Licence](LICENCE.md)
+
+Gatefold is a sibling of [Paperphase](https://github.com/Odd-Orbit-Software/Paperphase).
+It is free for personal and other noncommercial use under the PolyForm
+Noncommercial 1.0.0 licence.
+
+---
+
+<a href="https://oddorbit.software"><img src="docs/images/odd-orbit.png" width="48" height="48" alt="Odd Orbit Software"></a>
+
+Made by [Odd Orbit Software](https://oddorbit.software).

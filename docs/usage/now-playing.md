@@ -1,0 +1,143 @@
+# Now playing
+
+When an account plays music, the frame shows the cover art, the title and
+the artist. Audiobooks, podcasts, films and TV episodes have their own
+layouts. Select the layouts in **Settings**. Each layout has a landscape
+version and a portrait version.
+
+## Music
+
+Select a layout in **Settings → Now-playing layout**.
+
+| Layout | What it shows |
+|---|---|
+| **Tour Bill** | A gig poster. The ground is one ink from the cover. The title is in very large capitals, and the artist is in a second ink. FROM, NEXT and THEN are in a list under the title. A black band at the foot shows the service. This is the default. |
+| **Centre Label** | A record half out of its sleeve. The cover is the sleeve. The title and the artist are on the centre label. The rim shows the service and the next track. |
+| **Riso Print** | Two inks on white. A frame in the second ink is a small distance out of register with the cover. The lines of the title change between the two inks. |
+| **Standard** | The cover in the centre, on a dark blur of the cover. |
+
+![Tour Bill](../images/panel-music-tour-bill.jpg)
+
+![Centre Label](../images/panel-music-centre-label.jpg)
+
+![Riso Print](../images/panel-music-riso-print.jpg)
+
+![Standard](../images/panel-music-standard.jpg)
+
+In portrait, the layouts stack from top to bottom:
+
+![Tour Bill in portrait](../images/panel-music-tour-bill-portrait.jpg)
+
+### When the frame refreshes
+
+- After a change of track, Gatefold waits 3 seconds before the refresh.
+  When you skip several tracks quickly, only the last track goes to the
+  panel.
+- NEXT and THEN come from the queue of the service. Spotify and Jellyfin
+  give the queue. Navidrome gives it only when the player saves its play
+  queue. Plex does not give it.
+- A pause shows the word PAUSED. A change to the next track alone does not
+  cause a refresh.
+
+**Change before the next track** is on by default. When the service gives
+NEXT and the length of the track, Gatefold starts the refresh of the next
+track before the current track ends. The next track is then on the frame
+when it starts. If you skip or change the order, Gatefold does one more
+refresh to correct the frame. Gatefold does not do this for a track shorter
+than the refresh time plus 15 seconds.
+
+### Album mode
+
+Album mode is off by default. To use it, open **Settings → Now-playing
+layout** and turn on **Album mode**.
+
+When an album plays track after track, the frame shows the album. The album
+name is the headline, with the artist of the album. The frame does not
+refresh at each track. It refreshes when a track from a different album
+starts.
+
+![Album mode on Tour Bill: the album name is the headline](../images/panel-music-album-mode.jpg)
+
+- Gatefold finds an album from two tracks of the same album: the current
+  track and the next track in the queue, or the track before.
+- Spotify gives the queue, so the first track already shows the album.
+  Navidrome and Plex give no queue, and Jellyfin gives it only for some
+  players. With no queue, the first track shows the track, and the second
+  track shows the album.
+- A playlist in shuffle still shows each track, because its tracks come
+  from different albums.
+- For a compilation, the frame shows the artist of the album, for example
+  "Various Artists", when the service gives it.
+- In album mode, the frame does not show NEXT and THEN.
+
+## Audiobooks and podcasts
+
+Select the layouts in **Settings → Audiobook and podcast layout**.
+
+| Layout | For | What it shows |
+|---|---|---|
+| **Listing** | Audiobooks and podcasts | A radio-guide listing. The cover is at the left. A slab of one ink from the cover shows the series and the part, or the show and the episode number. The title is in very large capitals. Under it are READ BY and WRITTEN BY, or FROM and OUT. |
+| **Off the shelf** | Audiobooks | The book is out of its shelf. The title reads down its spine. The number in the series is at the foot of the spine. |
+| **Admit One** | Podcasts | An admission ticket. The stub shows the episode number. If the show has no numbers, the stub shows the date. |
+
+![An audiobook in the Listing layout](../images/panel-audiobook-listing.jpg)
+
+![An audiobook in the Off the shelf layout](../images/panel-audiobook-shelf.jpg)
+
+![A podcast episode in the Admit One layout](../images/panel-podcast-ticket.jpg)
+
+- The default for audiobooks is Listing. The default for podcasts is
+  Admit One.
+- The frame shows only the credits that the service gives. Audiobookshelf
+  gives the narrator, the series and the episode number.
+- A pause shows the word PAUSED.
+- If an item has no cover art, the frame prints its title on a field of
+  colour in place of the art. The music layouts show a record.
+- Gatefold does not start the refresh of the next item early for
+  audiobooks and podcasts.
+
+## Films and TV
+
+Select a layout in **Settings → Film and TV layout**. Each layout shows the
+full poster. For a TV episode, the poster is the poster of the series.
+
+| Layout | What it shows |
+|---|---|
+| **Pick of the day** | A TV-guide page. The show or the film is the headline. A box in one ink from the poster shows the series and the episode, with the episode title. A ruled row shows the year, the runtime and the rating. This is the default. |
+| **Lobby one-sheet** | The poster in a black frame, on a ground of one ink from the poster. NOW SHOWING, the title and a billing block with the year, the runtime and the rating are beside it. |
+| **Rental tape** | The poster is the box of a rental tape. The VHS tape sits behind the box. The label on the tape shows the episode or the film. The line under the headline shows the year, the rating and the runtime. In portrait, a rental card under the tape lists the title, the episode, the year, the rating and the runtime. A stamp shows NOW WATCHING or PAUSED. |
+
+![A TV episode in the Pick of the day layout](../images/panel-tv-pick.jpg)
+
+![A TV episode in the Lobby one-sheet layout](../images/panel-tv-one-sheet.jpg)
+
+![A film in the Rental tape layout](../images/panel-film-rental.jpg)
+
+- The frame shows only the values that Jellyfin or Plex gives.
+- **Series mode** is off by default. Turn it on in **Settings → Film and TV
+  layout**. For a TV show, the frame then shows the show and its series
+  number, for example "SERIES 2", and not each episode. It refreshes only
+  at a new series or a new show. Films do not change.
+- The frame does not show the time when the film ends. A pause would make
+  that time wrong, and a correction would cost one more refresh.
+- A pause shows the word PAUSED.
+
+## Refresh speed
+
+An e-paper refresh takes some seconds. Set the speed in **Settings →
+Refresh speed**. The speeds have the names of record speeds:
+
+| Speed | Panel speed | Result |
+|---|---|---|
+| 33⅓ | NORMAL | Best colour. About 26 s. |
+| 45 | MEDIUM | Balanced. About 23 s. |
+| 78 | FAST | Fastest. About 14 s, with less colour. |
+
+The times are for a panel that was idle for more than a minute. A panel
+that refreshed less than 20 seconds before is faster.
+
+There are four speed settings: photos, music, audiobooks and podcasts, and
+films and TV. Music changes most often, so its default is 78. The others
+change less often, so their default is 33⅓, for the best colour.
+
+![The Refresh speed group in Settings](../images/ui-settings-speed.png)

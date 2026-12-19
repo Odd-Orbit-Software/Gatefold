@@ -5,7 +5,7 @@
 #
 # The script makes the gatefold user, installs the binary and the systemd
 # unit, and starts the service. Prepare SPI and I²C first
-# (docs/usage/pi-setup.md).
+# (docs/usage/install-pi.md).
 set -eu
 # HEIC photos need heif-dec.
 if command -v apt-get >/dev/null 2>&1 && ! command -v heif-dec >/dev/null 2>&1; then

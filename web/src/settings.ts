@@ -646,6 +646,10 @@ export function settingsScreen(): Screen {
         h('dd', null, s ? `${s.panel.name}, ${s.panel.width} × ${s.panel.height}` : ''),
         h('dt', null, 'Licence'),
         h('dd', null, 'PolyForm Noncommercial 1.0.0'),
+        h('dt', null, 'Handbook'),
+        h('dd', null, h('a', { class: 'ext', href: 'https://odd-orbit-software.github.io/Gatefold/', target: '_blank', rel: 'noopener noreferrer' }, 'Set up and use Gatefold', svg(icons.open), h('span', { class: 'sr-only' }, ' (opens in a new tab)'))),
+        h('dt', null, 'Made by'),
+        h('dd', null, h('a', { class: 'ext', href: 'https://oddorbit.software', target: '_blank', rel: 'noopener noreferrer' }, 'Odd Orbit Software', svg(icons.open), h('span', { class: 'sr-only' }, ' (opens in a new tab)'))),
       ),
     );
     replace(fixed, pw.el, tokens, about.el);

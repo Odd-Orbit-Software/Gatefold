@@ -1,0 +1,30 @@
+site_name: Gatefold
+site_description: Install and use a Gatefold e-paper frame, or develop for Gatefold.
+repo_url: https://github.com/Odd-Orbit-Software/Gatefold
+edit_uri: ''
+theme:
+  name: readthedocs
+  logo: assets/gatefold.svg
+  navigation_depth: 3
+  prev_next_buttons_location: bottom
+  highlightjs: false
+plugins: [search]
+extra_css: [assets/handbook.css]
+not_in_nav: |
+  /images/
+nav:
+  - Handbook: index.md
+  - Use Gatefold:
+      - Install on a Raspberry Pi: usage/install-pi.md
+      - Photos: usage/photos.md
+      - Link your music and video: usage/services.md
+      - Now playing: usage/now-playing.md
+      - Settings: usage/settings.md
+      - Troubleshooting: usage/troubleshooting.md
+  - Develop for Gatefold:
+      - Developer guide: design/developer-guide.md
+      - JSON API reference: design/api.md
+      - Versions, CI and releases: design/releases.md
+      - Panel driver: design/panel.md
+      - Photo pipeline and layouts: design/render.md
+  - Releases: https://github.com/Odd-Orbit-Software/Gatefold/releases
