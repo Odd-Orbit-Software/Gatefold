@@ -21,6 +21,10 @@
 - `scripts/check.sh` (format, clippy, tests), `scripts/build-pi.sh` and
   `scripts/aarch64-zig-cc` (cross-compile for the Pi with Zig).
 - `THIRD-PARTY-NOTICES.md` with the Pimoroni MIT notice.
+- Warm and cold refresh times in the panel profile, and
+  `PanelProfile::expected_refresh`. A refresh within 20 s after the previous
+  refresh uses the warm time. `gatefold panel info` shows the two times. The
+  simulator uses them when `realistic_timing` is on.
 
 ### Checks
 
@@ -28,5 +32,10 @@
 - Pi (2026-12-19, Pi Zero 2 W, Inky Impression 13.3", `display_variant` 21):
   - `gatefold panel info` reads the EEPROM correctly.
   - `gatefold panel test --pattern bands --speed fast` shows the six colour
-    bands. Times: setup 0.33 s, transfer 0.78 s, refresh 7.81–14.32 s.
+    bands. Times: setup 0.33 s, transfer 0.78 s.
+  - Refresh times. Cold means idle for 40 s or more. Warm means idle for 20 s
+    or less.
+    - FAST: 14.31 s cold, 7.61 s warm.
+    - MEDIUM: 22.82 s cold, 12.51 s warm.
+    - NORMAL: 26.13 s cold, 18.72 s warm.
   - The release binary for the Pi is 910 KB.

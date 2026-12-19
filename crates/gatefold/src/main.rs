@@ -93,10 +93,13 @@ fn panel_info(i2c: &str) -> Result<()> {
             let b = p.buttons;
             println!("buttons:  A={} B={} C={} D={} (BCM)", b.a, b.b, b.c, b.d);
             for s in RefreshSpeed::ALL {
+                let t = p.refresh_times(s);
                 println!(
-                    "speed:    {:<6} ~{:.1} s",
+                    "speed:    {:<6} ~{:.1} s warm, ~{:.1} s cold (idle > {} s)",
                     s.name(),
-                    p.typical_refresh(s).as_secs_f32()
+                    t.warm.as_secs_f32(),
+                    t.cold.as_secs_f32(),
+                    p.warm_window.as_secs()
                 );
             }
         }

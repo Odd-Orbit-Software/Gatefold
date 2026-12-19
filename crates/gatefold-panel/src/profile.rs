@@ -22,6 +22,22 @@ pub struct ButtonPins {
     pub d: u32,
 }
 
+/// Typical panel refresh times for one speed (DRF until busy clears).
+///
+/// The panel is slower when it was idle: on the 13.3" the first refresh after
+/// 40 s or more of idle time takes much longer than a refresh that follows
+/// soon after another one. The driver powers off and resets the panel after
+/// every refresh in both cases, so this comes from the panel or its
+/// controller, not from driver state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RefreshTimes {
+    pub speed: RefreshSpeed,
+    /// The previous refresh finished within [`PanelProfile::warm_window`].
+    pub warm: Duration,
+    /// The panel was idle for longer than that.
+    pub cold: Duration,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DriverKind {
     El133uf1,
@@ -38,8 +54,12 @@ pub struct PanelProfile {
     pub buttons: ButtonPins,
     /// EEPROM `display_variant` values that select this profile.
     pub display_variants: &'static [u8],
-    /// Typical panel refresh time for each speed (DRF until busy clears).
-    pub typical_refresh: [(RefreshSpeed, Duration); 3],
+    /// Typical panel refresh times for each speed.
+    pub refresh_times: [RefreshTimes; 3],
+    /// A refresh that starts within this time after the previous refresh
+    /// finished uses the warm time. Measured: warm after 20 s, cold after 40 s.
+    /// The exact limit is between the two, so this uses the safe value.
+    pub warm_window: Duration,
 }
 
 impl PanelProfile {
@@ -60,12 +80,26 @@ impl PanelProfile {
                 d: 24,
             },
             display_variants: &[21, 27],
-            // Measured on 2026-12-19 with the Pimoroni driver.
-            typical_refresh: [
-                (RefreshSpeed::Normal, Duration::from_millis(26_350)),
-                (RefreshSpeed::Medium, Duration::from_millis(12_120)),
-                (RefreshSpeed::Fast, Duration::from_millis(7_810)),
+            // Measured on 2026-12-19 on the owner's panel, with the Gatefold
+            // driver. Cold: after 40-180 s idle. Warm: after 0-20 s idle.
+            refresh_times: [
+                RefreshTimes {
+                    speed: RefreshSpeed::Normal,
+                    warm: Duration::from_millis(18_720),
+                    cold: Duration::from_millis(26_130),
+                },
+                RefreshTimes {
+                    speed: RefreshSpeed::Medium,
+                    warm: Duration::from_millis(12_510),
+                    cold: Duration::from_millis(22_820),
+                },
+                RefreshTimes {
+                    speed: RefreshSpeed::Fast,
+                    warm: Duration::from_millis(7_610),
+                    cold: Duration::from_millis(14_310),
+                },
             ],
+            warm_window: Duration::from_secs(20),
         }
     }
 
@@ -85,12 +119,22 @@ impl PanelProfile {
         Self::all().into_iter().find(|p| p.id == id)
     }
 
-    pub fn typical_refresh(&self, speed: RefreshSpeed) -> Duration {
-        self.typical_refresh
+    pub fn refresh_times(&self, speed: RefreshSpeed) -> RefreshTimes {
+        *self
+            .refresh_times
             .iter()
-            .find(|(s, _)| *s == speed)
-            .map(|(_, d)| *d)
-            .unwrap_or_default()
+            .find(|t| t.speed == speed)
+            .expect("each profile has times for every speed")
+    }
+
+    /// Expected refresh time. `idle` is the time since the previous refresh
+    /// finished, or `None` if there was no previous refresh.
+    pub fn expected_refresh(&self, speed: RefreshSpeed, idle: Option<Duration>) -> Duration {
+        let t = self.refresh_times(speed);
+        match idle {
+            Some(idle) if idle <= self.warm_window => t.warm,
+            _ => t.cold,
+        }
     }
 
     pub fn rgb(&self, code: u8) -> Option<[u8; 3]> {
@@ -142,6 +186,31 @@ mod tests {
         assert_eq!((p.width, p.height), (1600, 1200));
         assert!(PanelProfile::for_display_variant(27).is_some());
         assert!(PanelProfile::for_display_variant(20).is_none());
+    }
+
+    #[test]
+    fn expected_refresh_uses_warm_window() {
+        let p = PanelProfile::inky_impression_13();
+        let fast = RefreshSpeed::Fast;
+        assert_eq!(
+            p.expected_refresh(fast, None),
+            Duration::from_millis(14_310)
+        );
+        assert_eq!(
+            p.expected_refresh(fast, Some(Duration::from_secs(5))),
+            Duration::from_millis(7_610)
+        );
+        assert_eq!(
+            p.expected_refresh(fast, Some(Duration::from_secs(20))),
+            Duration::from_millis(7_610)
+        );
+        assert_eq!(
+            p.expected_refresh(fast, Some(Duration::from_secs(21))),
+            Duration::from_millis(14_310)
+        );
+        for t in p.refresh_times {
+            assert!(t.warm < t.cold, "{:?}", t.speed);
+        }
     }
 
     #[test]

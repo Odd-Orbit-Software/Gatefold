@@ -67,24 +67,41 @@ The init sequence sets the refresh speed in the PLL register (0x30). The
 driver does the init before each refresh, so Gatefold can select a speed for
 each refresh with no extra cost.
 
-| Speed | PLL value | Panel refresh | Full `show()` |
-|---|---|---|---|
-| NORMAL (Pimoroni default) | 0x08 | 26.35 s | 28.45 s |
-| MEDIUM | 0x04 | 12.12 s | 13.84 s |
-| FAST | 0x07 | 7.81 s | 9.53 s |
+The panel refresh time depends on the idle time before the refresh:
 
-- We measured these values with the Pimoroni Python driver. The CPU
-  temperature was 28.4 °C. We did not measure the room temperature.
-- The Pimoroni value of "~12 s" agrees with MEDIUM, not with the default.
+- **Cold:** the panel was idle for 40 s or more.
+- **Warm:** the previous refresh finished 20 s or less before.
+
+| Speed | PLL value | Cold refresh | Warm refresh |
+|---|---|---|---|
+| NORMAL (Pimoroni default) | 0x08 | 26.13 s | 18.72 s |
+| MEDIUM | 0x04 | 22.82 s | 12.51 s |
+| FAST | 0x07 | 14.31 s | 7.61 s |
+
+- We measured these values on 2026-12-19 with the Gatefold driver. The
+  Pimoroni Python driver gave the same times. We did not measure the room
+  temperature.
+- At FAST, the refresh was warm after 20 s of idle time and cold after 40 s,
+  60 s and 180 s. The limit is between 20 s and 40 s. The profile uses 20 s,
+  because this value is safe.
+- The extra cold time is different for each speed (+6.7 s, +10.3 s, +7.4 s).
+  Thus the cold refresh is not a constant delay before the start. The panel
+  possibly runs a longer sequence when it is cold.
+- The two drivers power off (POF) and reset the panel after each refresh. Thus
+  the cause is in the panel or its controller, not in the driver state. We do
+  not know the cause.
+- Now-playing refreshes are usually minutes apart, so they are usually cold.
+  In normal use, a now-playing refresh at FAST takes approximately 14 s.
+- The Pimoroni value of "~12 s" agrees with a warm refresh at MEDIUM.
 - The Pimoroni driver says: "faster speeds reduce colour saturation, especially
   blue and green". We must compare the quality of the three speeds on the
   panel, in daylight, with photos and album art.
 - 2026-12-19: the owner watched the panel during the speed tests, in warm
   room light. The test image had six solid colour bands, with no dithering.
   The owner saw only a small difference between FAST and NORMAL.
-- The SPI transfer takes approximately 0.9–1.3 s. The Rust driver can make
-  this a little shorter. The panel refresh is the largest part of the time,
-  and only the speed setting changes it.
+- The SPI transfer takes 0.9–1.3 s with the Pimoroni driver and 0.78 s with
+  the Gatefold driver. Setup takes 0.33 s. The panel refresh is the largest
+  part of the time.
 
 ### Panel profile
 
@@ -92,7 +109,8 @@ A **panel profile** contains these values:
 
 - `width` and `height`
 - `palette`: the measured colours and the driver codes
-- the refresh speeds, with a typical time for each speed
+- the refresh speeds, with a warm time and a cold time for each speed, and
+  the warm window
 - `driver`
 - the button pins
 
@@ -106,7 +124,8 @@ Contributors can add these panels.
 
 ### Results of these limits
 
-- **Each change costs a full refresh of approximately 10–28 s, by speed.** The screen shows
+- **Each change costs a full refresh of approximately 8–26 s,** by speed and
+  idle time (§2, "Refresh speeds"). The screen shows
   a series of states. It is not a live screen. When the owner skips tracks
   quickly, Gatefold must combine the skips into one refresh of the latest
   state (§5.3).
@@ -273,7 +292,7 @@ the same rates for them.
   times:
   - idle poll: 10 s or less
   - render: ~2 s, less with cached art
-  - panel: ~10 s at FAST, ~14 s at MEDIUM, ~28 s at NORMAL
+  - panel (cold): ~14 s at FAST, ~23 s at MEDIUM, ~26 s at NORMAL
 
 ### 5.2 Account selection (which account receives the screen)
 
@@ -304,16 +323,18 @@ the same rates for them.
     FAST and NORMAL.
   - Photos: NORMAL. The delay is not important, and colour quality is
     important.
-- **Measured refresh time:** the worker records the time of each refresh for
-  each speed (`T_refresh`, moving average). This time changes with the
-  temperature. The timing rules below use the value for the selected speed.
+- **Measured refresh time:** the worker records the time of each refresh, for
+  each speed and for cold and warm refreshes (`T_refresh`, moving average).
+  The profile gives the start values. The timing rules below use the value for
+  the selected speed. They use the warm value only when the previous refresh
+  finished within the warm window of the profile (20 s).
 - **Pre-render:** when Gatefold knows up next, it renders and dithers its frame
   in the background and fetches its art. When the track changes, the refresh
   starts immediately, with no render delay.
 - **Anticipation (on by default):** Gatefold starts the refresh of the *next*
   track `T_refresh` seconds before the current track ends. This rule applies
   when the track plays without interruption and Gatefold knows up next.
-  - The panel completes the refresh when the next song starts, not 10–28 s
+  - The panel completes the refresh when the next song starts, not 8–26 s
     after it starts.
   - The first poll after the change can show a different track (new shuffle
     order, skip, stop). In that case, the worker corrects the screen with one
@@ -577,7 +598,7 @@ now playing for a time, or read the current state.
 
 | # | Milestone | Done when |
 |---|---|---|
-| 0 | **Panel tests** | Partly done. 2026-12-19: refresh speeds measured (NORMAL 26.35 s, MEDIUM 12.12 s, FAST 7.81 s panel time). 2026-12-18: EEPROM ID 21 read. A reference test image shown with the Pimoroni library. `show()` 28.1 s. Peak memory 79 MB (Python). 2026-12-19: buttons measured (A=5, B=6, C=25, D=24). The owner says the colours are clear but muted, as expected for Spectra 6. Open: a daylight photo of the panel, to measure the palette. A daylight comparison of the three speeds, to check the default speeds |
+| 0 | **Panel tests** | Partly done. 2026-12-19: cold and warm refresh times measured for the three speeds (§2). 2026-12-18: EEPROM ID 21 read. A reference test image shown with the Pimoroni library. `show()` 28.1 s. Peak memory 79 MB (Python). 2026-12-19: buttons measured (A=5, B=6, C=25, D=24). The owner says the colours are clear but muted, as expected for Spectra 6. Open: a daylight photo of the panel, to measure the palette. A daylight comparison of the three speeds, to check the default speeds |
 | 1 | **Skeleton + Rust driver + simulator** | Rust workspace. The `gatefold-panel` EL133UF1 driver shows the same test image as milestone 0. EEPROM detection. The simulator writes PNG files. Panel worker with one frame slot. systemd unit |
 | 2 | **Photos** | Upload (JPEG, PNG, WebP, HEIC). Processing in a queue. The two orientations. Dithering compared on the real panel. Slideshow. Photos screen |
 | 3 | **Navidrome** | The Subsonic provider works from login to screen. It is the easiest first provider, because it needs no OAuth. Music layouts in the two orientations |

@@ -13,7 +13,7 @@ and the decisions. This document tells how the software parts work together.
   of scripted playback in milliseconds, with a fake clock.
 - **Slow and blocking work stays off the async runtime.** These tasks run on
   dedicated threads:
-  - the panel (SPI, and waits of 8–27 s for the busy line)
+  - the panel (SPI, and waits of 8–26 s for the busy line)
   - dithering
   - photo decode
 
@@ -97,7 +97,7 @@ and the decisions. This document tells how the software parts work together.
    photos). The frame
    slot of the panel worker keeps only the newest request. A new request
    replaces an older request that did not start.
-6. The **panel worker** controls the panel for approximately 10–28 s, by
+6. The **panel worker** controls the panel for approximately 8–26 s, by
    speed. Then it sends `RefreshReport { frame_hash, speed, started, finished }`.
    - The Director updates `T_refresh` and the record of the frame on the
      screen.

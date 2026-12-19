@@ -10,9 +10,10 @@ use crate::{IndexedFrame, Panel, PanelError, PanelProfile, RefreshSpeed, Refresh
 pub struct Simulator {
     profile: PanelProfile,
     output: PathBuf,
-    /// Sleep for the profile's typical refresh time, so timing logic behaves
-    /// as on hardware.
+    /// Sleep for the profile's expected refresh time (warm or cold), so
+    /// timing logic behaves as on hardware.
     pub realistic_timing: bool,
+    last_finished: Option<Instant>,
 }
 
 impl Simulator {
@@ -21,6 +22,7 @@ impl Simulator {
             profile,
             output: output.into(),
             realistic_timing: false,
+            last_finished: None,
         }
     }
 
@@ -67,12 +69,14 @@ impl Panel for Simulator {
         }
         std::fs::rename(&tmp, &self.output)?;
         let refresh = if self.realistic_timing {
-            let d = self.profile.typical_refresh(speed);
+            let idle = self.last_finished.map(|t| t.elapsed());
+            let d = self.profile.expected_refresh(speed, idle);
             std::thread::sleep(d);
             d
         } else {
             Duration::ZERO
         };
+        self.last_finished = Some(Instant::now());
         Ok(RefreshStats {
             refresh,
             total: start.elapsed(),
