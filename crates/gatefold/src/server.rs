@@ -67,6 +67,7 @@ pub struct AppState {
     changes: Arc<watch::Sender<u64>>,
     /// True when the server stops. Open event streams then end.
     stopping: watch::Receiver<bool>,
+    updates: Arc<crate::update::Updater>,
 }
 
 /// The quiet-hours hold, as the UI sees it.
@@ -285,11 +286,36 @@ fn start(
     }
 
     let report_tx = tx.clone();
-    let worker = PanelWorker::spawn(panel, move |report| {
+    // The panel keeps its picture with no power. Keep the hash of that
+    // picture too, so that a restart (for example after an update) does not
+    // draw the same scene again.
+    let frame_file = data.join(PANEL_FRAME);
+    let shown = std::fs::read_to_string(&frame_file)
+        .ok()
+        .and_then(|s| u64::from_str_radix(s.trim(), 16).ok());
+    let worker = PanelWorker::spawn_after(panel, shown, move |report| {
+        match &report.outcome {
+            Outcome::Shown(_) => {
+                let _ = std::fs::write(&frame_file, format!("{:016x}\n", report.frame_hash));
+            }
+            Outcome::Failed(_) => {
+                let _ = std::fs::remove_file(&frame_file);
+            }
+            Outcome::Skipped => {}
+        }
         let _ = report_tx.send(Msg::Report(report));
     });
 
     let status = Arc::new(RwLock::new(Status::default()));
+    let update_changes = changes.clone();
+    let updates = Arc::new(crate::update::Updater::new(
+        data,
+        crate::update::Updater::system_supports_updates(),
+        move || update_changes.send_modify(|v| *v += 1),
+    ));
+    if updates.supported() {
+        tokio::spawn(updates.clone().run(stopping.clone()));
+    }
     let state = AppState {
         store: store.clone(),
         queue,
@@ -300,6 +326,7 @@ fn start(
         accounts,
         changes: changes.clone(),
         stopping,
+        updates,
     };
     let lp = Loop {
         store,
@@ -309,6 +336,7 @@ fn start(
         accounts: state.accounts.clone(),
         pending: HashMap::new(),
         listen,
+        photo_file: data.join(CURRENT_PHOTO),
     };
     let director = tokio::spawn(director_loop(rx, lp, changes));
     let _ = state.director.send(Msg::PhotosChanged);
@@ -340,6 +368,12 @@ struct Pending {
 }
 
 /// What the director loop works with.
+/// The hash of the frame on the panel, in hex. `gatefold panel` and
+/// `gatefold photo show` delete it, because they change the panel.
+pub const PANEL_FRAME: &str = "panel-frame";
+/// The ID of the photo on the panel.
+const CURRENT_PHOTO: &str = "current-photo";
+
 struct Loop {
     store: Arc<Store>,
     worker: PanelWorker,
@@ -348,6 +382,8 @@ struct Loop {
     accounts: Arc<Accounts>,
     pending: HashMap<u64, Pending>,
     listen: SocketAddr,
+    /// The photo on the panel, kept for a restart.
+    photo_file: PathBuf,
 }
 
 /// Look at the accounts at least this often, so that the grace period of a
@@ -364,6 +400,13 @@ async fn director_loop(
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(1);
     let mut director = Director::new(lp.store.settings().director(), seed);
+    let mut kept_photo = std::fs::read_to_string(&lp.photo_file)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(p) = &kept_photo {
+        director.resume(p.clone());
+    }
     let playback = lp.accounts.playback();
     let mut hold = gatefold_core::Hold::Off;
     // A button can start or stop quiet hours until the next end or start.
@@ -618,6 +661,12 @@ async fn director_loop(
         address_ended = false;
         let effects = director.handle(event, now);
         lp.apply(&mut director, effects).await;
+        if let Some(p) = director.current_photo()
+            && kept_photo.as_deref() != Some(p.as_str())
+        {
+            let _ = std::fs::write(&lp.photo_file, format!("{p}\n"));
+            kept_photo = Some(p.clone());
+        }
         let next = director
             .next_wakeup()
             .filter(|_| !director.showing_scene())
@@ -926,6 +975,8 @@ pub fn router(state: AppState) -> Router {
             axum::routing::patch(patch_account).delete(delete_account),
         )
         .route("/api/v1/accounts/{id}/art", get(account_art))
+        .route("/api/v1/update", get(get_update))
+        .route("/api/v1/update/check", post(check_update))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_session_or_token,
@@ -936,6 +987,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/auth/logout", post(auth_logout))
         .route("/api/v1/tokens", get(list_tokens).post(create_token))
         .route("/api/v1/tokens/{id}", axum::routing::delete(revoke_token))
+        .route("/api/v1/update/install", post(install_update))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_session,
@@ -1345,6 +1397,7 @@ struct StateResponse {
     /// The account with the screen, when one plays.
     now_playing: Option<NowPlaying>,
     accounts: usize,
+    update: crate::update::View,
 }
 
 #[derive(Serialize)]
@@ -1401,6 +1454,7 @@ async fn get_state(State(app): State<AppState>) -> Json<StateResponse> {
             "photos"
         },
         accounts: app.accounts.views().len(),
+        update: app.updates.view(),
         now_playing,
         panel: PanelInfo {
             profile: app.profile.id,
@@ -1429,6 +1483,35 @@ async fn get_state(State(app): State<AppState>) -> Json<StateResponse> {
             failed: count(PhotoStatus::Failed),
         },
     })
+}
+
+// -------------------------------------------------------------- updates
+
+async fn get_update(State(app): State<AppState>) -> Json<crate::update::View> {
+    Json(app.updates.view())
+}
+
+/// Ask GitHub now. The response comes after the check.
+async fn check_update(State(app): State<AppState>) -> Json<crate::update::View> {
+    app.updates.check().await;
+    Json(app.updates.view())
+}
+
+#[derive(Deserialize)]
+struct InstallBody {
+    version: String,
+}
+
+/// Download, check and stage the release, then ask the helper to install
+/// it. The response comes at once. The download continues.
+async fn install_update(
+    State(app): State<AppState>,
+    Json(body): Json<InstallBody>,
+) -> ApiResult<(StatusCode, Json<crate::update::View>)> {
+    app.updates
+        .install(&body.version)
+        .map_err(|e| ApiError(StatusCode::CONFLICT, e))?;
+    Ok((StatusCode::ACCEPTED, Json(app.updates.view())))
 }
 
 // ------------------------------------------------------------- accounts
@@ -2197,6 +2280,31 @@ mod tests {
             .await,
             StatusCode::UNAUTHORIZED
         );
+        // Updates: a token can read the state, but only the owner installs.
+        assert_eq!(bearer(get("/api/v1/update")).await, StatusCode::OK);
+        assert_eq!(
+            bearer(json(
+                "POST",
+                "/api/v1/update/install",
+                serde_json::json!({"version": "99.0.0"})
+            ))
+            .await,
+            StatusCode::UNAUTHORIZED
+        );
+        // A computer cannot install updates, and the state says so.
+        let (_, st) = call(&app, get("/api/v1/state")).await;
+        assert_eq!(st["update"]["supported"], false);
+        assert_eq!(st["update"]["current"], env!("CARGO_PKG_VERSION"));
+        let (code, body) = call(
+            &app,
+            json(
+                "POST",
+                "/api/v1/update/install",
+                serde_json::json!({"version": "99.0.0"}),
+            ),
+        )
+        .await;
+        assert_eq!(code, StatusCode::CONFLICT, "{body}");
         let (_, list) = call(&app, get("/api/v1/tokens")).await;
         assert_eq!(list[0]["name"], "script");
         assert!(list[0].get("hash").is_none(), "the list has no hash");

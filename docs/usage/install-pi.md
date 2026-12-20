@@ -66,6 +66,9 @@ The install script does these steps:
   Gatefold does not run as root.
 - It installs the binary as `/usr/local/bin/gatefold`, and installs and
   starts `gatefold.service`.
+- It installs the update helper, `gatefold-update.path` and
+  `gatefold-update.service`. With the helper, you can install a new
+  release from **Settings**.
 
 All releases are on the
 [releases page](https://github.com/Odd-Orbit-Software/Gatefold/releases).
@@ -115,8 +118,17 @@ colour. To show your music, read [Link your music and video](services.md).
 
 ## Update Gatefold
 
-To update, do step 3 again with the new release. Your settings, photos and
-linked accounts stay in `/var/lib/gatefold`.
+Gatefold looks for a new release once a day. When there is one, **Now**
+and **Settings** tell you. Open **Settings**, read what is new under
+**Updates**, and tap **Install**. Read [Settings](settings.md#updates) for
+the details.
+
+Gatefold 1.0.0 has no update helper. To get from 1.0.0 to a later
+version, do step 3 again one time. After that, you can update from
+**Settings**.
+
+You can always update by hand: do step 3 again with the new release. Your
+settings, photos and linked accounts stay in `/var/lib/gatefold`.
 
 If the panel is in a refresh, the service waits for the refresh to end
 before it stops. This can take up to 65 seconds.

@@ -1548,6 +1548,77 @@ input[type="time"]::-webkit-date-and-time-value {
   margin: 0;
 }
 
+/* Updates: the release notes, folded until the owner opens them. */
+.notes {
+  border-top: 1px solid var(--hair);
+  padding-top: var(--s3);
+}
+
+.notes summary {
+  cursor: pointer;
+  font-weight: 650;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  list-style: none;
+}
+
+.notes summary::-webkit-details-marker {
+  display: none;
+}
+
+.notes summary svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.notes[open] summary svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notes summary svg {
+    transition: none;
+  }
+}
+
+.release-notes {
+  font-size: var(--fs-sm);
+  max-width: 65ch;
+  /* A first release carries a long changelog. Scroll it in place. */
+  max-height: 22rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: var(--s2);
+  border-bottom: 1px solid var(--hair);
+}
+
+.notes .release-notes + p {
+  margin-top: var(--s3);
+}
+
+.release-notes .notes-head {
+  margin-top: var(--s3);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+.release-notes ul {
+  margin: var(--s2) 0 0;
+  padding-left: 1.2em;
+}
+
+.release-notes li + li {
+  margin-top: var(--s1);
+}
+
 .ext svg {
   width: 0.875em;
   height: 0.875em;

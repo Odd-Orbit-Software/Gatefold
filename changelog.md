@@ -1,5 +1,103 @@
 # Changelog
 
+## 1.1.0
+
+You can now update Gatefold from the web UI. Gatefold looks for a new
+release once a day. When there is one, **Settings** shows what is new and
+an **Install** button. Gatefold checks the signature of the release before
+it installs it. If the new version does not start, Gatefold puts back the
+old one.
+
+A frame with Gatefold 1.0.0 must get 1.1.0 by hand one time. Do step 3 of
+the install guide again. After that, updates come from **Settings**.
+
+### For developers
+
+#### Added
+
+- `crates/gatefold/src/update.rs`: the update check, the download, the
+  checks and the helper. The service finds the latest release on GitHub
+  90 s after a start and then each 24 h. It downloads `gatefold-aarch64`,
+  `BUILD.json`, `SHA256SUMS` and `SHA256SUMS.sig`, and checks the Ed25519
+  signature with the key from `deploy/release-key.pub` (with `ring`). It
+  also checks the hashes, the tag, the platform and the ELF header. Then
+  it writes `update/request.json`.
+- `deploy/gatefold-update.path` and `deploy/gatefold-update.service`. The
+  path unit starts the root helper `gatefold update apply`. The helper
+  checks the release again, keeps the old binary in
+  `/usr/local/lib/gatefold/gatefold.previous` and the state files in
+  `update/backup`, and restarts the service. If `/api/v1/auth` does not
+  answer two times in 180 s, it puts back the binary and the settings.
+  It writes the result to `update/status.json`. Before each restart, it
+  runs `systemctl reset-failed gatefold.service`: the unit allows 3 starts
+  in 10 minutes, and on the Pi an update and a rollback hit that limit.
+- `gatefold update check` and `gatefold update fetch VERSION --dir DIR`.
+- A restart keeps the picture. The service keeps the photo on the panel in
+  `current-photo` and the hash of the frame in `panel-frame`. After a
+  start, the slideshow shows that photo first (`Director::resume`), and
+  the panel worker skips a frame with the same hash
+  (`PanelWorker::spawn_after`). `gatefold panel` and `gatefold photo show`
+  delete `panel-frame`.
+- The API routes `GET /api/v1/update`, `POST /api/v1/update/check` and
+  `POST /api/v1/update/install` (session only). `/api/v1/state` has an
+  `update` object.
+- The web UI: an **Updates** group in Settings before About, with the
+  release notes (shown as text, cut at a "For developers" heading), the
+  install states and the result of the last install. **Now** has an
+  **Update** row that opens `#/settings/updates`. The page loads again
+  when the version changes after a restart.
+- `docs/design/updates.md`. Updates sections in `docs/usage/settings.md`,
+  `install-pi.md` and `troubleshooting.md`, and the routes in `api.md`.
+
+#### Changed
+
+- `install-pi.sh` installs the update units when they are beside
+  `gatefold.service`, makes `/usr/local/lib/gatefold` and enables
+  `gatefold-update.path`. The release tarball has the two units.
+- Uninstall in Troubleshooting removes the update units and
+  `/usr/local/lib/gatefold`.
+
+#### Checks
+
+Desktop:
+
+- `sh scripts/check.sh`: fmt, clippy with `-D warnings`, and all tests
+  pass. New tests: the version order, the release key, a signed release
+  passes and any change fails, a release for another platform fails, the
+  GitHub answer, a healthy install, a rollback of the binary and the
+  settings, a refused older or unsigned release, the owner error text,
+  the update routes (a token can read, only a session installs), the
+  kept frame in the panel worker, and `Director::resume`.
+- `gatefold update check` and `gatefold update fetch 1.0.0` against the
+  real v1.0.0 release: the signature and SHA-256 pass.
+- The web UI with a 0.9.0 debug build and `GATEFOLD_DEV_UPDATES=1`:
+  captures of each state at 390 px. A proxy held the download open to
+  capture the downloading state. The impeccable finish review asked for
+  six fixes. All six are in, and the last review result is "ship".
+- Two starts of the simulator in a row: the second start reports
+  `skipped=true`.
+- The handbook builds with `mkdocs build --strict`. The STE lint reports
+  0 hard violations on all docs.
+
+Pi Zero 2 W (Inky Impression 13.3"):
+
+- A 0.9.0 branch build installed with `install-pi.sh`. The script
+  installs and enables `gatefold-update.path` and makes
+  `/usr/local/lib/gatefold`.
+- Update to the real signed v1.0.0 through the path unit and the helper:
+  `status.json` is `installed`, and the SHA-256 of `/usr/local/bin/gatefold`
+  agrees with the release.
+- Rollback: a test drop-in stopped 1.0.0 from starting. The helper put
+  back 0.9.0 and reported `rolled_back`, and the web UI answered again.
+  This test found that the start limit of `gatefold.service` stopped the
+  restart. The helper now runs `systemctl reset-failed` first.
+- The 1.1.0 build installed by hand. Two restarts show `skipped=true`:
+  the picture stays, with no refresh. The daily check runs with no
+  warning.
+- Not tested on the Pi: the Install button itself, because the test
+  frame's web password is not known. The desktop run covers the button,
+  the staging and the request file.
+
 ## 1.0.0
 
 The first public release.

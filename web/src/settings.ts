@@ -1,13 +1,13 @@
 // Settings: frame, slideshow, quiet hours, buttons, refresh speed, layout, colour,
 // password, API tokens.
 
-import { api, type AudiobookLayout, type ButtonAction, type ButtonLetter, type DitherMode, type Layout, type Orientation, type PodcastLayout, type Settings, type VideoLayout, type Speed } from './api';
+import { api, type UpdateView, type AudiobookLayout, type ButtonAction, type ButtonLetter, type DitherMode, type Layout, type Orientation, type PodcastLayout, type Settings, type VideoLayout, type Speed } from './api';
 import { data, setSettings, stopLive } from './data';
 import { h, replace, svg, type Child } from './dom';
 import { DITHER, SPEEDS, agoText, intervalText, plural } from './format';
 import { icons } from './icons';
 import { copyRow } from './services';
-import { button, busy, segmented, toast, type Screen } from './ui';
+import { button, busy, mark, segmented, toast, type Screen } from './ui';
 
 type Patch = { [K in keyof Settings]?: Settings[K] extends object ? Partial<Settings[K]> : Settings[K] };
 
@@ -128,6 +128,119 @@ function group(title: string, help: Child): { el: HTMLElement; body: HTMLElement
       timer = window.setTimeout(() => heading.querySelector('.saved')?.remove(), 2200);
     },
   };
+}
+
+/** Release notes are Markdown from the changelog. Show headings, lists and
+ * paragraphs as text: no HTML from the notes reaches the page. */
+function notesText(md: string): HTMLElement {
+  const out = h('div', { class: 'release-notes', tabindex: 0, role: 'region', 'aria-label': 'Release notes' });
+  let list: HTMLElement | null = null;
+  for (const raw of md.split('\n')) {
+    const line = raw.trimEnd();
+    // The developer details stay on the release page.
+    if (/^#+ For developers\s*$/i.test(line)) break;
+    const item = /^\s*[-*] (.*)$/.exec(line);
+    if (item) {
+      if (!list) out.append((list = h('ul')));
+      list.append(h('li', null, item[1]!.replace(/[*`]/g, '')));
+      continue;
+    }
+    if (/^\s+\S/.test(line) && list?.lastElementChild) {
+      list.lastElementChild.append(' ', line.trim().replace(/[*`]/g, ''));
+      continue;
+    }
+    list = null;
+    const head = /^#+ (.*)$/.exec(line);
+    if (head) out.append(h('p', { class: 'notes-head' }, head[1]!));
+    else if (line.trim()) out.append(h('p', null, line.replace(/[*`]/g, '')));
+  }
+  return out;
+}
+
+const HANDBOOK_UPDATE = 'https://odd-orbit-software.github.io/Gatefold/usage/settings/#updates';
+
+function updatesGroup(): { el: HTMLElement; render: (u: UpdateView) => void; tick: (u: UpdateView) => void } {
+  const g = group('Updates', 'Gatefold checks for a new release once a day. It installs one only when you tap Install.');
+  g.el.id = 'updates';
+  g.el.querySelector('h2')?.setAttribute('tabindex', '-1');
+  let installing = false;
+  let notesOpen = false;
+  let lastCheck: HTMLElement | null = null;
+  const checkText = (u: UpdateView): string => (u.checked_at ? `${u.error ? 'Last try' : 'Last check'} ${agoText(u.checked_at)}` : '');
+  const tick = (u: UpdateView): void => {
+    if (lastCheck) lastCheck.textContent = checkText(u);
+  };
+  const render = (u: UpdateView): void => {
+    const rows: HTMLElement[] = [];
+    const line = (kind: 'ok' | 'busy' | 'error' | 'off' | '', text: Child) => h('p', { class: 'status-line', role: 'status' }, mark(kind), text);
+    const v = u.available?.version;
+    if (u.busy === 'checking') rows.push(line('busy', 'Checking for a new release'));
+    else if (u.busy === 'downloading') rows.push(line('busy', `Downloading and checking ${v ?? 'the release'}`));
+    else if (u.busy === 'restarting') {
+      rows.push(line('busy', `Installing ${v ?? 'the release'}. The frame restarts.`));
+      rows.push(h('p', { class: 'help' }, 'This takes about 2 minutes. The picture stays on the frame. This page continues when the frame is back.'));
+    } else if (u.available) rows.push(line('', `Gatefold ${u.available.version} is available`));
+    else if (u.checked_at && !u.error) rows.push(line('ok', `Gatefold ${u.current} is up to date`));
+    else rows.push(line('', `Gatefold ${u.current}`));
+
+    const o = u.outcome;
+    if (o && !u.busy) {
+      if (o.phase === 'installed' && o.to === u.current) rows.push(h('p', { class: 'help' }, `Updated from ${o.from} to ${o.to} ${agoText(o.at)}.`));
+      else if (o.phase === 'rolled_back') rows.push(h('div', { class: 'notice error', role: 'alert' }, mark('error'), h('p', null, `Version ${o.to} did not start, so Gatefold put back ${o.from}. ${o.message ?? ''}`)));
+      else if (o.phase === 'failed') rows.push(h('div', { class: 'notice error', role: 'alert' }, mark('error'), h('p', null, `The last update did not install. ${o.message ?? ''}`)));
+    }
+    if (u.error && !u.busy) rows.push(h('div', { class: 'notice error', role: 'alert' }, mark('error'), h('p', null, u.error)));
+
+    if (u.available && u.busy !== 'restarting') {
+      const r = u.available;
+      const published = r.published ? new Date(r.published).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+      const details = h(
+        'details',
+        { class: 'notes', open: notesOpen },
+        h('summary', null, h('span', null, `What is new in ${r.version}`, published ? h('span', { class: 'mute' }, ` · ${published}`) : null), svg(icons.down)),
+        notesText(r.notes),
+        h('p', null, h('a', { class: 'ext', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, 'Release page', svg(icons.open), h('span', { class: 'sr-only' }, ' (opens in a new tab)'))),
+      );
+      details.addEventListener('toggle', () => (notesOpen = details.open));
+      rows.push(details);
+      if (u.supported) {
+        const install = button(`Install ${r.version}`, { disabled: !!u.busy || installing });
+        install.onclick = async () => {
+          installing = true;
+          install.disabled = true;
+          try {
+            await api('POST', '/update/install', { version: r.version });
+          } catch (e) {
+            toast(e instanceof Error ? e.message : String(e), 'error');
+          } finally {
+            installing = false;
+          }
+        };
+        rows.push(h('div', { class: 'actions' }, install));
+        rows.push(h('p', { class: 'help' }, 'Gatefold checks the signature of the release, restarts with the new version, and puts back this version if the new one does not start.'));
+      } else {
+        rows.push(
+          h('p', { class: 'help' }, 'This frame cannot install updates from here. Install the release by hand: ', h('a', { class: 'ext', href: HANDBOOK_UPDATE, target: '_blank', rel: 'noopener noreferrer' }, 'read the handbook', svg(icons.open), h('span', { class: 'sr-only' }, ' (opens in a new tab)')), '.'),
+        );
+      }
+    }
+    lastCheck = null;
+    if (!u.busy) {
+      const check = button('Check now', { class: 'btn secondary' });
+      check.onclick = async () => {
+        check.disabled = true;
+        try {
+          await api('POST', '/update/check');
+        } catch (e) {
+          toast(e instanceof Error ? e.message : String(e), 'error');
+        }
+      };
+      lastCheck = h('span', { class: 'help small mute' }, checkText(u));
+      rows.push(h('div', { class: 'actions' }, check, lastCheck));
+    }
+    g.body.replaceChildren(...rows);
+  };
+  return { el: g.el, render, tick };
 }
 
 function field(label: string, control: Child, help?: Child): HTMLElement {
@@ -300,7 +413,7 @@ function timeZones(): Promise<{ system: string; zones: string[] }> {
   return zoneList;
 }
 
-export function settingsScreen(): Screen {
+export function settingsScreen(section?: string): Screen {
   const live = h('div', { class: 'settings' });
   const fixed = h('div', { class: 'settings' });
   const el = h('main', null, h('div', { class: 'screen-head' }, h('div', null, h('h1', null, 'Settings'), h('p', { class: 'sub' }, 'Gatefold saves each change at once'))), live, fixed);
@@ -652,14 +765,25 @@ export function settingsScreen(): Screen {
         h('dd', null, h('a', { class: 'ext', href: 'https://oddorbit.software', target: '_blank', rel: 'noopener noreferrer' }, 'Odd Orbit Software', svg(icons.open), h('span', { class: 'sr-only' }, ' (opens in a new tab)'))),
       ),
     );
-    replace(fixed, pw.el, tokens, about.el);
+    replace(fixed, pw.el, tokens, updates.el, about.el);
+    if (data.state) updates.render(data.state.update);
   }
+
+  const updates = updatesGroup();
+  let updateKey = '';
 
   let lastKey = '';
   let pushTimer = 0;
   function update(): void {
     const s = data.settings;
     if (!s || !data.state) return;
+    // The update group: on each change, and each minute for the "ago" text.
+    const u = data.state.update;
+    const uKey = JSON.stringify(u);
+    if (uKey !== updateKey) {
+      updateKey = uKey;
+      updates.render(u);
+    } else updates.tick(u);
     const push = data.state.last_button;
     const age = push ? Date.now() / 1000 - push.at : 1e9;
     // The pushed letter goes off after PUSH_LIT seconds. The "ago" text
@@ -683,5 +807,12 @@ export function settingsScreen(): Screen {
 
   renderFixed();
   update();
+  if (section === 'updates') {
+    // From the Now screen: show the Updates group, not the top of the page.
+    requestAnimationFrame(() => {
+      updates.el.scrollIntoView({ block: 'start' });
+      updates.el.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+    });
+  }
   return { el, update, title: 'Settings' };
 }

@@ -24,7 +24,7 @@ const TABS = [
 function parseRoute(): { tab: string; id?: string } {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const tab = parts[0] || 'now';
-  if (tab === 'photos' && parts[1]) return { tab, id: parts[1] };
+  if ((tab === 'photos' || tab === 'settings') && parts[1]) return { tab, id: parts[1] };
   return { tab: TABS.some(t => t.route === tab) ? tab : 'now' };
 }
 
@@ -57,7 +57,7 @@ function startShell(): void {
   function route(): void {
     const r = parseRoute();
     screen?.destroy?.();
-    screen = r.id ? photoScreen(r.id) : r.tab === 'photos' ? photosScreen() : r.tab === 'services' ? servicesScreen() : r.tab === 'settings' ? settingsScreen() : nowScreen();
+    screen = r.tab === 'photos' && r.id ? photoScreen(r.id) : r.tab === 'photos' ? photosScreen() : r.tab === 'services' ? servicesScreen() : r.tab === 'settings' ? settingsScreen(r.id) : nowScreen();
     for (const a of tabs.querySelectorAll<HTMLAnchorElement>('a')) {
       if (a.dataset.route === r.tab) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');

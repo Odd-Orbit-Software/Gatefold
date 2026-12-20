@@ -114,7 +114,7 @@ JSON API with a token.
 
 Keep a token secret, as you keep a password. A token cannot change the
 password or the tokens. To stop a script, select **Revoke** next to its
-token, then select it again to confirm. For the API itself, read the
+token, then select it a second time. For the API itself, read the
 [API reference](../design/api.md).
 
 ## Password and log out
@@ -126,6 +126,28 @@ token, then select it again to confirm. For the API itself, read the
 
 If you forget the password, read
 [Troubleshooting](troubleshooting.md#reset-the-password).
+
+## Updates
+
+![The Updates group: a new release, its notes and the Install button](../images/ui-settings-updates.png)
+
+Gatefold asks GitHub for the latest release once a day. When a newer
+release is available, **Updates** shows its version. **Now** also shows a
+line about it. Gatefold installs nothing until you tap **Install**.
+
+- **What is new** opens the release notes.
+- **Install** downloads the release and checks its signature. Then the
+  frame restarts with the new version. This takes about 2 minutes. The
+  picture stays on the panel, and this page continues when the frame is
+  back.
+- **Check now** asks GitHub at once.
+
+If the new version does not start, Gatefold puts back the old version and
+your old settings. **Updates** then tells you what went wrong.
+
+A frame that you installed with Gatefold 1.0.0 cannot install updates
+from here. Install the next release by hand one time. Read
+[Install Gatefold](install-pi.md#update-gatefold).
 
 ## About
 

@@ -1,0 +1,37 @@
+# Installs a staged, signed Gatefold release, restarts gatefold.service and
+# rolls back if the new version is not healthy. gatefold-update.path starts
+# this unit. Read docs/design/updates.md.
+[Unit]
+Description=Install a signed Gatefold release
+After=gatefold.service
+
+[Service]
+Type=oneshot
+# The health URL must match --listen in gatefold.service.
+ExecStart=/usr/local/bin/gatefold update apply --data /var/lib/gatefold --health http://127.0.0.1:8080/api/v1/auth --lib /usr/local/lib/gatefold
+# The stop waits for a refresh (up to 90 s), then the health check waits up
+# to 180 s. A rollback can take as long again.
+TimeoutStartSec=15min
+
+# Hardening. The helper writes only the binary, its own folder and the data.
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/usr/local/bin /usr/local/lib/gatefold /var/lib/gatefold
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER

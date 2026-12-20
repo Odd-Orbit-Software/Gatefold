@@ -91,8 +91,37 @@ export type LinkStep =
 
 export type StepReply = { result: 'step'; flow: string; step: LinkStep; error?: string } | { result: 'linked'; account: string };
 
+export interface Release {
+  version: string;
+  /** Markdown, from the changelog. */
+  notes: string;
+  url: string;
+  published: string;
+}
+
+export interface UpdateOutcome {
+  phase: 'installing' | 'installed' | 'rolled_back' | 'failed';
+  from: string;
+  to: string;
+  at: number;
+  message: string | null;
+}
+
+export interface UpdateView {
+  current: string;
+  /** False on a computer, or on a Pi with no update helper. */
+  supported: boolean;
+  available: Release | null;
+  latest: string | null;
+  checked_at: number | null;
+  error: string | null;
+  busy: 'checking' | 'downloading' | 'restarting' | null;
+  outcome: UpdateOutcome | null;
+}
+
 export interface State {
   version: string;
+  update: UpdateView;
   mode: 'photos' | 'now_playing';
   now_playing: NowPlaying | null;
   accounts: number;
