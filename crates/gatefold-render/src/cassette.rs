@@ -547,8 +547,21 @@ fn case_view(d: &mut Draw, scene: &Scene, ground: Colour, space: Rect) -> Rect {
     for face in [[E, G, B, A], [E, A, DD, F], [A, B, C, DD]] {
         shapes::polygon(&mut d.canvas, &face.map(t), |x, y| clear_over(x, y, ground));
     }
-    // The back edges show through the plastic.
-    for (a, b) in [(G, H), (F, H), (H, C)] {
+    // The point of the line a–b at `x`.
+    let at =
+        |a: (f32, f32), b: (f32, f32), x: f32| (x, a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0));
+    let down = |p: (f32, f32), by: f32| (p.0, p.1 + by);
+    // The frame lines: one inside the right edge of the front, and one
+    // inside the back edge of the left side. The lines of the lid and of
+    // the foot stop at them.
+    let (fx, lx) = (512.0, 79.0);
+    let front_lid = (down(A, 9.0), down(at(A, B, fx), 9.0));
+    let front_foot = (down(DD, -10.0), down(at(DD, C, fx), -10.0));
+    let side_lid = (down(at(E, A, lx), 9.0), down(A, 9.0));
+    let side_foot = (down(at(F, DD, lx), -10.0), down(DD, -10.0));
+    // The back edges show through the plastic. At the foot, they end at
+    // the corners of the frame lines, as in the mockup.
+    for (a, b) in [(G, H), (side_foot.0, H), (H, front_foot.1)] {
         shapes::line(&mut d.canvas, t(a), t(b), (1.5 * k).max(2.0), edge);
     }
 
@@ -621,18 +634,6 @@ fn case_view(d: &mut Draw, scene: &Scene, ground: Colour, space: Rect) -> Rect {
     for (a, b) in [(A, B), (A, DD), (A, E)] {
         shapes::line(&mut d.canvas, t(a), t(b), 2.2 * k, edge);
     }
-    // The point of the line a–b at `x`.
-    let at =
-        |a: (f32, f32), b: (f32, f32), x: f32| (x, a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0));
-    let down = |p: (f32, f32), by: f32| (p.0, p.1 + by);
-    // The frame lines: one inside the right edge of the front, and one
-    // inside the back edge of the left side. The lines of the lid and of
-    // the foot stop at them.
-    let (fx, lx) = (512.0, 79.0);
-    let front_lid = (down(A, 9.0), down(at(A, B, fx), 9.0));
-    let front_foot = (down(DD, -10.0), down(at(DD, C, fx), -10.0));
-    let side_lid = (down(at(E, A, lx), 9.0), down(A, 9.0));
-    let side_foot = (down(at(F, DD, lx), -10.0), down(DD, -10.0));
     for (a, b) in [
         front_lid,
         front_foot,
@@ -643,45 +644,15 @@ fn case_view(d: &mut Draw, scene: &Scene, ground: Colour, space: Rect) -> Rect {
     ] {
         shapes::line(&mut d.canvas, t(a), t(b), fine, edge);
     }
-    // The hinge on the top: a darker plate with its post, its arm and a
-    // small catch.
-    let plate = [
-        (229.0, 113.0),
-        (429.0, 100.0),
-        (429.0, 110.0),
-        (229.0, 131.0),
-    ];
-    shapes::polygon(&mut d.canvas, &plate.map(t), |x, y| {
-        if (x + y) % 2 == 0 {
-            PAPER
-        } else if x % 2 == 0 {
-            INK
-        } else {
-            ground
-        }
-    });
+    // The hinge on the top: its post and its arm, and the line inside
+    // the back edge.
     for (a, b) in [
-        (plate[0], plate[1]),
-        (plate[0], plate[3]),
-        (plate[1], plate[2]),
-        (plate[0], (268.0, 128.0)),
+        ((229.0, 113.0), (229.0, 131.0)),
+        ((229.0, 113.0), (268.0, 128.0)),
         ((80.0, 145.0), (465.0, 76.0)),
     ] {
         shapes::line(&mut d.canvas, t(a), t(b), fine, edge);
     }
-    shapes::line(
-        &mut d.canvas,
-        t((276.0, 131.0)),
-        t((276.0, 139.0)),
-        2.2 * k,
-        edge,
-    );
-    // The hinge at the foot: a thin wedge that ends at a knob on the line
-    // of the foot.
-    let knob = down(at(DD, C, 287.0), -10.0);
-    shapes::line(&mut d.canvas, t((140.0, 736.0)), t(knob), fine, edge);
-    let kc = t(knob);
-    d.canvas.disc(kc.0, kc.1, 3.0 * k, edge);
     // Inside the clear strip at the right of the front: the index marks,
     // in pairs, and the line of the tray.
     for y in [197.0, 550.0] {
