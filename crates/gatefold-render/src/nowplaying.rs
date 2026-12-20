@@ -445,7 +445,7 @@ fn tour_bill(d: &mut Draw, scene: &Scene) {
 // -------------------------------------------------------------- Centre Label
 
 /// A vinyl record: the lead-in rim, the grooves with two track gaps, the
-/// dead wax with its run-out groove, the label and the spindle hole. A
+/// plain dead wax, the label and the spindle hole. A
 /// wedge of light goes across the grooves. `hole` is the ink that shows
 /// through the spindle hole.
 fn vinyl(d: &mut Draw, cx: f32, cy: f32, r: f32, label: Colour, hole: Colour) {
@@ -471,9 +471,7 @@ fn vinyl(d: &mut Draw, cx: f32, cy: f32, r: f32, label: Colour, hole: Colour) {
             // In the light, only each third groove shows.
             let third = (rr - g0).rem_euclid(pitch * 3.0) < 1.0;
             let groove = rr >= g0 && rr <= g1 && !gap && if lit { third } else { turn };
-            // One groove goes across the dead wax to the label.
-            let run_out = !lit && (rr - (lr + (g0 - lr) * 0.55)).abs() < 0.7;
-            let c = match (lit, groove || run_out) {
+            let c = match (lit, groove) {
                 (true, true) => Colour::Black,
                 (true, false) => Colour::White,
                 (false, true) => Colour::White,
@@ -562,13 +560,18 @@ fn centre_label(d: &mut Draw, scene: &Scene) {
     let lr = r * 0.41;
     let lw = (lr * 1.7) as i32;
     let lx = (cx - lw as f32 / 2.0) as i32;
-    let chord = |y: f32| 2.0 * (lr * lr - (y - cy).powi(2)).max(0.0).sqrt() - 30.0;
+    // The width of the label at the height `y`, less a margin: text that
+    // fits it stays on the label and off the dead wax.
+    let chord = |y: f32| 2.0 * (lr * lr - (y - cy).powi(2)).max(0.0).sqrt() - 44.0;
+    // The top of the first of two title lines is the narrowest place.
+    let title_style = display(38.0);
+    let title_top = cy - 36.0 - title_style.px - title_style.cap_height();
     let tf = fit(
-        display(46.0),
+        title_style,
         &caps(&scene.now.title),
-        chord(cy - 80.0),
+        chord(title_top),
         2,
-        28.0,
+        26.0,
     );
     d.lines_up(&tf, lx, lw, cy - 36.0, 1.0, Align::Centre, on_label);
     let side_style = display(26.0);
