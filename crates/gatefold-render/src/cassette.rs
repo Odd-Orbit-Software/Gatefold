@@ -423,6 +423,8 @@ pub(crate) struct Face {
     pts: [(f32, f32); 4],
     /// From a panel point to the unit square of the picture.
     inv: [f32; 9],
+    /// From the unit square of the picture to a panel point.
+    fwd: [f32; 8],
     w: f32,
     h: f32,
 }
@@ -449,7 +451,37 @@ impl Face {
             b * g - a * hh,
             a * e - b * d,
         ];
-        Self { pts, inv, w, h }
+        Self {
+            pts,
+            inv,
+            fwd: [a, b, c, d, e, f, g, hh],
+            w,
+            h,
+        }
+    }
+
+    /// The panel point of picture pixel (u, v).
+    pub(crate) fn at(&self, u: f32, v: f32) -> (f32, f32) {
+        let [a, b, c, d, e, f, g, h] = self.fwd;
+        let (u, v) = (u / self.w, v / self.h);
+        let k = g * u + h * v + 1.0;
+        ((a * u + b * v + c) / k, (d * u + e * v + f) / k)
+    }
+
+    /// A rect of the picture as a face of its own, `r.w` × `r.h`.
+    pub(crate) fn part(&self, r: Rect) -> Face {
+        let (x0, y0) = (r.x as f32, r.y as f32);
+        let (x1, y1) = (r.right() as f32, r.bottom() as f32);
+        Face::new(
+            [
+                self.at(x0, y0),
+                self.at(x1, y0),
+                self.at(x1, y1),
+                self.at(x0, y1),
+            ],
+            r.w as f32,
+            r.h as f32,
+        )
     }
 
     /// The picture pixel under the centre of panel pixel (x, y), if any.

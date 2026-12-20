@@ -36,26 +36,75 @@ fn state(s: &Spoken) -> &'static str {
     if s.paused { "PAUSED" } else { "NOW LISTENING" }
 }
 
-/// The front of the book as a flat photo, `w` × `h`: the cover and where it
-/// stops. A cover of a book shape fills the front. A different cover is at
-/// the top at its own shape.
-fn front_photo(d: &Draw, art: &RgbImage, w: u32, h: u32) -> RgbImage {
+/// Where the cover goes on the front of a book, `w` × `h`. A cover of a
+/// book shape fills the front. A different cover is a plate at its own
+/// shape, with the cloth of the binding around it.
+fn cover_place(art: &RgbImage, w: u32, h: u32) -> Rect {
     let shape = art.width() as f32 / art.height().max(1) as f32;
-    let mut img = if BOOK_SHAPES.contains(&shape) {
-        fit_image(art, w, h, Fit::COVER_CENTRE)
-    } else if shape > 0.75 {
-        let ph = ((w as f32 / shape) as u32).clamp(1, h);
-        fit_image(art, w, ph, Fit::COVER_CENTRE)
+    if BOOK_SHAPES.contains(&shape) {
+        return Rect::new(0, 0, w, h);
+    }
+    let m = (w as f32 * 0.085) as u32;
+    let (max_w, max_h) = (w - 2 * m, h - 2 * m);
+    let (pw, ph) = if max_w as f32 / shape <= max_h as f32 {
+        (max_w, (max_w as f32 / shape) as u32)
     } else {
-        // A very tall cover: all of it, with black at its sides.
-        let pw = ((h as f32 * shape) as u32).clamp(1, w);
-        let small = fit_image(art, pw, h, Fit::COVER_CENTRE);
-        let mut all = RgbImage::new(w, h);
-        image::imageops::replace(&mut all, &small, ((w - pw) / 2) as i64, 0);
-        all
+        ((max_h as f32 * shape) as u32, max_h)
     };
-    tone::lift_shadows(&mut img, d.tone.lift);
-    img
+    Rect::new(((w - pw) / 2) as i32, m as i32, pw.max(1), ph.max(1))
+}
+
+/// The cloth front of a library binding, flat: a double rule in gilt, and
+/// the title and the author in gilt from `top` down. The card hides the
+/// right of the front, so the words stay at the left.
+fn cloth_front(d: &mut Draw, s: &Spoken, cloth: Colour, top: i32) {
+    let (w, h) = (d.w(), d.h());
+    let gilt = Colour::Yellow;
+    d.canvas.fill(Rect::new(0, 0, w as u32, h as u32), cloth);
+    let m = (w as f32 * 0.035) as i32;
+    let all = Rect::new(0, 0, w as u32, h as u32);
+    d.canvas.outline(all.grow(-m), 5, gilt);
+    d.canvas.outline(all.grow(-m - 12), 2, gilt);
+    let x = (w as f32 * 0.085) as i32;
+    let foot = h - x;
+    let room = foot - top;
+    if room < 110 {
+        return;
+    }
+    // With the plate over them, the words have less than half the width.
+    let tw = if top > h / 3 {
+        (w as f32 * 0.35) as i32
+    } else {
+        (w as f32 * 0.58) as i32
+    };
+    let by = clean(&s.by);
+    let by_h = if by.is_some() { 70.0 } else { 0.0 };
+    let f = fit_box(
+        display((w as f32 * 0.16).min(room as f32 * 0.3)),
+        &caps(&cover_title(s)),
+        tw as f32,
+        (room as f32 - by_h).max(40.0),
+        4,
+        0.92,
+        36.0,
+    );
+    let base = d.lines(&f, x, tw, top as f32, 0.92, Align::Left, gilt);
+    if let Some(by) = by
+        && base + 66.0 <= foot as f32
+    {
+        d.canvas
+            .fill(Rect::new(x, base as i32 + 18, (tw / 3) as u32, 4), gilt);
+        let (st, t) = fit_line(Style::new(Font::Bold, 34.0), &by, tw as f32, 28.0);
+        d.line(
+            st,
+            &t,
+            x,
+            tw,
+            base + 40.0 + st.cap_height(),
+            Align::Left,
+            gilt,
+        );
+    }
 }
 
 /// A label for the top of the scene: capitals on white in a frame of one
@@ -276,25 +325,32 @@ fn library_book(
     // The front of the book.
     let fh = (520.0 * k) as u32;
     let fw = (fh as f32 * 0.72) as u32;
-    // Under a cover that is not a book shape, the cloth of the binding
-    // shows. With no cover, the title is at the left of the card.
-    let mut front = flat(d, fw, fh);
-    front.canvas.fill(Rect::new(0, 0, fw, fh), cloth);
-    let photo = s.art.as_ref().map(|a| front_photo(d, a, fw, fh));
-    match &photo {
-        Some(p) => front
-            .canvas
-            .fill(Rect::new(0, p.height() as i32, fw, 5), INK),
-        None => {
-            front.canvas.fill(Rect::new(0, 0, fw, fh), INK);
-            let top = Rect::new(0, 0, (fw as f32 * 0.66) as u32, (fh as f32 * 0.74) as u32);
-            front.art_or_title(None, top, INK, &cover_title(s));
-        }
-    }
+    // A cover of a book shape fills the front. A different cover is a
+    // plate on the cloth, with the title in gilt under it. With no cover,
+    // the cloth has the title alone.
     let cover = Face::new(COVER.map(&t), fw as f32, fh as f32);
-    cover.paint(d, &front.canvas);
-    if let Some(p) = &photo {
-        cover.paint_photo(d, p);
+    let place = s.art.as_ref().map(|a| cover_place(a, fw, fh));
+    let full = place.is_some_and(|r| r.h == fh);
+    if !full {
+        let mut front = flat(d, fw, fh);
+        let top = match place {
+            Some(r) => {
+                let top = r.bottom() + 34;
+                cloth_front(&mut front, s, cloth, top);
+                front.canvas.fill(r.grow(5), INK);
+                top
+            }
+            None => (fh as f32 * 0.12) as i32,
+        };
+        if place.is_none() {
+            cloth_front(&mut front, s, cloth, top);
+        }
+        cover.paint(d, &front.canvas);
+    }
+    if let (Some(art), Some(r)) = (s.art.as_ref(), place) {
+        let mut img = fit_image(art, r.w, r.h, Fit::COVER_CENTRE);
+        tone::lift_shadows(&mut img, d.tone.lift);
+        cover.part(r).paint_photo(d, &img);
     }
 
     // On the cover: the light on the fold. Green is the ink that the face
@@ -310,7 +366,9 @@ fn library_book(
     let mut over = flat(d, fw, fh);
     over.canvas.fill(Rect::new(0, 0, fw, fh), key);
     over.canvas.fill(part(0.02, 0.03, 0.032, 0.72), PAPER);
-    cover.paint_only(d, &over.canvas, PAPER);
+    if full {
+        cover.paint_only(d, &over.canvas, PAPER);
+    }
 
     // The spine: the cloth and the class label.
     let (sw, sh) = ((fh as f32 * 0.13) as u32, fh);
