@@ -356,7 +356,8 @@ fn library_book(
         ch as f32,
     )
     .paint(d, &c.canvas);
-    due_stamp(d, s, t((790.0, 512.0)), cw as f32 * 0.86);
+    // The stamp is in the space under the rows, and stays on the card.
+    due_stamp(d, s, t((784.0, 508.0)), cw as f32 * 0.84);
 }
 
 /// The date stamp on the card, in red and turned a little: DUE DATE, a
@@ -368,7 +369,13 @@ fn due_stamp(d: &mut Draw, s: &Spoken, c: (f32, f32), max_w: f32) {
     if let Some(due) = clean(&s.due) {
         lines.push(fit_line(display(48.0).tracked(0.04), &due, inner, 34.0));
     }
-    lines.push(fit_line(small, &caps(&s.service), inner, 28.0));
+    // The service is in the narrow capitals, so that a long name fits.
+    lines.push(fit_line(
+        display(32.0).tracked(0.05),
+        &caps(&s.service),
+        inner,
+        28.0,
+    ));
     let width = |st: Style, t: &str| shape(st, t).width - st.px * st.tracking;
     let widest = lines
         .iter()
@@ -390,7 +397,7 @@ fn due_stamp(d: &mut Draw, s: &Spoken, c: (f32, f32), max_w: f32) {
         shape(*st, text).draw(&mut f.canvas, x, base, Colour::Red);
         base += gap;
     }
-    Face::new(turned(c, w as f32, h as f32, 7.0), w as f32, h as f32).paint_only(
+    Face::new(turned(c, w as f32, h as f32, -4.3), w as f32, h as f32).paint_only(
         d,
         &f.canvas,
         Colour::Red,
