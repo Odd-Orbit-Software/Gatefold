@@ -1,5 +1,55 @@
 # Changelog
 
+## 1.2.0
+
+The Rental tape layout for films and TV looks like a real VHS tape now.
+The poster is the sleeve, with the VHS and Hi-Fi marks, a BE KIND REWIND
+sticker and the notch in the open edge. The tape comes out of the sleeve,
+label side up, with its reels in the windows and the episode on the label.
+
+### For developers
+
+#### Changed
+
+- `crates/gatefold-render/src/video.rs`: `rental()` draws the new scene
+  in both orientations. `sleeve()` draws the slipcase: the poster, the
+  worn edge, the VHS and HI-FI STEREO chips, the sticker and the thumb
+  notch. The notch keeps the pixels from behind the sleeve, so the tape
+  shows through it. `tape_face()` draws the cassette label side up: the
+  ribbed grip, the arrow, the VHS mark, the recess, the two windows with
+  a full and a near-empty pack, the tape runs to the guides, the label
+  with pen lines and "T-120 · SP", and two screws.
+- The moulded details of the tape are dark grey: black with one white
+  pixel in four (`moulding()`). The panel has no grey ink. Text never
+  uses it.
+- The credits line under the headline breaks only between items, never
+  inside "1 H 45 MIN". It stays on one line if it fits at 28 px.
+- The old edge view of the cassette and the portrait rental card are
+  gone.
+- `docs/usage/now-playing.md` and `docs/images/panel-film-rental.jpg`.
+
+#### Checks
+
+Desktop:
+
+- `sh scripts/check.sh`: fmt, clippy with `-D warnings`, and all tests
+  pass. The existing test draws every video layout with no credits, in
+  both orientations.
+- Renders of an episode and a film in both orientations, plus edge
+  cases: no poster, a long title with no season and paused, a red
+  ground and a yellow ground. The impeccable finish review asked for one
+  fix (the worn edge around the notch). It is in.
+- `gatefold photo show --dither nearest` with a render gives the same
+  pixels in the simulator (0 differences).
+- The handbook builds with `mkdocs build --strict`. The STE lint reports
+  0 hard violations.
+
+Pi Zero 2 W (Inky Impression 13.3"):
+
+- The landscape episode render on the panel with `gatefold photo show
+  --dither nearest` (refresh 26 s). The owner checked the dark grey
+  moulding and the reels on the panel.
+
 ## 1.1.0
 
 You can now update Gatefold from the web UI. Gatefold looks for a new
