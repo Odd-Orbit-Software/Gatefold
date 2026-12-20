@@ -152,7 +152,8 @@ fn library_book(
     t: impl Fn((f32, f32)) -> (f32, f32),
 ) {
     // The corners, from the mockup. The cover: top left, top right, bottom
-    // right, bottom left. The spine is at the left of the cover.
+    // right, bottom left. The spine is at the left of the cover. It is
+    // flat: the book is a box, and its thickness goes down the panel.
     const COVER: [(f32, f32); 4] = [
         (258.0, 270.0),
         (640.0, 165.0),
@@ -160,20 +161,20 @@ fn library_book(
         (520.0, 692.0),
     ];
     const SPINE: [(f32, f32); 4] = [
-        (213.0, 290.0),
+        (250.0, 328.0),
         (258.0, 270.0),
         (520.0, 692.0),
-        (483.0, 745.0),
+        (510.0, 765.0),
     ];
     const PAGES: [(f32, f32); 4] = [
-        (525.0, 706.0),
-        (957.0, 592.0),
-        (957.0, 630.0),
-        (520.0, 752.0),
+        (518.0, 704.0),
+        (969.0, 589.0),
+        (967.0, 630.0),
+        (512.0, 753.0),
     ];
     const BACK: [(f32, f32); 4] = [
-        (518.0, 752.0),
-        (958.0, 630.0),
+        (512.0, 753.0),
+        (967.0, 630.0),
         (966.0, 640.0),
         (510.0, 765.0),
     ];
@@ -187,9 +188,7 @@ fn library_book(
     };
 
     // The shadow: dark grey on the ground, down and to the left.
-    let hull = [
-        SPINE[0], COVER[0], COVER[1], COVER[2], BACK[2], BACK[3], SPINE[3],
-    ];
+    let hull = [SPINE[0], COVER[0], COVER[1], COVER[2], BACK[2], BACK[3]];
     let shadow: Vec<(f32, f32)> = hull.iter().map(|&(x, y)| t((x - 20.0, y + 20.0))).collect();
     shapes::polygon(&mut d.canvas, &shadow, |x, y| {
         if (x + y) % 2 == 0 { INK } else { ground }
@@ -221,13 +220,6 @@ fn library_book(
     Face::new(PAGES.map(&t), pw as f32, ph as f32).paint(d, &pages.canvas);
     let back: Vec<(f32, f32)> = BACK.map(&t).to_vec();
     shapes::polygon(&mut d.canvas, &back, |_, _| cloth);
-    // The end of the spine, toward the viewer.
-    let end = [SPINE[2], PAGES[0], PAGES[3], BACK[3], SPINE[3]];
-    let end_px: Vec<(f32, f32)> = end.map(&t).to_vec();
-    shapes::polygon(&mut d.canvas, &end_px, |_, _| cloth);
-    for i in 0..end.len() {
-        line(d, end[i], end[(i + 1) % end.len()], 3.0);
-    }
     line(d, PAGES[0], PAGES[1], 2.0);
     line(d, PAGES[3], PAGES[2], 2.0);
     line(d, BACK[3], BACK[2], 3.0);
