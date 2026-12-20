@@ -1,7 +1,8 @@
 # Plan: six new now-playing layouts
 
-Status: approved by the owner on 2026-12-20. The three music layouts are
-in version 1.3.0. The three audiobook layouts are not started.
+Status: complete. The three music layouts are in version 1.3.0. The three
+audiobook layouts are in version 1.4.0. The owner approved each layout
+from its renders.
 
 The design references are the six mockups in
 [mockups/themes](mockups/themes/README.md). Keep them unchanged.
@@ -35,8 +36,10 @@ do not change. The defaults do not change.
 
   | Mockup | Layout |
   |---|---|
-  | Due dates on the library card | A stamp with the state |
+  | Due dates on the library card | One stamp: DUE DATE, a date one week after today, and the service. The owner asked for this date as decoration |
   | A price on the paperback sticker | The number in the series, or no sticker |
+  | The pocket on the library book | Not drawn. The card is on the cover |
+  | The logo on the paperback spine, the lighthouse on the title page | Not drawn. The title page has a plain ornament |
   | A tape counter on the deck | A PAUSE key. The lit key shows the state: PLAY is green and PAUSE is yellow |
   | The tablet frame, stickers on the covers | Not drawn |
 
@@ -53,9 +56,11 @@ stretch a cover to fit.
 
 - **Book covers (Paperback, Library book).** Gatefold measures the cover.
   If the cover is a book shape (width ÷ height from 0.6 to 0.75), it fills
-  the front of the book. Else, the cover is at the top of the front at its
-  own shape. Under it is a band of one ink from the cover, with the title
-  and the author. Audiobook editions of books often look like this.
+  the front of the book. Else, the cover keeps its own shape.
+  - Paperback: the cover is at the top of the front. Under it is a band of
+    one ink from the cover, with the title and the author.
+  - Library book: the cover is a plate on a cloth binding with a gilt
+    double rule. The title and the author are in gilt under the plate.
 - **Open book.** The left page shows the cover as a plate at its own
   shape, centred, with a thin black frame.
 - **Cassette case.** The front of the paper insert has the square cover at
@@ -81,6 +86,24 @@ The code is in `crates/gatefold-render/src/cassette.rs`.
   a glass door with bands of light. The state is on a tab at the top of
   the cover and on the lit key. The service is on an outlined stamp.
 
+## The audiobook layouts as built
+
+The code is in `crates/gatefold-render/src/book.rs`.
+
+- **Library book.** A hardback in the corner view of the mockup, as a box
+  with a flat spine. The boards go past the pages, and the pages are set
+  back. The spine has the class label. The card lies on the cover with
+  the title, the credits and the date stamp. The service and the state
+  are on two labels at the top.
+- **Paperback.** The book is on its traced corners: the fold between the
+  front and the spine is toward the viewer. The spine has the title and
+  the number in the series. The state is on a sticker. The title and the
+  credits are in a column at the right, and the service is on a blue box.
+- **Open book.** The spread is flat. The left page has the cover as a
+  plate. The right page is the title page. The ribbon is red, or yellow
+  on a red ground. A label at the bottom right has the state and the
+  service.
+
 ## Shared drawings
 
 - A compact cassette, label side up (`cassette()` in `cassette.rs`): the
@@ -89,19 +112,18 @@ The code is in `crates/gatefold-render/src/cassette.rs`.
   moulded details use the dark grey of the VHS tape.
 - The shapes that the layouts share are in `shapes.rs`: round rects, the
   dark grey moulding, triangles, lines and polygons.
-- A book (`book.rs`, not started): the cover rule above, a spine, and
-  pages at the edge. Paperback and Library book use it.
+- `Face` in `cassette.rs` puts a flat drawing on four traced corners. The
+  cassette case, the library book and the paperback use it.
 
 ## Order of work
 
 1. Done: the shared helpers and the compact cassette.
 2. Done: Cassette and case, then Mixtape, then Tape deck. The settings,
    the web UI cards, the API and the handbook for these three.
-3. Library book, then Paperback, then Open book. Show each render to the
-   owner.
-4. The settings, the button cycle, the web UI cards and the API for the
-   audiobook layouts.
-5. The handbook: `docs/usage/now-playing.md` and its images.
+3. Done: Library book, then Paperback, then Open book.
+4. Done: the settings, the button cycle, the web UI cards and the API for
+   the audiobook layouts.
+5. Done: the handbook, `docs/usage/now-playing.md`, and its images.
 
-The owner worked on each music layout in detail and does not want an
-impeccable finish review of them. After step 5, test on the panel.
+The owner worked on each layout in detail and does not want an impeccable
+finish review of them. The test on the panel is not done.

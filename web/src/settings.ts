@@ -76,6 +76,24 @@ const AUDIOBOOK_LAYOUTS: { value: AudiobookLayout; name: string; desc: string; a
     desc: 'The book out of its shelf, with the title on its spine and its number in the series.',
     art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2c7a41"/><rect x="2" y="10" width="4" height="38" fill="#141414"/><rect x="7" y="12" width="4" height="36" fill="#141414"/><rect x="13" y="14" width="34" height="34" fill="#2747b3"/><rect x="49" y="4" width="8" height="44" fill="#fff" stroke="#141414" stroke-width="0.6"/><rect x="49" y="40" width="8" height="8" fill="#e6c02a"/><rect x="60" y="8" width="4" height="40" fill="#141414"/><rect x="65" y="12" width="4" height="36" fill="#141414"/><rect x="70" y="6" width="4" height="42" fill="#141414"/><rect y="48" width="80" height="2" fill="#141414"/><rect x="13" y="53" width="20" height="3" fill="#fff"/><rect x="56" y="53" width="18" height="2.5" fill="#fff"/></svg>`,
   },
+  {
+    value: 'library',
+    name: 'Library book',
+    desc: 'A library book with its card on the cover. The card has the credits and a due date stamp.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#e6c02a"/><path d="M12 19 L40 9 L62 38 L30 49 Z" fill="#2747b3" stroke="#141414" stroke-width="1"/><path d="M17 20 L38 12.5 L49 27 L28 35 Z" fill="#fff"/><path d="M12 19 L30 49 L29.5 54 L11.5 23 Z" fill="#2747b3" stroke="#141414" stroke-width="1"/><path d="M30 49 L62 38 L62 43 L29.5 54 Z" fill="#fff" stroke="#141414" stroke-width="1"/><path d="M44 16 L62 19 L58 42 L40 39 Z" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="46" y="20" width="12" height="3" fill="#141414" transform="rotate(9 46 20)"/><rect x="45" y="31" width="12" height="6" fill="none" stroke="#c3312d" stroke-width="1" transform="rotate(5 45 31)"/><rect x="4" y="3" width="20" height="5" fill="#fff" stroke="#2747b3" stroke-width="1"/><rect x="56" y="3" width="20" height="5" fill="#fff" stroke="#c3312d" stroke-width="1"/></svg>`,
+  },
+  {
+    value: 'paperback',
+    name: 'Paperback',
+    desc: 'A paperback with stickers on its cover, and the title and the credits large beside it.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><path d="M5 6 L9 4.5 L9 55.5 L5 53.5 Z" fill="#141414"/><path d="M9 4.5 L37 6 L37 52.5 L9 55.5 Z" fill="#2c7a41" stroke="#141414" stroke-width="1"/><rect x="25" y="9" width="10" height="6" fill="#fff" stroke="#c3312d" stroke-width="1" transform="rotate(-4 30 12)"/><circle cx="32" cy="32" r="4.5" fill="#c3312d"/><rect x="43" y="14" width="30" height="6" fill="#141414"/><rect x="43" y="23" width="22" height="6" fill="#141414"/><rect x="43" y="34" width="32" height="1.2" fill="#141414"/><rect x="43" y="38" width="18" height="3.5" fill="#141414"/><rect x="43" y="45" width="32" height="1.2" fill="#141414"/><rect x="43" y="49" width="20" height="3.5" fill="#141414"/><rect x="57" y="4" width="18" height="5" fill="#2747b3"/></svg>`,
+  },
+  {
+    value: 'open-book',
+    name: 'Open book',
+    desc: 'The book open at its title page, with a ribbon. The cover is a plate on the left page.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2c7a41"/><rect x="5" y="6" width="70" height="46" rx="1" fill="#141414"/><rect x="6.5" y="7.5" width="67" height="43" fill="#fff"/><rect x="11" y="12" width="24" height="34" fill="#2747b3" stroke="#141414" stroke-width="0.6"/><path d="M39.5 7.5 V50.5" stroke="#141414" stroke-width="0.8"/><path d="M41 5.5 H44.5 V56 L42.750 54 L41 56 Z" fill="#c3312d" stroke="#141414" stroke-width="0.6"/><rect x="51" y="14" width="18" height="1.5" fill="#141414"/><rect x="49" y="19" width="22" height="5" fill="#141414"/><rect x="52" y="26" width="16" height="5" fill="#141414"/><rect x="56" y="34" width="8" height="0.8" fill="#141414"/><rect x="50" y="38" width="20" height="2.5" fill="#141414"/></svg>`,
+  },
 ];
 
 const PODCAST_LAYOUTS: { value: PodcastLayout; name: string; desc: string; art: string }[] = [

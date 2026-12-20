@@ -1,5 +1,59 @@
 # Changelog
 
+## 1.4.0
+
+Audiobooks have three new layouts that show the book as an object.
+Library book shows a library hardback with its card and a due date stamp.
+Paperback shows a paperback with stickers, and the title and the credits
+large beside it. Open book shows the book open at its title page. A square
+cover keeps its shape in all three. Select them in **Settings → Audiobook
+and podcast layout**.
+
+### For developers
+
+#### Added
+
+- `crates/gatefold-render/src/book.rs`: the layouts `library`, `paperback`
+  and `open-book`, each in both orientations. The drawings come from the
+  approved mockups in `docs/planning/mockups/themes/`.
+  - `library_book()` draws the hardback on traced corners. `card()` and
+    `due_stamp()` draw the library card. `cloth_front()` draws the cloth
+    binding with gilt rules for a cover that is not a book shape.
+  - `paperback_book()` draws the paperback on traced corners.
+  - `open_spread()` draws the open book.
+- `Face::at()` and `Face::part()` in `cassette.rs`: a point and a rect of a
+  flat drawing on the panel. The layouts use them to put the cover on a
+  part of a face.
+- `Spoken::due` and `due_date()` in `scene.rs`: the date on the library
+  card. It is one week after the local date. It is decoration.
+- `AudiobookLayout` in `store.rs` and `Layout` in `spoken.rs` have
+  `Library`, `Paperback` and `OpenBook`. The button action **Next
+  now-playing layout** goes through all five audiobook layouts.
+- `web/src/settings.ts` and `web/src/api.ts`: a card for each new layout.
+- `docs/usage/now-playing.md`, `docs/design/api.md` and three images in
+  `docs/images/`.
+
+#### Changed
+
+- `docs/planning/new-themes.md` shows the six layouts as built.
+
+#### Checks
+
+Desktop:
+
+- `sh scripts/check.sh`: fmt, clippy with `-D warnings`, and all tests
+  pass. The web UI builds. A new test checks the due date.
+- Renders of each layout in both orientations, compared with the
+  mockups. The covers: a book shape, a square, black and white, and no
+  cover. The text: a long title with long names and a pause, and no
+  credits.
+
+Not done:
+
+- No check on the Pi or on the panel.
+- No impeccable finish review. The owner reviewed each layout in detail
+  and does not want one for these layouts.
+
 ## 1.3.0
 
 Music has three new layouts with a cassette theme. Cassette and case

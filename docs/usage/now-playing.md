@@ -87,11 +87,20 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 |---|---|---|
 | **Listing** | Audiobooks and podcasts | A radio-guide listing. The cover is at the left. A slab of one ink from the cover shows the series and the part, or the show and the episode number. The title is in very large capitals. Under it are READ BY and WRITTEN BY, or FROM and OUT. |
 | **Off the shelf** | Audiobooks | The book is out of its shelf. The title reads down its spine. The number in the series is at the foot of the spine. |
+| **Library book** | Audiobooks | A library book in a corner view. The label on its spine shows the first three letters of the family name of the author. A card on the cover shows the title, the author, the reader and the series. A red stamp on the card shows a due date and the service. |
+| **Paperback** | Audiobooks | A paperback with its spine at the left. A sticker on the cover shows NOW LISTENING or PAUSED. A round sticker shows the number in the series. The title, READ BY, WRITTEN BY and the series are large at the right. |
+| **Open book** | Audiobooks | The book is open at its title page, with a ribbon. The left page shows the cover. The right page shows the series, the title, the author and the reader. A label at the bottom right shows the state and the service. |
 | **Admit One** | Podcasts | An admission ticket. The stub shows the episode number. If the show has no numbers, the stub shows the date. |
 
 ![An audiobook in the Listing layout](../images/panel-audiobook-listing.jpg)
 
 ![An audiobook in the Off the shelf layout](../images/panel-audiobook-shelf.jpg)
+
+![An audiobook in the Library book layout](../images/panel-audiobook-library.jpg)
+
+![An audiobook in the Paperback layout](../images/panel-audiobook-paperback.jpg)
+
+![An audiobook in the Open book layout](../images/panel-audiobook-open-book.jpg)
 
 ![A podcast episode in the Admit One layout](../images/panel-podcast-ticket.jpg)
 
@@ -100,6 +109,12 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 - The frame shows only the credits that the service gives. Audiobookshelf
   gives the narrator, the series and the episode number.
 - A pause shows the word PAUSED.
+- Library book, Paperback and Open book do not cut or stretch the cover.
+  A cover with the shape of a book fills the front of the book. A square
+  cover keeps its shape. Library book shows it as a plate on a cloth
+  binding. Paperback shows it above a band with the title.
+- The due date on the library card is decoration. It is one week after
+  the day when the frame draws the scene.
 - If an item has no cover art, the frame prints its title on a field of
   colour in place of the art. The music layouts show a record.
 - Gatefold does not start the refresh of the next item early for

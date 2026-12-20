@@ -187,7 +187,7 @@ export interface Settings {
 export type ButtonLetter = 'a' | 'b' | 'c' | 'd';
 export type ButtonAction = 'none' | 'play_pause' | 'next' | 'previous' | 'refresh' | 'quiet_start' | 'quiet_stop' | 'show_photos' | 'next_layout' | 'orientation' | 'show_address';
 
-export type AudiobookLayout = 'listing' | 'shelf';
+export type AudiobookLayout = 'listing' | 'shelf' | 'library' | 'paperback' | 'open-book';
 export type PodcastLayout = 'ticket' | 'listing';
 export type VideoLayout = 'pick' | 'one-sheet' | 'rental';
 

@@ -178,7 +178,7 @@ Read [Updates from the web UI](updates.md) for the install steps.
 | `layout` | `tour-bill`, `centre-label`, `riso-print`, `standard`, `cassette`, `mixtape`, `tape-deck` | `tour-bill` |
 | `dither` | `auto`, `pimoroni`, `gatefold` | `auto` |
 | `now_playing.anticipate` | `true`, `false`: start the refresh of the next track before the current track ends | `true` |
-| `now_playing.audiobook` | `listing`, `shelf`: the layout for audiobooks | `listing` |
+| `now_playing.audiobook` | `listing`, `shelf`, `library`, `paperback`, `open-book`: the layout for audiobooks | `listing` |
 | `now_playing.podcast` | `ticket`, `listing`: the layout for podcast episodes | `ticket` |
 | `now_playing.album_mode` | `true`, `false`: show the album, not each track, while an album plays | `false` |
 | `now_playing.series_mode` | `true`, `false`: show the series and the season, not each TV episode | `false` |
