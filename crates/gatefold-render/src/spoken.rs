@@ -37,6 +37,7 @@ pub enum Layout {
     Listing,
     Shelf,
     Ticket,
+    Library,
 }
 
 /// One audiobook or episode, as the scenes show it. Each `Option` is a value
@@ -83,6 +84,7 @@ pub fn render(
     match (layout, s.kind) {
         (Layout::Shelf, Kind::Audiobook) => shelf(&mut d, s),
         (Layout::Ticket, Kind::Podcast) => ticket(&mut d, s),
+        (Layout::Library, Kind::Audiobook) => crate::book::library(&mut d, s),
         _ => listing(&mut d, s),
     }
     d.canvas.into_frame(orientation)
@@ -95,11 +97,11 @@ fn label() -> Style {
     Style::new(Font::Bold, 32.0).tracked(0.2)
 }
 
-fn ink_of(s: &Spoken, fallback: Colour) -> Colour {
+pub(crate) fn ink_of(s: &Spoken, fallback: Colour) -> Colour {
     s.art.as_ref().and_then(ink::main_ink).unwrap_or(fallback)
 }
 
-fn clean(v: &Option<String>) -> Option<String> {
+pub(crate) fn clean(v: &Option<String>) -> Option<String> {
     v.as_ref()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
@@ -132,7 +134,7 @@ fn date(s: &Spoken) -> Option<(u32, &'static str, String)> {
 }
 
 /// "48" from "48", "Episode 48" or "48.0". Anything else as it is.
-fn number(v: &Option<String>) -> Option<String> {
+pub(crate) fn number(v: &Option<String>) -> Option<String> {
     let v = clean(v)?;
     let digits = v.trim_start_matches(|c: char| !c.is_ascii_digit());
     let digits = digits.strip_suffix(".0").unwrap_or(digits);
@@ -150,7 +152,7 @@ fn publisher(s: &Spoken) -> Option<String> {
 
 /// The state word for the foot of a scene.
 /// The words on a typeset cover: the book, or the show.
-fn cover_title(s: &Spoken) -> String {
+pub(crate) fn cover_title(s: &Spoken) -> String {
     match s.kind {
         Kind::Audiobook => s.title.clone(),
         Kind::Podcast => clean(&s.by).unwrap_or_else(|| s.title.clone()),
@@ -794,7 +796,12 @@ mod tests {
     fn every_layout_draws_with_few_credits() {
         let p = PanelProfile::inky_impression_13();
         for kind in [Kind::Audiobook, Kind::Podcast] {
-            for layout in [Layout::Listing, Layout::Shelf, Layout::Ticket] {
+            for layout in [
+                Layout::Listing,
+                Layout::Shelf,
+                Layout::Ticket,
+                Layout::Library,
+            ] {
                 for o in [Orientation::Landscape, Orientation::Portrait] {
                     let mut s = spoken(kind);
                     s.by = None;

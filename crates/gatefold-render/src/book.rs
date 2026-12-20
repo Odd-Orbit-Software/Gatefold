@@ -1,0 +1,423 @@
+//! Now-playing scenes for audiobooks that show the book as an object. The
+//! drawings come from the approved mockups in docs/planning/mockups/themes.
+//!
+//! - **Library book**: a library book in a corner view, with a class label
+//!   on its spine and a card in the pocket on its cover. The card has the
+//!   title, the author, the reader and the series.
+//!
+//! A cover that is not the shape of a book is not cut and not stretched.
+//! It sits at the top of the front of the book at its own shape. The cloth
+//! of the binding shows under it.
+
+use gatefold_panel::Colour;
+use image::RgbImage;
+
+use crate::canvas::Rect;
+use crate::cassette::{Face, flat, round_stamp, turned};
+use crate::ink::text_on;
+use crate::nowplaying::{Align, Draw};
+use crate::shapes;
+use crate::spoken::{Spoken, clean, cover_title, ink_of, number};
+use crate::text::{Font, Style, caps, fit_box, fit_line, shape};
+use crate::{Fit, fit as fit_image, tone};
+
+const INK: Colour = Colour::Black;
+const PAPER: Colour = Colour::White;
+
+/// The widest and the narrowest shape (width ÷ height) of a cover that
+/// fills the front of a book.
+const BOOK_SHAPES: std::ops::RangeInclusive<f32> = 0.6..=0.75;
+
+fn display(px: f32) -> Style {
+    Style::new(Font::Display, px).tracked(0.01)
+}
+
+fn state(s: &Spoken) -> &'static str {
+    if s.paused { "PAUSED" } else { "NOW LISTENING" }
+}
+
+/// The front of the book as a flat photo, `w` × `h`: the cover and where it
+/// stops. A cover of a book shape fills the front. A different cover is at
+/// the top at its own shape.
+fn front_photo(d: &Draw, art: &RgbImage, w: u32, h: u32) -> RgbImage {
+    let shape = art.width() as f32 / art.height().max(1) as f32;
+    let mut img = if BOOK_SHAPES.contains(&shape) {
+        fit_image(art, w, h, Fit::COVER_CENTRE)
+    } else if shape > 0.75 {
+        let ph = ((w as f32 / shape) as u32).clamp(1, h);
+        fit_image(art, w, ph, Fit::COVER_CENTRE)
+    } else {
+        // A very tall cover: all of it, with black at its sides.
+        let pw = ((h as f32 * shape) as u32).clamp(1, w);
+        let small = fit_image(art, pw, h, Fit::COVER_CENTRE);
+        let mut all = RgbImage::new(w, h);
+        image::imageops::replace(&mut all, &small, ((w - pw) / 2) as i64, 0);
+        all
+    };
+    tone::lift_shadows(&mut img, d.tone.lift);
+    img
+}
+
+/// A label for the top of the scene: capitals on white in a frame of one
+/// ink. `x` is the left edge, or the right edge for `Align::Right`.
+fn frame_label(d: &mut Draw, text: &str, x: i32, y: i32, a: Align, frame: Colour, max_w: i32) {
+    let (s, text) = fit_line(display(46.0).tracked(0.12), text, (max_w - 80) as f32, 34.0);
+    let tw = shape(s, &text).width - s.px * s.tracking;
+    let (w, h) = (tw as i32 + 80, 94);
+    let left = if a == Align::Right { x - w } else { x };
+    let r = Rect::new(left, y, w as u32, h as u32);
+    d.canvas.fill(r, INK);
+    d.canvas.fill(r.grow(-3), frame);
+    d.canvas.fill(r.grow(-11), INK);
+    d.canvas.fill(r.grow(-14), PAPER);
+    shape(s, &text).draw(
+        &mut d.canvas,
+        (left + 40) as f32,
+        y as f32 + (h as f32 + s.cap_height()) / 2.0,
+        INK,
+    );
+}
+
+/// The three letters on the spine label of a library book: the start of
+/// the family name of the author.
+fn class_mark(s: &Spoken) -> Option<String> {
+    let by = clean(&s.by)?;
+    let family = by.split_whitespace().last()?;
+    let mark: String = family
+        .chars()
+        .filter(|c| c.is_alphabetic())
+        .take(3)
+        .flat_map(char::to_uppercase)
+        .collect();
+    (!mark.is_empty()).then_some(mark)
+}
+
+/// The library card, flat: the title, then a row for the author, the
+/// reader and the series, on ruled lines.
+fn card(d: &mut Draw, s: &Spoken) {
+    let (w, h) = (d.w(), d.h());
+    d.canvas.fill(Rect::new(0, 0, w as u32, h as u32), PAPER);
+    let m = (w as f32 * 0.07) as i32;
+    let inner = w - 2 * m;
+    let head_h = h as f32 * 0.27;
+    let f = fit_box(
+        display(head_h * 0.46),
+        &caps(&s.title),
+        inner as f32,
+        head_h - 30.0,
+        2,
+        0.92,
+        34.0,
+    );
+    d.lines(&f, m, inner, 26.0, 0.92, Align::Left, INK);
+    let mut y = head_h as i32;
+    d.canvas.fill(Rect::new(0, y, w as u32, 3), INK);
+    d.canvas.fill(Rect::new(0, y + 8, w as u32, 3), INK);
+    let series = clean(&s.series).map(|series| match number(&s.part) {
+        Some(n) => format!("{} · No {n}", caps(&series)),
+        None => caps(&series),
+    });
+    // A row shows the name alone if the words before it do not fit.
+    let rows = [
+        clean(&s.by).map(|a| (format!("WRITTEN BY {a}"), a)),
+        clean(&s.narrator).map(|n| (format!("READ BY {n}"), n)),
+        series.map(|t| (t.clone(), t)),
+    ];
+    let row_h = (h as f32 * 0.112) as i32;
+    let style = display((row_h as f32 * 0.62).max(28.0));
+    y += 11;
+    for (full, short) in rows.into_iter().flatten() {
+        let fits = shape(style.with_px(28.0), &full).width <= inner as f32;
+        let (st, t) = fit_line(style, if fits { &full } else { &short }, inner as f32, 28.0);
+        let base = y as f32 + (row_h as f32 + st.cap_height()) / 2.0;
+        d.line(st, &t, m, inner, base, Align::Left, INK);
+        y += row_h;
+        d.canvas.fill(Rect::new(0, y, w as u32, 3), INK);
+    }
+    while y + row_h < h {
+        y += row_h;
+        d.canvas.fill(Rect::new(0, y, w as u32, 3), INK);
+    }
+    d.canvas
+        .outline(Rect::new(0, 0, w as u32, h as u32), 5, INK);
+}
+
+/// The library book of the mockup. `t` puts a point of the mockup on the
+/// panel, and `k` is the size of one mockup pixel.
+fn library_book(
+    d: &mut Draw,
+    s: &Spoken,
+    ground: Colour,
+    k: f32,
+    t: impl Fn((f32, f32)) -> (f32, f32),
+) {
+    // The corners, from the mockup. The cover: top left, top right, bottom
+    // right, bottom left. The spine is at the left of the cover.
+    const COVER: [(f32, f32); 4] = [
+        (258.0, 270.0),
+        (640.0, 165.0),
+        (970.0, 578.0),
+        (520.0, 692.0),
+    ];
+    const SPINE: [(f32, f32); 4] = [
+        (213.0, 290.0),
+        (258.0, 270.0),
+        (520.0, 692.0),
+        (483.0, 745.0),
+    ];
+    const PAGES: [(f32, f32); 4] = [
+        (525.0, 706.0),
+        (957.0, 592.0),
+        (957.0, 630.0),
+        (520.0, 752.0),
+    ];
+    const BACK: [(f32, f32); 4] = [
+        (518.0, 752.0),
+        (958.0, 630.0),
+        (966.0, 640.0),
+        (510.0, 765.0),
+    ];
+    let cloth = if ground == Colour::Blue {
+        Colour::Red
+    } else {
+        Colour::Blue
+    };
+    let line = |d: &mut Draw, a: (f32, f32), b: (f32, f32), w: f32| {
+        shapes::line(&mut d.canvas, t(a), t(b), w * k, INK);
+    };
+
+    // The shadow: dark grey on the ground, down and to the left.
+    let hull = [
+        SPINE[0], COVER[0], COVER[1], COVER[2], BACK[2], BACK[3], SPINE[3],
+    ];
+    let shadow: Vec<(f32, f32)> = hull.iter().map(|&(x, y)| t((x - 20.0, y + 20.0))).collect();
+    shapes::polygon(&mut d.canvas, &shadow, |x, y| {
+        if (x + y) % 2 == 0 { INK } else { ground }
+    });
+
+    // The edge of the front board, the pages and the back board.
+    let board: Vec<(f32, f32)> = [COVER[3], COVER[2], PAGES[1], PAGES[0]].map(&t).to_vec();
+    shapes::polygon(&mut d.canvas, &board, |_, _| cloth);
+    let (pw, ph) = ((450.0 * k) as u32, (42.0 * k) as u32);
+    let mut pages = flat(d, pw, ph);
+    for y in 0..(ph as i32 / 5) {
+        for x in 0..pw as i32 {
+            if (x + y) % 2 == 0 && y % 2 == 0 {
+                pages.canvas.set(x, y, INK);
+            }
+        }
+    }
+    for (v, from, to) in [(0.42, 0.1, 0.9), (0.7, 0.03, 0.62)] {
+        pages.canvas.fill(
+            Rect::new(
+                (pw as f32 * from) as i32,
+                (ph as f32 * v) as i32,
+                (pw as f32 * (to - from)) as u32,
+                3,
+            ),
+            INK,
+        );
+    }
+    Face::new(PAGES.map(&t), pw as f32, ph as f32).paint(d, &pages.canvas);
+    let back: Vec<(f32, f32)> = BACK.map(&t).to_vec();
+    shapes::polygon(&mut d.canvas, &back, |_, _| cloth);
+    // The end of the spine, toward the viewer.
+    let end = [SPINE[2], PAGES[0], PAGES[3], BACK[3], SPINE[3]];
+    let end_px: Vec<(f32, f32)> = end.map(&t).to_vec();
+    shapes::polygon(&mut d.canvas, &end_px, |_, _| cloth);
+    for i in 0..end.len() {
+        line(d, end[i], end[(i + 1) % end.len()], 3.0);
+    }
+    line(d, PAGES[0], PAGES[1], 2.0);
+    line(d, PAGES[3], PAGES[2], 2.0);
+    line(d, BACK[3], BACK[2], 3.0);
+    line(d, COVER[2], PAGES[1], 3.0);
+    line(d, PAGES[1], PAGES[2], 2.0);
+    line(d, PAGES[2], BACK[2], 3.0);
+
+    // The front of the book.
+    let fh = (520.0 * k) as u32;
+    let fw = (fh as f32 * 0.72) as u32;
+    // Under a cover that is not a book shape, the cloth of the binding
+    // shows. With no cover, the title is over the pocket.
+    let mut front = flat(d, fw, fh);
+    front.canvas.fill(Rect::new(0, 0, fw, fh), cloth);
+    let photo = s.art.as_ref().map(|a| front_photo(d, a, fw, fh));
+    match &photo {
+        Some(p) => front
+            .canvas
+            .fill(Rect::new(0, p.height() as i32, fw, 5), INK),
+        None => {
+            front.canvas.fill(Rect::new(0, 0, fw, fh), INK);
+            let top = Rect::new(0, 0, (fw as f32 * 0.66) as u32, (fh as f32 * 0.74) as u32);
+            front.art_or_title(None, top, INK, &cover_title(s));
+        }
+    }
+    let cover = Face::new(COVER.map(&t), fw as f32, fh as f32);
+    cover.paint(d, &front.canvas);
+    if let Some(p) = &photo {
+        cover.paint_photo(d, p);
+    }
+
+    // On the cover: the light on the fold, and the white tape that holds
+    // the jacket. Green is the ink that the face does not copy.
+    let (fwi, fhi) = (fw as i32, fh as i32);
+    let at = |u: f32, v: f32| ((fwi as f32 * u) as i32, (fhi as f32 * v) as i32);
+    let part = |u0: f32, v0: f32, u1: f32, v1: f32| {
+        let (x0, y0) = at(u0, v0);
+        let (x1, y1) = at(u1, v1);
+        Rect::new(x0, y0, (x1 - x0) as u32, (y1 - y0) as u32)
+    };
+    let key = Colour::Green;
+    let mut over = flat(d, fw, fh);
+    over.canvas.fill(Rect::new(0, 0, fw, fh), key);
+    over.canvas.fill(part(0.02, 0.03, 0.032, 0.72), PAPER);
+    let tape = part(0.0, 0.76, 0.125, 0.915);
+    over.canvas.fill(tape, INK);
+    over.canvas
+        .fill(Rect::new(tape.x, tape.y + 4, tape.w - 4, tape.h - 8), PAPER);
+    cover.paint_only(d, &over.canvas, PAPER);
+    cover.paint_only(d, &over.canvas, INK);
+
+    // The spine: the cloth, the class label and the tape.
+    let (sw, sh) = ((fh as f32 * 0.13) as u32, fh);
+    let mut spine = flat(d, sw, sh);
+    spine.canvas.fill(Rect::new(0, 0, sw, sh), cloth);
+    if let Some(mark) = class_mark(s) {
+        let lab = Rect::new(
+            (sw as f32 * 0.1) as i32,
+            (sh as f32 * 0.06) as i32,
+            (sw as f32 * 0.8) as u32,
+            (sh as f32 * 0.3) as u32,
+        );
+        spine.canvas.fill(lab, INK);
+        spine.canvas.fill(lab.grow(-4), PAPER);
+        let st = display(lab.w as f32 * 0.95);
+        let len = (shape(st, &mark).width as i32).min(lab.h as i32 - 24);
+        spine.spine_text(
+            st,
+            &mark,
+            lab.x,
+            lab.y + (lab.h as i32 - len) / 2,
+            len,
+            lab.w as i32,
+            INK,
+        );
+    }
+    let band_r = Rect::new(0, (sh as f32 * 0.76) as i32, sw, (sh as f32 * 0.155) as u32);
+    spine.canvas.fill(band_r, INK);
+    spine
+        .canvas
+        .fill(Rect::new(0, band_r.y + 4, sw, band_r.h - 8), PAPER);
+    Face::new(SPINE.map(&t), sw as f32, sh as f32).paint(d, &spine.canvas);
+
+    // The lines of the book.
+    for q in [COVER, SPINE] {
+        for i in 0..4 {
+            line(d, q[i], q[(i + 1) % 4], 3.0);
+        }
+    }
+
+    // The card, then the pocket in front of its foot.
+    let (cw, ch) = ((234.0 * k) as u32, (310.0 * k) as u32);
+    let mut c = flat(d, cw, ch);
+    card(&mut c, s);
+    Face::new(
+        turned(t((802.0, 400.0)), cw as f32, ch as f32, -9.3),
+        cw as f32,
+        ch as f32,
+    )
+    .paint(d, &c.canvas);
+    let mut over = flat(d, fw, fh);
+    over.canvas.fill(Rect::new(0, 0, fw, fh), key);
+    let pocket = part(0.41, 0.77, 0.965, 0.97);
+    over.canvas.fill(pocket, INK);
+    over.canvas.fill(pocket.grow(-5), PAPER);
+    // The stitches.
+    let st = pocket.grow(-16);
+    let mut x = st.x;
+    while x < st.right() {
+        let w = 14.min(st.right() - x) as u32;
+        over.canvas.fill(Rect::new(x, st.bottom() - 3, w, 3), INK);
+        x += 22;
+    }
+    let mut y = st.y;
+    while y < st.bottom() {
+        let h = 14.min(st.bottom() - y) as u32;
+        over.canvas.fill(Rect::new(st.x, y, 3, h), INK);
+        over.canvas.fill(Rect::new(st.right() - 3, y, 3, h), INK);
+        y += 22;
+    }
+    cover.paint_only(d, &over.canvas, PAPER);
+    cover.paint_only(d, &over.canvas, INK);
+
+    // The date stamp of a library, with the state for a date.
+    round_stamp(d, state(s), t((800.0, 505.0)), 100.0);
+}
+
+/// A library book with its card: the scene of the approved mockup.
+pub(crate) fn library(d: &mut Draw, s: &Spoken) {
+    let ground = match ink_of(s, Colour::Yellow) {
+        c if c == PAPER || c == INK => Colour::Yellow,
+        c => c,
+    };
+    let (w, h) = (d.w(), d.h());
+    d.canvas.fill(Rect::new(0, 0, w as u32, h as u32), ground);
+    let frame = |c: Colour| if ground == c { INK } else { c };
+    let m = if d.portrait { 60 } else { 95 };
+    let half = (w - 2 * m - 40) / 2;
+    frame_label(
+        d,
+        &caps(&s.service),
+        m,
+        54,
+        Align::Left,
+        frame(Colour::Blue),
+        half,
+    );
+    frame_label(
+        d,
+        state(s),
+        w - m,
+        54,
+        Align::Right,
+        frame(Colour::Red),
+        half,
+    );
+    if d.portrait {
+        let k = 1.4;
+        library_book(d, s, ground, k, |(x, y)| {
+            ((x - 610.0) * k + 600.0, (y - 165.0) * k + 215.0)
+        });
+        // Under the book: the title and the credits, large.
+        let fg = text_on(ground);
+        let full = w - 2 * m;
+        let f = fit_box(
+            display(130.0),
+            &caps(&s.title),
+            full as f32,
+            230.0,
+            2,
+            0.9,
+            52.0,
+        );
+        let mut base = d.lines(&f, m, full, 1130.0, 0.9, Align::Left, fg);
+        let series = clean(&s.series).map(|series| match number(&s.part) {
+            Some(n) => format!("{} · No {n}", caps(&series)),
+            None => caps(&series),
+        });
+        let rows = [
+            clean(&s.by).map(|a| format!("WRITTEN BY {a}")),
+            clean(&s.narrator).map(|n| format!("READ BY {n}")),
+            series,
+        ];
+        for row in rows.into_iter().flatten() {
+            let (st, t) = fit_line(display(58.0), &row, full as f32, 34.0);
+            base += 30.0 + st.cap_height();
+            d.line(st, &t, m, full, base, Align::Left, fg);
+        }
+    } else {
+        let k = 1.7;
+        library_book(d, s, ground, k, |(x, y)| ((x - 129.0) * k, (y - 97.0) * k));
+    }
+}

@@ -419,7 +419,7 @@ fn title_block(d: &mut Draw, scene: &Scene, col: Rect, max_px: f32, fg: Colour) 
 
 /// A flat picture laid on four corners of the panel, in perspective. The
 /// corners are top left, top right, bottom right and bottom left.
-struct Face {
+pub(crate) struct Face {
     pts: [(f32, f32); 4],
     /// From a panel point to the unit square of the picture.
     inv: [f32; 9],
@@ -428,7 +428,7 @@ struct Face {
 }
 
 impl Face {
-    fn new(pts: [(f32, f32); 4], w: f32, h: f32) -> Self {
+    pub(crate) fn new(pts: [(f32, f32); 4], w: f32, h: f32) -> Self {
         let [(x0, y0), (x1, y1), (x2, y2), (x3, y3)] = pts;
         let (dx1, dx2, sx) = (x1 - x2, x3 - x2, x0 - x1 + x2 - x3);
         let (dy1, dy2, sy) = (y1 - y2, y3 - y2, y0 - y1 + y2 - y3);
@@ -482,7 +482,7 @@ impl Face {
     }
 
     /// Copy a flat drawing onto the face.
-    fn paint(&self, d: &mut Draw, flat: &Canvas) {
+    pub(crate) fn paint(&self, d: &mut Draw, flat: &Canvas) {
         let r = self.bounds();
         for y in r.y..r.bottom() {
             for x in r.x..r.right() {
@@ -496,7 +496,7 @@ impl Face {
     }
 
     /// Copy only the pixels of one ink of a flat drawing onto the face.
-    fn paint_only(&self, d: &mut Draw, flat: &Canvas, only: Colour) {
+    pub(crate) fn paint_only(&self, d: &mut Draw, flat: &Canvas, only: Colour) {
         let r = self.bounds();
         for y in r.y..r.bottom() {
             for x in r.x..r.right() {
@@ -512,7 +512,7 @@ impl Face {
     /// Lay a photo on the top of the face, at the photo's own height in
     /// picture pixels, then dither it there. The photo is turned before the
     /// dither, so that the dither pattern stays even.
-    fn paint_photo(&self, d: &mut Draw, photo: &RgbImage) {
+    pub(crate) fn paint_photo(&self, d: &mut Draw, photo: &RgbImage) {
         let r = self.bounds();
         let mut img = RgbImage::new(r.w.max(1), r.h.max(1));
         let (pw, ph) = (photo.width(), photo.height());
@@ -917,7 +917,7 @@ fn arrow(d: &mut Draw, x: i32, y: i32, size: i32, c: Colour) {
 
 /// The corners of a `w` × `h` rect with its centre at `c`, turned by
 /// `deg` degrees (positive lifts the right side).
-fn turned(c: (f32, f32), w: f32, h: f32, deg: f32) -> [(f32, f32); 4] {
+pub(crate) fn turned(c: (f32, f32), w: f32, h: f32, deg: f32) -> [(f32, f32); 4] {
     let a = -deg.to_radians();
     let (ca, sa) = (a.cos(), a.sin());
     [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
@@ -925,7 +925,7 @@ fn turned(c: (f32, f32), w: f32, h: f32, deg: f32) -> [(f32, f32); 4] {
 }
 
 /// A flat canvas to draw a part on before it is turned.
-fn flat<'a>(d: &Draw<'a>, w: u32, h: u32) -> Draw<'a> {
+pub(crate) fn flat<'a>(d: &Draw<'a>, w: u32, h: u32) -> Draw<'a> {
     Draw {
         canvas: Canvas::new(w.max(1), h.max(1), PAPER),
         profile: d.profile,
@@ -935,7 +935,7 @@ fn flat<'a>(d: &Draw<'a>, w: u32, h: u32) -> Draw<'a> {
 }
 
 /// The state as a round rubber stamp in red, turned a little.
-fn round_stamp(d: &mut Draw, text: &str, c: (f32, f32), rad: f32) {
+pub(crate) fn round_stamp(d: &mut Draw, text: &str, c: (f32, f32), rad: f32) {
     let side = (rad * 2.0) as u32 + 2;
     let mut f = flat(d, side, side);
     let mid = side as f32 / 2.0;

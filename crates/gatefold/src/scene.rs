@@ -326,6 +326,7 @@ pub fn render(
             spoken::Kind::Audiobook => match settings.now_playing.audiobook {
                 AudiobookLayout::Listing => spoken::Layout::Listing,
                 AudiobookLayout::Shelf => spoken::Layout::Shelf,
+                AudiobookLayout::Library => spoken::Layout::Library,
             },
             spoken::Kind::Podcast => match settings.now_playing.podcast {
                 PodcastLayout::Ticket => spoken::Layout::Ticket,

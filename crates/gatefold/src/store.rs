@@ -422,6 +422,7 @@ pub enum AudiobookLayout {
     #[default]
     Listing,
     Shelf,
+    Library,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -455,7 +456,11 @@ impl Settings {
         match kind {
             K::Audiobook => {
                 np.audiobook = after(
-                    &[AudiobookLayout::Listing, AudiobookLayout::Shelf],
+                    &[
+                        AudiobookLayout::Listing,
+                        AudiobookLayout::Shelf,
+                        AudiobookLayout::Library,
+                    ],
                     np.audiobook,
                 )
             }
@@ -875,6 +880,8 @@ mod tests {
         s.next_layout(K::TvEpisode);
         assert_eq!(s.now_playing.video, VideoLayout::OneSheet);
         s.next_layout(K::Audiobook);
+        s.next_layout(K::Audiobook);
+        assert_eq!(s.now_playing.audiobook, AudiobookLayout::Library);
         s.next_layout(K::Audiobook);
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);
         assert_eq!(

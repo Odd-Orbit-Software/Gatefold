@@ -12,6 +12,7 @@
 //! [`render_photo`] runs the three steps for one panel and orientation.
 
 pub mod address;
+pub mod book;
 pub mod canvas;
 pub mod cassette;
 pub mod decode;
