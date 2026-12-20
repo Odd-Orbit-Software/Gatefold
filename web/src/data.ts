@@ -37,6 +37,11 @@ export async function loadAll(): Promise<void> {
     api<Settings>('GET', '/settings'),
     api<{ accounts: Account[] }>('GET', '/accounts'),
   ]);
+  // After an update, the frame runs a new version with a new web UI.
+  if (data.state && data.state.version !== state.version) {
+    window.location.reload();
+    return;
+  }
   Object.assign(data, { state, photos, settings, accounts: accounts.accounts });
   emit();
 }

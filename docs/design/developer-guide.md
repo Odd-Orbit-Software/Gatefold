@@ -117,7 +117,8 @@ The Pi binary is for `aarch64-unknown-linux-gnu` with glibc 2.41 (Debian 13
 
    ```sh
    scp target/aarch64-unknown-linux-gnu/release/gatefold \
-       deploy/gatefold.service scripts/install-pi.sh gatefold.local:
+       deploy/gatefold.service deploy/gatefold-update.service \
+       deploy/gatefold-update.path scripts/install-pi.sh gatefold.local:
    ssh gatefold.local sudo sh install-pi.sh ./gatefold ./gatefold.service
    ```
 

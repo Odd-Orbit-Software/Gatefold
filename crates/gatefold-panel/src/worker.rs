@@ -87,6 +87,16 @@ impl PanelWorker {
     where
         F: FnMut(RefreshReport) + Send + 'static,
     {
+        Self::spawn_after(panel, None, on_report)
+    }
+
+    /// Like [`PanelWorker::spawn`], when the panel already shows the frame
+    /// with the hash `shown` (from before a restart). A request for that
+    /// frame then reports `Skipped`.
+    pub fn spawn_after<F>(panel: Box<dyn Panel>, shown: Option<u64>, on_report: F) -> Self
+    where
+        F: FnMut(RefreshReport) + Send + 'static,
+    {
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
             wake: Condvar::new(),
@@ -94,7 +104,7 @@ impl PanelWorker {
         let thread_shared = Arc::clone(&shared);
         let thread = std::thread::Builder::new()
             .name("panel-worker".into())
-            .spawn(move || run(panel, thread_shared, on_report))
+            .spawn(move || run(panel, shown, thread_shared, on_report))
             .expect("spawning the panel worker thread");
         Self {
             shared,
@@ -152,11 +162,11 @@ impl Drop for PanelWorker {
     }
 }
 
-fn run<F>(mut panel: Box<dyn Panel>, shared: Arc<Shared>, mut on_report: F)
+fn run<F>(mut panel: Box<dyn Panel>, shown: Option<u64>, shared: Arc<Shared>, mut on_report: F)
 where
     F: FnMut(RefreshReport),
 {
-    let mut shown_hash: Option<u64> = None;
+    let mut shown_hash: Option<u64> = shown;
     let mut last_finished: Option<Instant> = None;
     loop {
         let request = {
@@ -316,6 +326,27 @@ mod tests {
             [Colour::Red.code(), Colour::Yellow.code()]
         );
         assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[test]
+    fn the_frame_from_before_a_restart_is_skipped() {
+        let panel = SlowPanel {
+            profile: PanelProfile::inky_impression_13(),
+            delay: Duration::from_millis(1),
+            shown: Arc::new(Mutex::new(Vec::new())),
+            fail: false,
+        };
+        let before = frame_hash(&req(1, Colour::Red).frame);
+        let (tx, rx) = mpsc::channel();
+        let w = PanelWorker::spawn_after(Box::new(panel), Some(before), move |r| {
+            let _ = tx.send(r);
+        });
+        w.submit(req(1, Colour::Red));
+        let r = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(r.outcome, Outcome::Skipped));
+        w.submit(req(2, Colour::Blue));
+        let r = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(r.outcome, Outcome::Shown(_)));
     }
 
     #[test]

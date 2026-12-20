@@ -105,6 +105,16 @@ curl -X POST http://127.0.0.1:8080/api/v1/actions/button/b
 | `PATCH /api/v1/settings` | Change settings. Send a partial JSON object |
 | `GET /api/v1/time-zones` | The time zones for quiet hours |
 
+### Updates
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/update` | The installed version, the available release and its notes, the last check, the current task and the result of the last install. `/api/v1/state` contains the same object as `update` |
+| `POST /api/v1/update/check` | Ask GitHub for the latest release. The response comes after the check |
+| `POST /api/v1/update/install` | Session only. Body: `{"version": "X.Y.Z"}`. The version must be the available release. The answer is `202`, and the download continues. The answer is `409` if the frame cannot install updates, or if a check or an install runs |
+
+Read [Updates from the web UI](updates.md) for the install steps.
+
 ### Photos
 
 | Method and path | Purpose |

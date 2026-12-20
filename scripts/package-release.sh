@@ -4,7 +4,7 @@
 #   sh scripts/package-release.sh VERSION BINARY OUTPUT
 #
 # OUTPUT gets:
-#   gatefold-aarch64.tar.gz          binary, systemd unit, install script, licence
+#   gatefold-aarch64.tar.gz          binary, systemd units, install script, licence
 #   gatefold-aarch64                 the binary alone, for updates
 #   BUILD.json                       the version and the source commit
 #   SHA256SUMS                       the SHA-256 of each file above
@@ -26,6 +26,8 @@ dir="$stage/gatefold"
 mkdir "$dir"
 install -m 0755 "$binary" "$dir/gatefold"
 install -m 0644 "$root/deploy/gatefold.service" "$dir/gatefold.service"
+install -m 0644 "$root/deploy/gatefold-update.service" "$dir/gatefold-update.service"
+install -m 0644 "$root/deploy/gatefold-update.path" "$dir/gatefold-update.path"
 install -m 0755 "$root/scripts/install-pi.sh" "$dir/install-pi.sh"
 install -m 0644 "$root/LICENCE.md" "$dir/LICENCE.md"
 tar -C "$stage" --owner=0 --group=0 --numeric-owner -czf "$out/gatefold-aarch64.tar.gz" gatefold

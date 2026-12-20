@@ -225,6 +225,12 @@ export function nowScreen(): Screen {
     if (s.photos.failed) counts.push(`${s.photos.failed} failed`);
     rows.push(['Photos', s.photos.total ? counts.join(' · ') : 'None']);
     rows.push(['Frame', `${s.orientation === 'portrait' ? 'Portrait' : 'Landscape'} · ${s.panel.width} × ${s.panel.height}`]);
+    const u = s.update;
+    if (u.busy === 'downloading' || u.busy === 'restarting') {
+      rows.push(['Update', `Installing ${u.available?.version ?? ''} · The frame restarts`]);
+    } else if (u.available) {
+      rows.push(['Update', h('a', { href: '#/settings/updates' }, `Gatefold ${u.available.version} is available`)]);
+    }
     replace(credits, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
 
     const canNext = s.photos.ready > 0 && !s.refreshing && !s.showing_now_playing;

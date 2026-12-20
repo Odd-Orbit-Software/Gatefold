@@ -9,6 +9,7 @@ mod photos;
 mod scene;
 mod server;
 mod store;
+mod update;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -56,6 +57,38 @@ enum Command {
     Photo {
         #[command(subcommand)]
         command: PhotoCommand,
+    },
+    /// Find and install releases.
+    Update {
+        #[command(subcommand)]
+        command: UpdateCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum UpdateCommand {
+    /// Show the latest release on GitHub.
+    Check,
+    /// Download a release and check its signature. Install nothing.
+    Fetch {
+        /// For example 1.1.0.
+        version: String,
+        /// An empty folder for the files.
+        #[arg(long)]
+        dir: PathBuf,
+    },
+    /// Install the release that the web UI staged. gatefold-update.service
+    /// runs this as root. It does nothing when there is no request.
+    Apply {
+        /// The data directory of the service.
+        #[arg(long, default_value = "/var/lib/gatefold")]
+        data: PathBuf,
+        /// A URL that answers 200 when the service runs.
+        #[arg(long, default_value = "http://127.0.0.1:8080/api/v1/auth")]
+        health: String,
+        /// The folder for the previous binary. Only root can write it.
+        #[arg(long, default_value = "/usr/local/lib/gatefold")]
+        lib: PathBuf,
     },
 }
 
@@ -155,6 +188,64 @@ fn parse_speed(s: &str) -> Result<RefreshSpeed, String> {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Update {
+            command: UpdateCommand::Check,
+        } => {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            let release = runtime.block_on(async {
+                let client = gatefold_providers::http_client()?;
+                update::latest(&client).await
+            })?;
+            let current = update::Version::current();
+            let latest = update::Version::parse(&release.version);
+            println!("installed: {current}");
+            println!("latest:    {} ({})", release.version, release.url);
+            if latest > Some(current) {
+                println!("An update is available.");
+            }
+            Ok(())
+        }
+        Command::Update {
+            command: UpdateCommand::Fetch { version, dir },
+        } => {
+            let version = update::Version::parse(&version)
+                .ok_or_else(|| anyhow::anyhow!("{version} is not a version"))?;
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            let build = runtime.block_on(async {
+                let client = gatefold_providers::http_client()?;
+                update::stage(&client, &dir, version).await
+            })?;
+            let staged = update::Paths::new(&dir).staged();
+            println!(
+                "{} {} ({}): signature and SHA-256 OK, in {}",
+                build.tag,
+                build.platform,
+                &build.source_commit[..build.source_commit.len().min(12)],
+                staged.display()
+            );
+            Ok(())
+        }
+        Command::Update {
+            command: UpdateCommand::Apply { data, health, lib },
+        } => {
+            let binary = std::env::current_exe()?.canonicalize()?;
+            let install = update::Install { binary, lib };
+            let system = update::Systemd {
+                health,
+                wait: std::time::Duration::from_secs(180),
+            };
+            match update::apply(&data, &install, &update::release_key(), &system) {
+                Ok(()) => Ok(()),
+                Err(e) => {
+                    eprintln!("update: {e:#}");
+                    std::process::exit(1)
+                }
+            }
+        }
         Command::Serve {
             data,
             listen,
@@ -264,6 +355,7 @@ fn photo_show(
         Some(path) => Box::new(Simulator::new(profile, path)),
         None => open_hardware()?,
     };
+    forget_panel_frame();
     let stats = panel.show(&frame, speed)?;
     println!(
         "setup {:.2} s, transfer {:.2} s, refresh {:.2} s, total {:.2} s",
@@ -331,6 +423,7 @@ fn panel_test(pattern: Pattern, speed: RefreshSpeed, simulator: Option<PathBuf>)
         pattern_name(pattern),
         speed.name()
     );
+    forget_panel_frame();
     let stats = panel.show(&frame, speed)?;
     println!(
         "setup {:.2} s, transfer {:.2} s, refresh {:.2} s, total {:.2} s",
@@ -383,4 +476,11 @@ fn open_hardware() -> Result<Box<dyn Panel>> {
 #[cfg(not(target_os = "linux"))]
 fn open_hardware() -> Result<Box<dyn Panel>> {
     anyhow::bail!("the panel driver needs Linux. Use --simulator FILE.png")
+}
+
+/// A test command changes the panel. The service then must not trust the
+/// hash of the frame that it drew before.
+fn forget_panel_frame() {
+    let _ =
+        std::fs::remove_file(std::path::Path::new("/var/lib/gatefold").join(server::PANEL_FRAME));
 }

@@ -1,0 +1,12 @@
+# Starts gatefold-update.service when the web UI asks for an update.
+# The service (user gatefold) writes the request. It cannot change the
+# binary itself. Read docs/design/updates.md.
+[Unit]
+Description=Watch for a Gatefold update request
+
+[Path]
+PathExists=/var/lib/gatefold/update/request.json
+Unit=gatefold-update.service
+
+[Install]
+WantedBy=multi-user.target

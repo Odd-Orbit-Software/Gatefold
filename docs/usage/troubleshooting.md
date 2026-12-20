@@ -94,12 +94,34 @@ installs `heif-dec`, and this needs a network connection.
 Your router can block DNS answers that point to local addresses. Read
 [If the frame cannot find your server](services.md#if-the-frame-cannot-find-your-server).
 
+## An update did not install
+
+Open **Settings** and read **Updates**. It tells you what went wrong.
+
+If the new version did not start, Gatefold put back the old version by
+itself. To read the log of the update, connect to the Pi and type:
+
+```sh
+journalctl -u gatefold-update -n 100
+```
+
+If the web UI does not open after an update, put back the old version by
+hand. The `reset-failed` command is necessary if systemd stopped the
+service after too many starts:
+
+```sh
+sudo install -m 0755 /usr/local/lib/gatefold/gatefold.previous /usr/local/bin/gatefold
+sudo systemctl reset-failed gatefold
+sudo systemctl restart gatefold
+```
+
 ## Uninstall Gatefold
 
 ```sh
-sudo systemctl disable --now gatefold
-sudo rm /etc/systemd/system/gatefold.service /usr/local/bin/gatefold
-sudo rm -r /var/lib/gatefold
+sudo systemctl disable --now gatefold gatefold-update.path
+sudo rm /etc/systemd/system/gatefold.service /etc/systemd/system/gatefold-update.path /etc/systemd/system/gatefold-update.service
+sudo rm /usr/local/bin/gatefold
+sudo rm -r /usr/local/lib/gatefold /var/lib/gatefold
 ```
 
 The last command deletes your photos, settings and linked accounts.

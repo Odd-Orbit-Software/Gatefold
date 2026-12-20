@@ -166,6 +166,13 @@ impl Director {
         }
     }
 
+    /// After a restart: show `photo` first, if it is still in the
+    /// slideshow. With the panel frame kept, the panel then does not
+    /// refresh.
+    pub fn resume(&mut self, photo: PhotoId) {
+        self.wanted = Some(photo);
+    }
+
     pub fn current_photo(&self) -> Option<&PhotoId> {
         self.current.as_ref()
     }
@@ -459,6 +466,21 @@ mod tests {
             [Effect::ShowPhoto { photo, .. }] => photo.clone(),
             _ => panic!("{fx:?}"),
         }
+    }
+
+    #[test]
+    fn a_restart_shows_the_kept_photo_first_if_it_is_still_there() {
+        let t0 = Instant::now();
+        let photos = ids(4);
+        let mut d = Director::new(settings(Order::Shuffle), 7);
+        d.resume(photos[2].clone());
+        let fx = d.handle(Event::Photos(photos.clone()), t0);
+        assert_eq!(shown_photo(&fx), photos[2]);
+        // A deleted photo: the slideshow starts as usual.
+        let mut d = Director::new(settings(Order::Upload), 7);
+        d.resume("gone".into());
+        let fx = d.handle(Event::Photos(photos), t0);
+        assert_ne!(shown_photo(&fx), "gone");
     }
 
     #[test]

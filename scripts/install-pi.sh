@@ -4,8 +4,8 @@
 #   sudo sh install-pi.sh ./gatefold ./gatefold.service
 #
 # The script makes the gatefold user, installs the binary and the systemd
-# unit, and starts the service. Prepare SPI and I²C first
-# (docs/usage/install-pi.md).
+# units, and starts the service. The update units must sit beside UNIT.
+# Prepare SPI and I²C first (docs/usage/install-pi.md).
 set -eu
 # HEIC photos need heif-dec.
 if command -v apt-get >/dev/null 2>&1 && ! command -v heif-dec >/dev/null 2>&1; then
@@ -30,8 +30,21 @@ done
 install -m 0755 "$binary" /usr/local/bin/gatefold.new
 mv /usr/local/bin/gatefold.new /usr/local/bin/gatefold
 install -m 0644 "$unit" /etc/systemd/system/gatefold.service
+# The update helper (docs/design/updates.md): its units sit beside the main
+# unit in the release and in deploy/.
+units=$(dirname "$unit")
+install -d -m 0755 /usr/local/lib/gatefold
+if [ -f "$units/gatefold-update.service" ] && [ -f "$units/gatefold-update.path" ]; then
+    install -m 0644 "$units/gatefold-update.service" /etc/systemd/system/gatefold-update.service
+    install -m 0644 "$units/gatefold-update.path" /etc/systemd/system/gatefold-update.path
+    updates=yes
+else
+    echo "gatefold-update.service is not beside $unit: updates from the web UI stay off"
+    updates=no
+fi
 systemctl daemon-reload
 systemctl enable gatefold.service
+[ "$updates" = yes ] && systemctl enable --now gatefold-update.path
 systemctl restart gatefold.service
 sleep 3
 systemctl --no-pager --lines=5 status gatefold.service

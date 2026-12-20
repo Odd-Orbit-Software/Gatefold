@@ -59,7 +59,7 @@ steps:
 
    | File | Content |
    |---|---|
-   | `gatefold-aarch64.tar.gz` | The binary, `gatefold.service`, `install-pi.sh` and `LICENCE.md`, in a `gatefold/` folder |
+   | `gatefold-aarch64.tar.gz` | The binary, `gatefold.service`, the two update units, `install-pi.sh` and `LICENCE.md`, in a `gatefold/` folder |
    | `gatefold-aarch64` | The binary alone, for updates |
    | `BUILD.json` | The version, the tag, the source commit and the platform |
    | `SHA256SUMS` | The SHA-256 hash of each file above |
@@ -70,6 +70,9 @@ steps:
    the job stops.
 4. It makes the GitHub release `vX.Y.Z` on the merge commit. The release
    notes are the `## X.Y.Z` section of `changelog.md`.
+
+The update helper on the Pi uses `gatefold-aarch64`, `BUILD.json`,
+`SHA256SUMS` and `SHA256SUMS.sig`. Read [Updates from the web UI](updates.md).
 
 The file names do not contain the version. Thus this address always gives
 the latest release:
