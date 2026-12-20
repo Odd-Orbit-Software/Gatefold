@@ -37,30 +37,32 @@ fn metal(x: i32, y: i32) -> Colour {
     if dot(0, 0) || dot(3, 3) { INK } else { PAPER }
 }
 
-/// The light box: ON AIR in red on yellow when `lit`, and dark when not.
+/// The light box, seen from the right and from above: `r` is its front and
+/// its side shows at the left and at the foot. ON AIR is in red on yellow
+/// when `lit`, and dark when not.
 fn sign(d: &mut Draw, r: Rect, lit: bool) {
-    // The side of the box, down and to the left.
-    let depth = (r.h as i32 / 18).max(6);
+    let depth = r.h as i32 / 8;
     for i in 0..=depth {
         d.canvas.fill(r.offset(-i, i), INK);
     }
     d.canvas.fill(r.grow(-4), Colour::Red);
-    let band = (r.h as i32 / 13).max(8);
+    let band = (r.h as i32 / 11).max(8);
     let face = r.grow(-4 - band);
+    d.canvas.fill(face, INK);
+    let glass = face.grow(-4);
     if lit {
-        d.canvas.fill(face, Colour::Yellow);
-        d.canvas.outline(face.grow(-band / 2), 4, Colour::Red);
+        d.canvas.fill(glass, Colour::Yellow);
+        d.canvas.outline(glass.grow(-band / 2), 4, Colour::Red);
     } else {
-        for y in face.y..face.bottom() {
-            for x in face.x..face.right() {
+        for y in glass.y..glass.bottom() {
+            for x in glass.x..glass.right() {
                 d.canvas.set(x, y, shapes::moulding(x, y));
             }
         }
-        d.canvas.outline(face, 4, INK);
     }
-    let inner = face.grow(-band);
+    let inner = glass.grow(-band);
     let (st, text) = fit_line(
-        display(inner.h as f32 * 0.86).tracked(0.04),
+        display(inner.h as f32 * 0.9).tracked(0.04),
         "ON AIR",
         inner.w as f32 - 2.0 * band as f32,
         28.0,
@@ -71,84 +73,83 @@ fn sign(d: &mut Draw, r: Rect, lit: bool) {
 }
 
 /// A broadcast microphone on a desk stand. `cx` is its centre line, `top`
-/// is the top of the head, and `k` is the size: the microphone is 401 × `k`
-/// high.
+/// is the top of the head, and `k` is the size: the microphone is 402 × `k`
+/// high. The head hangs in the yoke on two pins and does not touch it.
 fn microphone(d: &mut Draw, cx: f32, top: f32, k: f32) {
     let px = |v: f32| (v * k).round() as i32;
-    let at = |x: f32, y: f32| (cx + x * k, top + y * k);
     let rect = |x: f32, y: f32, w: f32, h: f32| {
-        let (l, t) = at(x, y);
         Rect::new(
-            l.round() as i32,
-            t.round() as i32,
+            (cx + x * k).round() as i32,
+            (top + y * k).round() as i32,
             px(w).max(1) as u32,
             px(h).max(1) as u32,
         )
     };
-    let line = px(4.0).max(3);
+    let line = px(2.6).max(3);
 
-    // The yoke: the lower half of a ring, from the band down to the stem.
-    let yoke = rect(-86.0, 60.0, 172.0, 232.0);
+    // The yoke: two arms and a half circle under the head.
+    let yoke = rect(-81.5, 127.0, 163.0, 183.0);
     let rad = yoke.w as f32 / 2.0;
-    let (mid, t) = (yoke.grow(-line), px(9.0).max(5));
-    let hole = mid.grow(-t);
-    let (_, from) = at(0.0, 182.0);
-    for y in from.round() as i32..yoke.bottom() {
+    let band_w = px(5.0).max(4);
+    let white = yoke.grow(-line);
+    let hole = white.grow(-band_w);
+    let open = hole.grow(-line);
+    let from = (top + 162.0 * k).round() as i32;
+    for y in from - px(6.0)..yoke.bottom() {
         for x in yoke.x..yoke.right() {
-            if !shapes::in_round_rect(x, y, yoke, rad) {
+            if !shapes::in_round_rect(x, y, yoke, rad)
+                || (y < from && (x - yoke.x - yoke.w as i32 / 2).abs() < hole.w as i32 / 2)
+            {
                 continue;
             }
-            let c = if !shapes::in_round_rect(x, y, mid, rad - line as f32) {
-                INK
-            } else if !shapes::in_round_rect(x, y, hole, rad - (line + t) as f32) {
-                PAPER
-            } else if !shapes::in_round_rect(x, y, hole.grow(-line), rad - (2 * line + t) as f32) {
+            let c = if shapes::in_round_rect(x, y, open, rad - (2 * line + band_w) as f32) {
+                continue;
+            } else if shapes::in_round_rect(x, y, hole, rad - (line + band_w) as f32)
+                || !shapes::in_round_rect(x, y, white, rad - line as f32)
+                || y < from - px(6.0) + line
+            {
                 INK
             } else {
-                continue;
+                PAPER
             };
             d.canvas.set(x, y, c);
         }
     }
 
-    // The stem and the foot. The right side of each part is in shade.
-    let stem = rect(-13.0, 288.0, 28.0, 82.0);
-    d.canvas.fill(stem, INK);
-    let lit = Rect::new(stem.x + line, stem.y, stem.w / 2, stem.h);
-    for y in lit.y..lit.bottom() {
-        for x in lit.x..lit.right() {
-            d.canvas.set(x, y, metal(x, y));
+    // The stem and the foot: one shape that gets wider to the desk. The
+    // right side is in shade.
+    let (y0, y1, y2, y3) = (296.0, 358.0, 396.0, 402.0);
+    for y in (top + y0 * k) as i32..(top + y3 * k) as i32 {
+        let v = (y as f32 - top) / k;
+        let half = |v: f32| {
+            if v < y1 {
+                14.0 + 6.0 * (v - y0) / (y1 - y0)
+            } else {
+                20.0 + 75.0 * ((v - y1) / (y2 - y1)).min(1.0).powf(2.2)
+            }
+        };
+        let hw = half(v) * k;
+        for x in (cx - hw) as i32..=(cx + hw) as i32 {
+            let u = x as f32 - cx;
+            let edge = (hw - u.abs()).min((top + y3 * k) - y as f32);
+            // The top line of the foot, where the stem goes wider.
+            let over = half(v - line as f32 / k) * k;
+            let shade = (6.0 + (v - y1).max(0.0) * 0.45) * k;
+            let c = if edge < line as f32 || u.abs() > over || u > shade {
+                INK
+            } else {
+                metal(x, y)
+            };
+            d.canvas.set(x, y, c);
         }
     }
-    let foot = [
-        at(-32.0, 366.0),
-        at(34.0, 366.0),
-        at(98.0, 401.0),
-        at(-96.0, 401.0),
-    ];
-    shapes::polygon(&mut d.canvas, &foot, |_, _| INK);
-    let l = line as f32;
-    let inner = [
-        (foot[0].0 + l * 0.6, foot[0].1 + l),
-        (foot[1].0 - l * 0.6, foot[1].1 + l),
-        (foot[2].0 - l * 2.4, foot[2].1 - l),
-        (foot[3].0 + l * 2.4, foot[3].1 - l),
-    ];
-    let shade = cx + 22.0 * k;
-    shapes::polygon(&mut d.canvas, &inner, |x, y| {
-        if (x as f32) < shade - (y as f32 - foot[0].1) * 0.3 {
-            metal(x, y)
-        } else {
-            INK
-        }
-    });
 
     // The head: metal, with the right side in shade.
-    let head = rect(-55.0, 0.0, 110.0, 286.0);
+    let head = rect(-57.0, 0.0, 114.0, 285.0);
     let hr = head.w as f32 / 2.0;
     shapes::round_rect(&mut d.canvas, head, hr, INK);
     let body = head.grow(-line);
-    let light = body.offset(-px(17.0), 0);
+    let light = body.offset(-px(19.0), 0);
     for y in body.y..body.bottom() {
         for x in body.x..body.right() {
             if shapes::in_round_rect(x, y, body, hr - line as f32)
@@ -159,21 +160,27 @@ fn microphone(d: &mut Draw, cx: f32, top: f32, k: f32) {
         }
     }
 
-    // The red band with its switch. It reaches the yoke at each side.
-    let band = rect(-88.0, 160.0, 176.0, 46.0);
+    // The pins from the band to the yoke, with a red knob at each end.
+    for side in [-1.0f32, 1.0] {
+        let pin = rect(if side < 0.0 { -80.0 } else { 62.0 }, 173.0, 18.0, 9.0);
+        d.canvas.fill(pin, INK);
+        d.canvas.fill(
+            Rect::new(pin.x, pin.y + line, pin.w, pin.h - 2 * line as u32),
+            PAPER,
+        );
+        let knob = rect(if side < 0.0 { -95.0 } else { 82.0 }, 166.0, 13.0, 23.0);
+        shapes::round_rect(&mut d.canvas, knob, 6.0 * k, INK);
+        shapes::round_rect(&mut d.canvas, knob.grow(-line), 4.0 * k, Colour::Red);
+    }
+    // The band around the head: a wide ring over a narrow ring, and a
+    // black switch at the right.
+    let lip = rect(-58.0, 190.0, 116.0, 17.0);
+    d.canvas.fill(lip, INK);
+    d.canvas.fill(lip.grow(-line), Colour::Red);
+    let band = rect(-65.0, 162.0, 130.0, 35.0);
     d.canvas.fill(band, INK);
     d.canvas.fill(band.grow(-line), Colour::Red);
-    let slot = rect(-62.0, 172.0, 124.0, 22.0);
-    d.canvas.fill(slot, INK);
-    d.canvas.fill(
-        Rect::new(
-            slot.x + line,
-            slot.y + line,
-            slot.w - slot.h - line as u32,
-            slot.h - 2 * line as u32,
-        ),
-        Colour::Red,
-    );
+    d.canvas.fill(rect(32.0, 167.0, 26.0, 25.0), INK);
 }
 
 /// The show art in a picture frame. `r` is the outside of the frame.
@@ -251,15 +258,15 @@ pub(crate) fn on_air(d: &mut Draw, s: &Spoken) {
     if d.portrait {
         (x, cw, top, title_px, title_h, tags_y) = (60, w - 120, 770.0, 290.0, 460.0, 1490);
         framed(d, s, Rect::new(60, 60, 640, 640));
-        sign(d, Rect::new(748, 60, 392, 204), !s.paused);
-        microphone(d, 944.0, 304.0, 396.0 / 401.0);
+        sign(d, Rect::new(770, 60, 370, 185), !s.paused);
+        microphone(d, 944.0, 304.0, 396.0 / 402.0);
         let red = Some(Colour::Red);
         tag(d, state(s), w - 60, tags_y, Align::Right, red, PAPER);
         room = cw;
     } else {
         (x, cw, top, title_px, title_h, tags_y) = (117, 1367, 655.0, 238.0, 210.0, 1110);
-        sign(d, Rect::new(100, 87, 449, 233), !s.paused);
-        microphone(d, 737.0, 87.0, 4.0 / 3.0);
+        sign(d, Rect::new(125, 85, 423, 211), !s.paused);
+        microphone(d, 736.0, 83.0, 4.0 / 3.0);
         framed(d, s, Rect::new(945, 84, 539, 539));
         let red = Some(Colour::Red);
         room = tag(d, state(s), x + cw, 683, Align::Right, red, PAPER).x - 40 - x;
