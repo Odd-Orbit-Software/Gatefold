@@ -534,7 +534,8 @@ fn case_view(d: &mut Draw, scene: &Scene, ground: Colour, space: Rect) -> Rect {
         (140.0, 732.0),
     ];
     const SPINE: [(f32, f32); 4] = [(82.0, 160.0), (128.0, 180.0), (128.0, 732.0), (82.0, 705.0)];
-    const FLAP: [(f32, f32); 2] = [(427.0, 108.0), (427.0, 128.0)];
+    // The top edge of the flap is parallel to the back top edge of the case.
+    const FLAP: [(f32, f32); 2] = [(427.0, 99.0), (427.0, 128.0)];
 
     let k = (space.w as f32 / BOX.2).min(space.h as f32 / BOX.3);
     let ox = space.x as f32;
@@ -610,25 +611,97 @@ fn case_view(d: &mut Draw, scene: &Scene, ground: Colour, space: Rect) -> Rect {
         }
     }
 
-    // The case lines around the insert: the outline, the three edges at
-    // the near corner, and the lines of the lid and of the foot.
+    // The case lines around the insert. First the outline and the three
+    // edges at the near corner.
     let thick = 3.5 * k;
+    let fine = (1.5 * k).max(2.0);
     for (a, b) in [(E, G), (G, B), (B, C), (C, DD), (DD, F), (F, E)] {
         shapes::line(&mut d.canvas, t(a), t(b), thick, edge);
     }
     for (a, b) in [(A, B), (A, DD), (A, E)] {
         shapes::line(&mut d.canvas, t(a), t(b), 2.2 * k, edge);
     }
+    // The point of the line a–b at `x`.
+    let at =
+        |a: (f32, f32), b: (f32, f32), x: f32| (x, a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0));
     let down = |p: (f32, f32), by: f32| (p.0, p.1 + by);
-    for (a, b, by) in [(A, B, 9.0), (E, A, 9.0), (DD, C, -10.0), (F, DD, -10.0)] {
-        shapes::line(
-            &mut d.canvas,
-            t(down(a, by)),
-            t(down(b, by)),
-            (1.5 * k).max(2.0),
-            edge,
-        );
+    // The frame lines: one inside the right edge of the front, and one
+    // inside the back edge of the left side. The lines of the lid and of
+    // the foot stop at them.
+    let (fx, lx) = (512.0, 79.0);
+    let front_lid = (down(A, 9.0), down(at(A, B, fx), 9.0));
+    let front_foot = (down(DD, -10.0), down(at(DD, C, fx), -10.0));
+    let side_lid = (down(at(E, A, lx), 9.0), down(A, 9.0));
+    let side_foot = (down(at(F, DD, lx), -10.0), down(DD, -10.0));
+    for (a, b) in [
+        front_lid,
+        front_foot,
+        side_lid,
+        side_foot,
+        (front_lid.1, front_foot.1),
+        (side_lid.0, side_foot.0),
+    ] {
+        shapes::line(&mut d.canvas, t(a), t(b), fine, edge);
     }
+    // The hinge on the top: a darker plate with its post, its arm and a
+    // small catch.
+    let plate = [
+        (229.0, 113.0),
+        (429.0, 100.0),
+        (429.0, 110.0),
+        (229.0, 131.0),
+    ];
+    shapes::polygon(&mut d.canvas, &plate.map(t), |x, y| {
+        if (x + y) % 2 == 0 {
+            PAPER
+        } else if x % 2 == 0 {
+            INK
+        } else {
+            ground
+        }
+    });
+    for (a, b) in [
+        (plate[0], plate[1]),
+        (plate[0], plate[3]),
+        (plate[1], plate[2]),
+        (plate[0], (268.0, 128.0)),
+        ((80.0, 145.0), (465.0, 76.0)),
+    ] {
+        shapes::line(&mut d.canvas, t(a), t(b), fine, edge);
+    }
+    shapes::line(
+        &mut d.canvas,
+        t((276.0, 131.0)),
+        t((276.0, 139.0)),
+        2.2 * k,
+        edge,
+    );
+    // The hinge at the foot: a thin wedge that ends at a knob on the line
+    // of the foot.
+    let knob = down(at(DD, C, 287.0), -10.0);
+    shapes::line(&mut d.canvas, t((140.0, 736.0)), t(knob), fine, edge);
+    let kc = t(knob);
+    d.canvas.disc(kc.0, kc.1, 3.0 * k, edge);
+    // Inside the clear strip at the right of the front: the index marks,
+    // in pairs, and the line of the tray.
+    for y in [197.0, 550.0] {
+        for dy in [0.0, 6.5] {
+            shapes::line(
+                &mut d.canvas,
+                t((487.0, y + dy)),
+                t((510.0, y + dy + 9.0)),
+                fine,
+                edge,
+            );
+        }
+    }
+    shapes::line(
+        &mut d.canvas,
+        t((469.0, 490.0)),
+        t((511.0, 503.0)),
+        fine,
+        edge,
+    );
     // The light on the lid.
     shapes::line(
         &mut d.canvas,
