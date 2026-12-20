@@ -5,6 +5,10 @@
 //!   on its spine and its card on its cover. The card has the title, the
 //!   author, the reader, the series and a date stamp.
 //!
+//! - **Paperback**: a paperback from the front, with its spine at the left
+//!   and stickers on its cover. The title and the credits are large at the
+//!   right.
+//!
 //! A cover that is not the shape of a book is not cut and not stretched.
 //! It sits at the top of the front of the book at its own shape. The cloth
 //! of the binding shows under it.
@@ -526,5 +530,280 @@ pub(crate) fn library(d: &mut Draw, s: &Spoken) {
     } else {
         let k = 1.7;
         library_book(d, s, ground, k, |(x, y)| ((x - 129.0) * k, (y - 97.0) * k));
+    }
+}
+
+// ---------------------------------------------------------------- Paperback
+
+/// A sticker with red capitals on white in a red line, turned a little.
+/// One word is on each line. `c` is its centre.
+fn state_sticker(d: &mut Draw, text: &str, c: (f32, f32)) {
+    let st = display(46.0).tracked(0.03);
+    let words: Vec<&str> = text.split(' ').collect();
+    let widest = words.iter().map(|t| shape(st, t).width).fold(0.0, f32::max);
+    let step = st.cap_height() + 14.0;
+    let (w, h) = (
+        (widest + 52.0) as u32,
+        (step * words.len() as f32 - 14.0 + 46.0) as u32,
+    );
+    let mut f = flat(d, w, h);
+    f.canvas.outline(Rect::new(0, 0, w, h), 7, Colour::Red);
+    let mut base = 23.0 + st.cap_height();
+    for word in words {
+        f.line(st, word, 0, w as i32, base, Align::Centre, Colour::Red);
+        base += step;
+    }
+    Face::new(turned(c, w as f32, h as f32, 5.0), w as f32, h as f32).paint(d, &f.canvas);
+}
+
+/// The paperback, with its front in `front`. The spine is at its left.
+fn paperback_book(d: &mut Draw, s: &Spoken, front: Rect) {
+    let k = front.w as f32 / 593.0;
+    let part = number(&s.part);
+    // The spine goes back a little: its far edge is longer.
+    let sw = (79.0 * k) as i32;
+    let (x0, x1) = ((front.x - sw) as f32, front.x as f32);
+    let (top, foot) = (front.y as f32, front.bottom() as f32);
+    let quad = [
+        (x0, top - 12.0 * k),
+        (x1, top),
+        (x1, foot),
+        (x0, foot + 10.0 * k),
+    ];
+    let (fw, fh) = (sw as u32, front.h + (22.0 * k) as u32);
+    let mut spine = flat(d, fw, fh);
+    spine.canvas.fill(Rect::new(0, 0, fw, fh), INK);
+    let num_h = if part.is_some() {
+        (fw as f32 * 1.5) as i32
+    } else {
+        0
+    };
+    let inset = (fh as f32 * 0.06) as i32;
+    spine.spine_text(
+        display(fw as f32 * 0.62),
+        &caps(&s.title),
+        0,
+        inset,
+        fh as i32 - 2 * inset - num_h,
+        fw as i32,
+        PAPER,
+    );
+    if let Some(n) = &part {
+        let (st, t) = fit_line(display(fw as f32 * 0.8), n, fw as f32 - 16.0, 36.0);
+        let base = (fh as i32 - inset) as f32;
+        spine.line(st, &t, 0, fw as i32, base, Align::Centre, PAPER);
+    }
+    Face::new(quad, fw as f32, fh as f32).paint(d, &spine.canvas);
+
+    // The front. A cover of a book shape fills it. A different cover is at
+    // the top at its own shape, over a band of one ink with the title.
+    let shape_of = |a: &RgbImage| a.width() as f32 / a.height().max(1) as f32;
+    match s.art.as_ref() {
+        Some(art) if BOOK_SHAPES.contains(&shape_of(art)) => d.art(Some(art), front, INK),
+        Some(art) => {
+            let sh = shape_of(art);
+            let (pw, ph) = if front.w as f32 / sh <= front.h as f32 {
+                (front.w, (front.w as f32 / sh) as u32)
+            } else {
+                ((front.h as f32 * sh) as u32, front.h)
+            };
+            let band = match ink_of(s, INK) {
+                c if c == PAPER => INK,
+                c => c,
+            };
+            d.canvas.fill(front, band);
+            let plate = Rect::new(front.x + (front.w - pw) as i32 / 2, front.y, pw, ph);
+            d.art(Some(art), plate, INK);
+            let below = Rect::new(
+                front.x,
+                plate.bottom(),
+                front.w,
+                (front.bottom() - plate.bottom()) as u32,
+            );
+            if below.h >= 150 {
+                d.canvas.fill(Rect::new(below.x, below.y, below.w, 5), INK);
+                let fg = text_on(band);
+                let m = (40.0 * k) as i32;
+                let w = below.w as i32 - 2 * m;
+                let by = clean(&s.by).map(|a| format!("by {a}"));
+                let by_h = if by.is_some() { 70.0 } else { 0.0 };
+                let f = fit_box(
+                    display(below.h as f32 * 0.3),
+                    &caps(&s.title),
+                    w as f32,
+                    below.h as f32 - 2.0 * m as f32 - by_h,
+                    3,
+                    0.92,
+                    40.0,
+                );
+                let base = d.lines(
+                    &f,
+                    below.x + m,
+                    w,
+                    (below.y + m) as f32,
+                    0.92,
+                    Align::Left,
+                    fg,
+                );
+                if let Some(by) = by {
+                    let (st, t) = fit_line(Style::new(Font::Bold, 44.0), &by, w as f32, 30.0);
+                    d.line(
+                        st,
+                        &t,
+                        below.x + m,
+                        w,
+                        base + 30.0 + st.cap_height(),
+                        Align::Left,
+                        fg,
+                    );
+                }
+            }
+        }
+        None => d.art_or_title(None, front, Colour::Blue, &cover_title(s)),
+    }
+    d.canvas.outline(front, 4, INK);
+    // The fold beside the spine.
+    for y in front.y + 4..front.bottom() - 4 {
+        let x = front.x + (16.0 * k) as i32;
+        if y % 2 == 0 {
+            d.canvas.set(x, y, INK);
+            d.canvas.set(x + 1, y, INK);
+        }
+    }
+
+    // The stickers: the state, and the number in the series.
+    let at = |fx: f32, fy: f32| {
+        (
+            front.x as f32 + front.w as f32 * fx,
+            front.y as f32 + front.h as f32 * fy,
+        )
+    };
+    state_sticker(d, state(s), at(0.78, 0.105));
+    if let Some(n) = part {
+        let (cx, cy) = at(0.83, 0.57);
+        let r = 78.0 * k.max(0.9);
+        d.canvas.disc(cx, cy, r, Colour::Red);
+        let label = Style::new(Font::Bold, 30.0).tracked(0.08);
+        let (ns, nt) = fit_line(display(r * 0.95), &n, r * 1.4, 40.0);
+        let total = label.cap_height() + 12.0 + ns.cap_height();
+        let base = cy - total / 2.0 + label.cap_height();
+        let (x, w) = ((cx - r) as i32, (2.0 * r) as i32);
+        d.line(label, "BOOK", x, w, base, Align::Centre, PAPER);
+        d.line(
+            ns,
+            &nt,
+            x,
+            w,
+            base + 12.0 + ns.cap_height(),
+            Align::Centre,
+            PAPER,
+        );
+    }
+}
+
+/// The service in white capitals on a blue box. `right` is its right edge.
+fn service_box(d: &mut Draw, s: &Spoken, right: i32, y: i32, max_w: i32) {
+    let (st, text) = fit_line(
+        Style::new(Font::Bold, 34.0).tracked(0.2),
+        &caps(&s.service),
+        (max_w - 60) as f32,
+        28.0,
+    );
+    let tw = shape(st, &text).width - st.px * st.tracking;
+    let (w, h) = (tw as i32 + 60, 72);
+    let r = Rect::new(right - w, y, w as u32, h as u32);
+    d.canvas.fill(r, Colour::Blue);
+    d.canvas.outline(r.grow(-6), 3, PAPER);
+    shape(st, &text).draw(
+        &mut d.canvas,
+        (r.x + 30) as f32,
+        y as f32 + (h as f32 + st.cap_height()) / 2.0,
+        PAPER,
+    );
+}
+
+/// A credit under a rule: a label in wide capitals and a name. Returns the
+/// y under the block.
+fn credit_block(d: &mut Draw, label: &str, name: &str, x: i32, w: i32, y: i32, px: f32) -> i32 {
+    d.canvas.fill(Rect::new(x, y, w as u32, 6), INK);
+    let ls = Style::new(Font::Bold, 36.0).tracked(0.14);
+    let lb = y as f32 + 34.0 + ls.cap_height();
+    d.line(ls, label, x, w, lb, Align::Left, INK);
+    let (ns, nt) = fit_line(Style::new(Font::Bold, px), name, w as f32, 40.0);
+    let nb = lb + 22.0 + Style::new(Font::Bold, px).cap_height();
+    d.line(ns, &nt, x, w, nb, Align::Left, INK);
+    nb as i32 + 30
+}
+
+/// A paperback with stickers: the scene of the approved mockup.
+pub(crate) fn paperback(d: &mut Draw, s: &Spoken) {
+    let (w, h) = (d.w(), d.h());
+    d.canvas.fill(Rect::new(0, 0, w as u32, h as u32), PAPER);
+    let series = clean(&s.series).map(|series| match number(&s.part) {
+        Some(n) => format!("{series} · No {n}"),
+        None => series,
+    });
+    let credits: Vec<(&str, String)> = [
+        ("READ BY", clean(&s.narrator)),
+        ("WRITTEN BY", clean(&s.by)),
+        ("SERIES", series),
+    ]
+    .into_iter()
+    .filter_map(|(l, v)| v.map(|v| (l, v)))
+    .collect();
+    if d.portrait {
+        let front = Rect::new(400, 150, 460, 750);
+        paperback_book(d, s, front);
+        service_box(d, s, w - 60, 54, 520);
+        let (x, cw) = (60, w - 120);
+        let f = fit_box(
+            display(150.0),
+            &caps(&s.title),
+            cw as f32,
+            230.0,
+            2,
+            0.9,
+            56.0,
+        );
+        let base = d.lines(&f, x, cw, 960.0, 0.9, Align::Left, INK);
+        // Two credits side by side, then the series across the width.
+        let col = (cw - 40) / 2;
+        let mut y = base as i32 + 44;
+        for row in credits.chunks(2) {
+            let mut foot = y;
+            for (i, (label, name)) in row.iter().enumerate() {
+                let (cx, bw) = if row.len() == 1 || *label == "SERIES" {
+                    (x, cw)
+                } else {
+                    (x + i as i32 * (col + 40), col)
+                };
+                foot = credit_block(d, label, name, cx, bw, y, 60.0);
+            }
+            y = foot + 6;
+        }
+    } else {
+        // The places come from the mockup (1200 × 896, here × 4/3).
+        let front = Rect::new(163, 117, 593, 966);
+        paperback_book(d, s, front);
+        service_box(d, s, 1520, 75, 520);
+        let (x, cw) = (813, 707);
+        let px = if credits.len() > 2 { 76.0 } else { 92.0 };
+        let block = 34.0 + 26.0 + 22.0 + Style::new(Font::Bold, px).cap_height() + 30.0 + 6.0;
+        let top = 185.0;
+        let room = 1090.0 - top - block * credits.len() as f32 - 40.0;
+        let f = fit_box(
+            display(250.0),
+            &caps(&s.title),
+            cw as f32,
+            room,
+            3,
+            0.88,
+            64.0,
+        );
+        let base = d.lines(&f, x, cw, top, 0.88, Align::Left, INK);
+        let mut y = base as i32 + 44;
+        for (label, name) in &credits {
+            y = credit_block(d, label, name, x, cw, y, px);
+        }
     }
 }
