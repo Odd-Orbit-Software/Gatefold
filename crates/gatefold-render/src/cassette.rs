@@ -935,7 +935,7 @@ pub(crate) fn flat<'a>(d: &Draw<'a>, w: u32, h: u32) -> Draw<'a> {
 }
 
 /// The state as a round rubber stamp in red, turned a little.
-pub(crate) fn round_stamp(d: &mut Draw, text: &str, c: (f32, f32), rad: f32) {
+fn round_stamp(d: &mut Draw, text: &str, c: (f32, f32), rad: f32) {
     let side = (rad * 2.0) as u32 + 2;
     let mut f = flat(d, side, side);
     let mid = side as f32 / 2.0;

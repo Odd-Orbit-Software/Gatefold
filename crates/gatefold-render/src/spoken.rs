@@ -63,6 +63,9 @@ pub struct Spoken {
     /// The service name. Never an account name.
     pub service: String,
     pub paused: bool,
+    /// A date one week from today, for the stamp on the library card:
+    /// "27 DEC 2026". The Library book layout shows it as decoration.
+    pub due: Option<String>,
 }
 
 /// Draw the scene and return the frame in panel coordinates. Shelf is for
@@ -777,6 +780,7 @@ mod tests {
             art: None,
             service: "Audiobookshelf".into(),
             paused: false,
+            due: Some("27 DEC 2026".into()),
         }
     }
 

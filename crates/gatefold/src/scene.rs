@@ -321,6 +321,11 @@ pub fn render(
             art,
             service: np.provider_name.to_string(),
             paused: np.paused,
+            due: Some(due_date(
+                jiff::tz::TimeZone::system()
+                    .to_datetime(jiff::Timestamp::now())
+                    .date(),
+            )),
         };
         let layout = match kind {
             spoken::Kind::Audiobook => match settings.now_playing.audiobook {
@@ -368,6 +373,13 @@ pub fn render(
         orientation,
         tone,
     ))
+}
+
+/// The date on the stamp of the library card: one week from `today`.
+fn due_date(today: jiff::civil::Date) -> String {
+    use jiff::ToSpan;
+    let due = today.checked_add(7.days()).unwrap_or(today);
+    due.strftime("%-d %b %Y").to_string().to_uppercase()
 }
 
 #[cfg(test)]
@@ -560,5 +572,11 @@ mod tests {
         off.now_playing.series_mode = false;
         let k = |i: MediaItem| key(&playing(i, vec![], None), &off);
         assert_ne!(k(ep("e1", "1", "1")), k(ep("e2", "1", "2")));
+    }
+
+    #[test]
+    fn the_due_date_is_one_week_later() {
+        assert_eq!(due_date(jiff::civil::date(2026, 12, 20)), "27 DEC 2026");
+        assert_eq!(due_date(jiff::civil::date(2026, 12, 28)), "4 JAN 2027");
     }
 }

@@ -2,8 +2,8 @@
 //! drawings come from the approved mockups in docs/planning/mockups/themes.
 //!
 //! - **Library book**: a library book in a corner view, with a class label
-//!   on its spine and a card in the pocket on its cover. The card has the
-//!   title, the author, the reader and the series.
+//!   on its spine and its card on its cover. The card has the title, the
+//!   author, the reader, the series and a date stamp.
 //!
 //! A cover that is not the shape of a book is not cut and not stretched.
 //! It sits at the top of the front of the book at its own shape. The cloth
@@ -13,7 +13,7 @@ use gatefold_panel::Colour;
 use image::RgbImage;
 
 use crate::canvas::Rect;
-use crate::cassette::{Face, flat, round_stamp, turned};
+use crate::cassette::{Face, flat, turned};
 use crate::ink::text_on;
 use crate::nowplaying::{Align, Draw};
 use crate::shapes;
@@ -277,7 +277,7 @@ fn library_book(
     let fh = (520.0 * k) as u32;
     let fw = (fh as f32 * 0.72) as u32;
     // Under a cover that is not a book shape, the cloth of the binding
-    // shows. With no cover, the title is over the pocket.
+    // shows. With no cover, the title is at the left of the card.
     let mut front = flat(d, fw, fh);
     front.canvas.fill(Rect::new(0, 0, fw, fh), cloth);
     let photo = s.art.as_ref().map(|a| front_photo(d, a, fw, fh));
@@ -346,41 +346,55 @@ fn library_book(
         }
     }
 
-    // The card, then the pocket in front of its foot.
-    let (cw, ch) = ((234.0 * k) as u32, (310.0 * k) as u32);
+    // The card lies on the book, with the date stamp of the library.
+    let (cw, ch) = ((234.0 * k) as u32, (330.0 * k) as u32);
     let mut c = flat(d, cw, ch);
     card(&mut c, s);
     Face::new(
-        turned(t((802.0, 400.0)), cw as f32, ch as f32, -9.3),
+        turned(t((800.0, 410.0)), cw as f32, ch as f32, -9.3),
         cw as f32,
         ch as f32,
     )
     .paint(d, &c.canvas);
-    let mut over = flat(d, fw, fh);
-    over.canvas.fill(Rect::new(0, 0, fw, fh), key);
-    let pocket = part(0.41, 0.77, 0.965, 0.97);
-    over.canvas.fill(pocket, INK);
-    over.canvas.fill(pocket.grow(-5), PAPER);
-    // The stitches.
-    let st = pocket.grow(-16);
-    let mut x = st.x;
-    while x < st.right() {
-        let w = 14.min(st.right() - x) as u32;
-        over.canvas.fill(Rect::new(x, st.bottom() - 3, w, 3), INK);
-        x += 22;
-    }
-    let mut y = st.y;
-    while y < st.bottom() {
-        let h = 14.min(st.bottom() - y) as u32;
-        over.canvas.fill(Rect::new(st.x, y, 3, h), INK);
-        over.canvas.fill(Rect::new(st.right() - 3, y, 3, h), INK);
-        y += 22;
-    }
-    cover.paint_only(d, &over.canvas, PAPER);
-    cover.paint_only(d, &over.canvas, INK);
+    due_stamp(d, s, t((790.0, 512.0)), cw as f32 * 0.86);
+}
 
-    // The date stamp of a library, with the state for a date.
-    round_stamp(d, state(s), t((800.0, 505.0)), 100.0);
+/// The date stamp on the card, in red and turned a little: DUE DATE, a
+/// date and the service. `c` is its centre.
+fn due_stamp(d: &mut Draw, s: &Spoken, c: (f32, f32), max_w: f32) {
+    let small = Style::new(Font::Bold, 28.0).tracked(0.1);
+    let inner = max_w - 44.0;
+    let mut lines = vec![fit_line(small, "DUE DATE", inner, 28.0)];
+    if let Some(due) = clean(&s.due) {
+        lines.push(fit_line(display(48.0).tracked(0.04), &due, inner, 34.0));
+    }
+    lines.push(fit_line(small, &caps(&s.service), inner, 28.0));
+    let width = |st: Style, t: &str| shape(st, t).width - st.px * st.tracking;
+    let widest = lines
+        .iter()
+        .map(|(st, t)| width(*st, t))
+        .fold(0.0, f32::max);
+    let (pad, gap) = (20.0, 15.0);
+    let text_h: f32 =
+        lines.iter().map(|(st, _)| st.cap_height()).sum::<f32>() + gap * (lines.len() as f32 - 1.0);
+    let (w, h) = (
+        (widest + 2.0 * pad + 12.0) as u32,
+        (text_h + 2.0 * pad + 12.0) as u32,
+    );
+    let mut f = flat(d, w, h);
+    f.canvas.outline(Rect::new(0, 0, w, h), 6, Colour::Red);
+    let mut base = 6.0 + pad;
+    for (st, text) in &lines {
+        base += st.cap_height();
+        let x = (w as f32 - width(*st, text)) / 2.0;
+        shape(*st, text).draw(&mut f.canvas, x, base, Colour::Red);
+        base += gap;
+    }
+    Face::new(turned(c, w as f32, h as f32, 7.0), w as f32, h as f32).paint_only(
+        d,
+        &f.canvas,
+        Colour::Red,
+    );
 }
 
 /// A library book with its card: the scene of the approved mockup.
