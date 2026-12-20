@@ -40,9 +40,11 @@ Desktop:
 
 - `sh scripts/check.sh`: fmt, clippy with `-D warnings`, and all tests
   pass. The web UI builds. A new test checks the Audiobookshelf list.
-- Renders in both orientations, compared with the mockup. The cases: six
-  titles, long titles and long names with a pause, no list and no cover,
-  a cover with the shape of a book, and a black and white cover.
+- Renders in both orientations, compared with the mockup.
+- The cases with text: six titles, and long titles and long names with a
+  pause.
+- The other cases: no list and no cover, a cover with the shape of a
+  book, and a black and white cover.
 
 Not done:
 
