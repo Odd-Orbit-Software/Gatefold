@@ -14,7 +14,7 @@ workspace = true
 
 [dependencies]
 ab_glyph = "0.2.33"
-gatefold-panel = { version = "1.2.0", path = "../gatefold-panel" }
+gatefold-panel = { version = "1.4.0", path = "../gatefold-panel" }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 qrcode = { version = "0.15.0", default-features = false }
 rustybuzz = "0.20.1"

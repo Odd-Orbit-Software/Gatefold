@@ -3,7 +3,7 @@
 export type Orientation = 'landscape' | 'portrait';
 export type Speed = 'normal' | 'medium' | 'fast';
 export type DitherMode = 'auto' | 'pimoroni' | 'gatefold';
-export type Layout = 'tour-bill' | 'centre-label' | 'riso-print' | 'standard';
+export type Layout = 'tour-bill' | 'centre-label' | 'riso-print' | 'standard' | 'cassette' | 'mixtape' | 'tape-deck';
 export type PhotoStatus = 'queued' | 'processing' | 'ready' | 'failed';
 
 export interface AuthStatus {
@@ -187,8 +187,8 @@ export interface Settings {
 export type ButtonLetter = 'a' | 'b' | 'c' | 'd';
 export type ButtonAction = 'none' | 'play_pause' | 'next' | 'previous' | 'refresh' | 'quiet_start' | 'quiet_stop' | 'show_photos' | 'next_layout' | 'orientation' | 'show_address';
 
-export type AudiobookLayout = 'listing' | 'shelf';
-export type PodcastLayout = 'ticket' | 'listing';
+export type AudiobookLayout = 'listing' | 'shelf' | 'library' | 'paperback' | 'open-book';
+export type PodcastLayout = 'ticket' | 'listing' | 'on-air' | 'archive-tape';
 export type VideoLayout = 'pick' | 'one-sheet' | 'rental';
 
 export class ApiError extends Error {

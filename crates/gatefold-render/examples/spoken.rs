@@ -50,6 +50,7 @@ fn main() {
         art: art.clone(),
         service: "Audiobookshelf".into(),
         paused: has("--paused"),
+        due: Some("27 DEC 2026".into()),
     };
     let episode = Spoken {
         kind: Kind::Podcast,
@@ -68,6 +69,7 @@ fn main() {
         art,
         service: "Spotify".into(),
         paused: has("--paused"),
+        due: Some("27 DEC 2026".into()),
     };
     let sets = [
         (&book, Layout::Listing, "book-listing"),

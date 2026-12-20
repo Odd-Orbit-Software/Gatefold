@@ -15,6 +15,9 @@ Select a layout in **Settings → Now-playing layout**.
 | **Centre Label** | A record half out of its sleeve. The cover is the sleeve. The title and the artist are on the centre label. The rim shows the service and the next track. |
 | **Riso Print** | Two inks on white. A frame in the second ink is a small distance out of register with the cover. The lines of the title change between the two inks. |
 | **Standard** | The cover in the centre, on a dark blur of the cover. |
+| **Cassette and case** | The cover is the card in a clear cassette case. The artist and the album are on the card and on its spine. The tape is out of the case, with the title on its label. A yellow stamp shows NOW PLAYING or PAUSED. A white stamp shows the service. |
+| **Mixtape** | A home-made tape on white. The cover is at the left. The tape has a yellow label with the album. A sheet of ruled paper shows this track and the next two tracks. A round red stamp shows NOW PLAYING or PAUSED. A green stamp shows the service. |
+| **Tape deck** | The front of a tape deck. The ground is one ink from the cover. The tape is behind the glass door, with the title and the artist on its label. The PLAY key is green while the track plays. The PAUSE key is yellow during a pause. |
 
 ![Tour Bill](../images/panel-music-tour-bill.jpg)
 
@@ -23,6 +26,12 @@ Select a layout in **Settings → Now-playing layout**.
 ![Riso Print](../images/panel-music-riso-print.jpg)
 
 ![Standard](../images/panel-music-standard.jpg)
+
+![Cassette and case](../images/panel-music-cassette.jpg)
+
+![Mixtape](../images/panel-music-mixtape.jpg)
+
+![Tape deck](../images/panel-music-tape-deck.jpg)
 
 In portrait, the layouts stack from top to bottom:
 
@@ -78,19 +87,42 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 |---|---|---|
 | **Listing** | Audiobooks and podcasts | A radio-guide listing. The cover is at the left. A slab of one ink from the cover shows the series and the part, or the show and the episode number. The title is in very large capitals. Under it are READ BY and WRITTEN BY, or FROM and OUT. |
 | **Off the shelf** | Audiobooks | The book is out of its shelf. The title reads down its spine. The number in the series is at the foot of the spine. |
+| **Library book** | Audiobooks | A library book in a corner view. The label on its spine shows the first three letters of the family name of the author. A card on the cover shows the title, the author, the reader and the series. A red stamp on the card shows a due date and the service. |
+| **Paperback** | Audiobooks | A paperback with its spine at the left. A sticker on the cover shows NOW LISTENING or PAUSED. A round sticker shows the number in the series. The title, READ BY, WRITTEN BY and the series are large at the right. |
+| **Open book** | Audiobooks | The book is open at its title page, with a ribbon. The left page shows the cover. The right page shows the series, the title, the author and the reader. A label at the bottom right shows the state and the service. |
 | **Admit One** | Podcasts | An admission ticket. The stub shows the episode number. If the show has no numbers, the stub shows the date. |
+| **On air** | Podcasts | A studio light box with the words ON AIR, a microphone and the show art in a frame. Under them are the show, the title in very large capitals, and the episode number and the date. The light is on while the episode plays. |
+| **Archive tape** | Podcasts | An open-reel tape and its box. The title is in very large capitals across the top. A typed label on the box shows the show, the title, the episode number, the date and the publisher. The show art is on the box. |
 
 ![An audiobook in the Listing layout](../images/panel-audiobook-listing.jpg)
 
 ![An audiobook in the Off the shelf layout](../images/panel-audiobook-shelf.jpg)
 
+![An audiobook in the Library book layout](../images/panel-audiobook-library.jpg)
+
+![An audiobook in the Paperback layout](../images/panel-audiobook-paperback.jpg)
+
+![An audiobook in the Open book layout](../images/panel-audiobook-open-book.jpg)
+
 ![A podcast episode in the Admit One layout](../images/panel-podcast-ticket.jpg)
+
+![A podcast episode in the On air layout](../images/panel-podcast-on-air.jpg)
+
+![A podcast episode in the Archive tape layout](../images/panel-podcast-archive-tape.jpg)
 
 - The default for audiobooks is Listing. The default for podcasts is
   Admit One.
 - The frame shows only the credits that the service gives. Audiobookshelf
   gives the narrator, the series and the episode number.
 - A pause shows the word PAUSED.
+- Library book, Paperback and Open book do not cut or stretch the cover.
+  A cover with the shape of a book fills the front of the book. A square
+  cover keeps its shape. Library book shows it as a plate on a cloth
+  binding. Paperback shows it above a band with the title.
+- In On air, a pause puts the light out. In Archive tape, a row of the
+  label is empty if the service does not give its data.
+- The due date on the library card is decoration. It is one week after
+  the day when the frame draws the scene.
 - If an item has no cover art, the frame prints its title on a field of
   colour in place of the art. The music layouts show a record.
 - Gatefold does not start the refresh of the next item early for

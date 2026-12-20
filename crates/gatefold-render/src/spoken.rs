@@ -37,6 +37,11 @@ pub enum Layout {
     Listing,
     Shelf,
     Ticket,
+    Library,
+    Paperback,
+    OpenBook,
+    OnAir,
+    ArchiveTape,
 }
 
 /// One audiobook or episode, as the scenes show it. Each `Option` is a value
@@ -62,6 +67,9 @@ pub struct Spoken {
     /// The service name. Never an account name.
     pub service: String,
     pub paused: bool,
+    /// A date one week from today, for the stamp on the library card:
+    /// "27 DEC 2026". The Library book layout shows it as decoration.
+    pub due: Option<String>,
 }
 
 /// Draw the scene and return the frame in panel coordinates. Shelf is for
@@ -83,6 +91,11 @@ pub fn render(
     match (layout, s.kind) {
         (Layout::Shelf, Kind::Audiobook) => shelf(&mut d, s),
         (Layout::Ticket, Kind::Podcast) => ticket(&mut d, s),
+        (Layout::Library, Kind::Audiobook) => crate::book::library(&mut d, s),
+        (Layout::Paperback, Kind::Audiobook) => crate::book::paperback(&mut d, s),
+        (Layout::OpenBook, Kind::Audiobook) => crate::book::open_book(&mut d, s),
+        (Layout::OnAir, Kind::Podcast) => crate::broadcast::on_air(&mut d, s),
+        (Layout::ArchiveTape, Kind::Podcast) => crate::broadcast::archive_tape(&mut d, s),
         _ => listing(&mut d, s),
     }
     d.canvas.into_frame(orientation)
@@ -95,11 +108,11 @@ fn label() -> Style {
     Style::new(Font::Bold, 32.0).tracked(0.2)
 }
 
-fn ink_of(s: &Spoken, fallback: Colour) -> Colour {
+pub(crate) fn ink_of(s: &Spoken, fallback: Colour) -> Colour {
     s.art.as_ref().and_then(ink::main_ink).unwrap_or(fallback)
 }
 
-fn clean(v: &Option<String>) -> Option<String> {
+pub(crate) fn clean(v: &Option<String>) -> Option<String> {
     v.as_ref()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
@@ -121,7 +134,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// (day, month name, year) from YYYY-MM-DD.
-fn date(s: &Spoken) -> Option<(u32, &'static str, String)> {
+pub(crate) fn date(s: &Spoken) -> Option<(u32, &'static str, String)> {
     let p = clean(&s.published)?;
     let mut it = p.split('-');
     let y = it.next()?.to_string();
@@ -132,7 +145,7 @@ fn date(s: &Spoken) -> Option<(u32, &'static str, String)> {
 }
 
 /// "48" from "48", "Episode 48" or "48.0". Anything else as it is.
-fn number(v: &Option<String>) -> Option<String> {
+pub(crate) fn number(v: &Option<String>) -> Option<String> {
     let v = clean(v)?;
     let digits = v.trim_start_matches(|c: char| !c.is_ascii_digit());
     let digits = digits.strip_suffix(".0").unwrap_or(digits);
@@ -150,7 +163,7 @@ fn publisher(s: &Spoken) -> Option<String> {
 
 /// The state word for the foot of a scene.
 /// The words on a typeset cover: the book, or the show.
-fn cover_title(s: &Spoken) -> String {
+pub(crate) fn cover_title(s: &Spoken) -> String {
     match s.kind {
         Kind::Audiobook => s.title.clone(),
         Kind::Podcast => clean(&s.by).unwrap_or_else(|| s.title.clone()),
@@ -204,7 +217,7 @@ impl Draw<'_> {
     /// Text that reads from top to bottom, as on the spine of a book. The
     /// text starts at (x, y) and runs `len` px down in a column `thick` px
     /// wide. The capitals are centred in the column.
-    fn spine_text(
+    pub(crate) fn spine_text(
         &mut self,
         style: Style,
         text: &str,
@@ -775,6 +788,7 @@ mod tests {
             art: None,
             service: "Audiobookshelf".into(),
             paused: false,
+            due: Some("27 DEC 2026".into()),
         }
     }
 
@@ -794,7 +808,16 @@ mod tests {
     fn every_layout_draws_with_few_credits() {
         let p = PanelProfile::inky_impression_13();
         for kind in [Kind::Audiobook, Kind::Podcast] {
-            for layout in [Layout::Listing, Layout::Shelf, Layout::Ticket] {
+            for layout in [
+                Layout::Listing,
+                Layout::Shelf,
+                Layout::Ticket,
+                Layout::Library,
+                Layout::Paperback,
+                Layout::OpenBook,
+                Layout::OnAir,
+                Layout::ArchiveTape,
+            ] {
                 for o in [Orientation::Landscape, Orientation::Portrait] {
                     let mut s = spoken(kind);
                     s.by = None;

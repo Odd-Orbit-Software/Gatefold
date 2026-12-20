@@ -1,0 +1,97 @@
+# Theme mockups
+
+These eight mockups are the approved design references for the new
+now-playing layouts: three for audiobooks, three cassette layouts for
+music and two for podcasts. The owner approved the first six and selected
+the two podcast mockups on 2026-12-20. Keep them unchanged.
+
+- Origin: AI-generated with Google Gemini, model `gemini-3-pro-image`,
+  aspect ratio 4:3, 1200 × 896 px, on 2026-12-20.
+- Content: fictional. The book, the album, the podcast, the people and
+  the cover art are synthetic. No real person, photo or account.
+- The files in this folder have no bottom bar. The files in `with-bar/`
+  are the first run, which had a black bar along the bottom. The owner
+  asked for designs without the bar.
+- Gemini added some things that the layouts will leave out. These are the
+  tablet frame around the library book, the MIXTAPE headline, the stickers
+  on the covers and the years on the due dates.
+
+The real layouts use the actual cover art, the six panel inks and the
+Gatefold fonts. Read [the plan](../../new-themes.md).
+
+| File | Layout |
+|---|---|
+| `audiobook-library.png` | Library book |
+| `audiobook-paperback.png` | Paperback |
+| `audiobook-open-book.png` | Open book |
+| `music-cassette-case.png` | Cassette and case |
+| `music-mixtape.png` | Mixtape |
+| `music-tape-deck.png` | Tape deck |
+| `podcast-on-air.png` | On air |
+| `podcast-archive-tape.png` | Archive tape |
+
+## Prompts
+
+Each prompt is the shared style text, then the text for the layout.
+
+### Shared style
+
+```text
+A flat design mockup for a 13.3 inch colour e-paper now-playing display, 4:3 landscape. Show the screen only: no device frame, no hands, no room, no perspective. The panel shows only six flat inks: black, white, red, yellow, green and blue. Use only these inks as flat fills: no gradients, no soft shadows, no grey (a fine black-and-white dot pattern may suggest dark grey). Type: a heavy extra-condensed grotesque in capitals for the headline (like Archivo Extra Condensed Black) and a semi-condensed bold grotesque for the other text (like Archivo Semi Condensed Bold). All text is large, crisp and spelled exactly as given. There is no bar along the bottom edge. The state and the service name are small, widely tracked capitals placed where they suit the design (for example on a sticker, a stamp, a label or a corner). All content is fictional. No real people, no real brands or logos.
+```
+
+For `with-bar/`, the end of the shared style text was:
+
+```text
+A black bar runs along the bottom edge with small widely tracked white capitals: the state at the left, the service name at the right.
+```
+
+and each layout text ended with "Bottom bar: STATE at the left, SERVICE at the right." in place of the sentence about the state and the service.
+
+### Library book
+
+```text
+Audiobook theme "Library book". The book: THE LIGHTHOUSE KEEPER by Ada Marsh, read by Tom Reilly, HARBOUR TALES book 2. Its cover art is a misty autumn forest path with orange leaves. Show the book as a hardback library book lying flat, cover up, with a clear protective jacket, a library spine label "MAR" and a paper library pocket glued to the cover. A checkout card stands in the pocket. The card is printed with ruled lines and the words: THE LIGHTHOUSE KEEPER, WRITTEN BY Ada Marsh, READ BY Tom Reilly, HARBOUR TALES · No 2, and three red rubber-stamped due dates. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, where they suit the design. The ground is yellow.
+```
+
+### Paperback
+
+```text
+Audiobook theme "Paperback". The book: THE LIGHTHOUSE KEEPER by Ada Marsh, read by Tom Reilly, HARBOUR TALES book 2. Its cover art is a misty autumn forest path with orange leaves. Show the book as a well-read pocket paperback standing at a slight angle so its spine shows at the left edge, with creases on the spine, a small fictional publisher mark (a lighthouse in an oval) at the top of the spine and the series number 2 at the bottom of the spine, and a round price sticker on the cover. Beside the book, the title THE LIGHTHOUSE KEEPER in very large condensed capitals, then READ BY Tom Reilly and WRITTEN BY Ada Marsh under black rules. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, where they suit the design. The ground is white.
+```
+
+### Open book
+
+```text
+Audiobook theme "Open book". The book: THE LIGHTHOUSE KEEPER by Ada Marsh, read by Tom Reilly, HARBOUR TALES book 2. Its cover art is a misty autumn forest path with orange leaves. Show a hardback book lying open, seen straight from above. The left page shows the cover art as a full-page plate. The right page is a typeset title page: HARBOUR TALES · BOOK TWO at the top in small capitals, THE LIGHTHOUSE KEEPER very large in condensed capitals, a short rule, A NOVEL BY Ada Marsh, READ BY Tom Reilly, and a small lighthouse ornament. A red ribbon bookmark hangs from the top of the spine down over the bottom edge. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, where they suit the design. The ground is green.
+```
+
+### Cassette and case
+
+```text
+Music theme "Cassette and case". The track: NEON AFTER RAIN by The Night Trams, from the album CITY LIGHTS. Next track: Last Bus Home. The album cover art is a rainy city street at night with neon signs and umbrellas. Show an open clear plastic cassette case at the left with the album cover as its folded paper insert (the J-card), the spine of the insert reading THE NIGHT TRAMS · CITY LIGHTS. At the right, the cassette out of its case, label side up: a black shell, two reels seen through the window, and a white paper label with SIDE A, NEON AFTER RAIN in condensed capitals, The Night Trams, and C90 in a corner. Above the cassette: the track title NEON AFTER RAIN very large, The Night Trams under it, and NEXT · Last Bus Home. Show the state NOW PLAYING and the service SPOTIFY small, where they suit the design. The ground is red.
+```
+
+### Mixtape
+
+```text
+Music theme "Mixtape". The track: NEON AFTER RAIN by The Night Trams, from the album CITY LIGHTS. Then: Last Bus Home, then Wet Pavements. The album cover art is a rainy city street at night with neon signs and umbrellas. Show the album cover at the left as a square. At the right, a cassette label side up with a hand-lettered paper label reading CITY LIGHTS · SIDE A. Under it, the unfolded paper insert of a mixtape with a ruled track list in blue pen-style letters: 1 Neon After Rain (marked with a red arrow as now playing), 2 Last Bus Home, 3 Wet Pavements. Show the state NOW PLAYING and the service SPOTIFY small, where they suit the design. The ground is white.
+```
+
+### Tape deck
+
+```text
+Music theme "Tape deck". The track: NEON AFTER RAIN by The Night Trams, from the album CITY LIGHTS. Next track: Last Bus Home. The album cover art is a rainy city street at night with neon signs and umbrellas. Show the front of an unbranded hi-fi cassette deck as a flat graphic: a tape door with a window, the cassette inside with its label reading NEON AFTER RAIN · The Night Trams, the two reels visible, a row of chunky transport keys under it (rewind, play, fast forward, stop) with the play key pressed down, and a small tape counter reading 017. The album cover is at the left of the deck as a square. The track title NEON AFTER RAIN is very large above the deck. Show the state NOW PLAYING and the service SPOTIFY small, where they suit the design. The ground is blue.
+```
+
+### On air
+
+```text
+Podcast theme "On air". The episode: MARKETS AT DAWN, episode 48 of the podcast THE SATURDAY STALL, from CORNER RADIO, released 12 December 2026. The show's square cover art is a market stall with crates of fruit under a striped awning at sunrise. Show a radio studio as a flat graphic: a wall light box sign reading ON AIR, lit in red, and a large classic broadcast microphone on a desk stand seen from the front. The show's cover art hangs beside it as a square framed picture. The episode title MARKETS AT DAWN is very large in condensed capitals, with THE SATURDAY STALL above it and EPISODE 48 · 12 DECEMBER 2026 under it. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, where they suit the design. The ground is blue.
+```
+
+### Archive tape
+
+```text
+Podcast theme "Archive tape". The episode: MARKETS AT DAWN, episode 48 of the podcast THE SATURDAY STALL, from CORNER RADIO, released 12 December 2026. The show's square cover art is a market stall with crates of fruit under a striped awning at sunrise. Show a reel-to-reel tape archive as a flat graphic, seen straight on: at the left, an open-reel tape spool with three round holes and tape wound on it; at the right, its square cardboard tape box with a typed archive label of ruled lines reading PROGRAMME: THE SATURDAY STALL, TITLE: MARKETS AT DAWN, No: 48, DATE: 12 DECEMBER 2026, PRODUCER: CORNER RADIO. The show's cover art is glued to the box as a square picture. The episode title MARKETS AT DAWN is very large in condensed capitals across the top. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, where they suit the design. The ground is blue.
+```

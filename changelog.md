@@ -1,5 +1,134 @@
 # Changelog
 
+## 1.4.0
+
+Audiobooks have three new layouts that show the book as an object.
+Library book shows a library hardback with its card and a due date stamp.
+Paperback shows a paperback with stickers, and the title and the credits
+large beside it. Open book shows the book open at its title page. A square
+cover keeps its shape in all three.
+
+Podcasts have two new layouts. On air shows a studio light box, a
+microphone and the show art in a frame. The light is on while the episode
+plays. Archive tape shows an open-reel tape and its box, with a typed
+label for the episode.
+
+Select the layouts in **Settings → Audiobook and podcast layout**.
+
+### For developers
+
+#### Added
+
+- `crates/gatefold-render/src/book.rs`: the layouts `library`, `paperback`
+  and `open-book`, each in both orientations. The drawings come from the
+  approved mockups in `docs/planning/mockups/themes/`.
+  - `library_book()` draws the hardback on traced corners. `card()` and
+    `due_stamp()` draw the library card. `cloth_front()` draws the cloth
+    binding with gilt rules for a cover that is not a book shape.
+  - `paperback_book()` draws the paperback on traced corners.
+  - `open_spread()` draws the open book.
+- `crates/gatefold-render/src/broadcast.rs`: the podcast layouts `on-air`
+  and `archive-tape`, each in both orientations.
+  - `sign()` draws the light box. `microphone()` draws the microphone in
+    its yoke. `framed()` draws the show art in a frame.
+  - `reel()` draws the open reel. `tape_box()` draws the box with its
+    label.
+- `PodcastLayout` in `store.rs` and `Layout` in `spoken.rs` have `OnAir`
+  and `ArchiveTape`. The button action goes through all four podcast
+  layouts.
+- `Face::at()` and `Face::part()` in `cassette.rs`: a point and a rect of a
+  flat drawing on the panel. The layouts use them to put the cover on a
+  part of a face.
+- `Spoken::due` and `due_date()` in `scene.rs`: the date on the library
+  card. It is one week after the local date. It is decoration.
+- `AudiobookLayout` in `store.rs` and `Layout` in `spoken.rs` have
+  `Library`, `Paperback` and `OpenBook`. The button action **Next
+  now-playing layout** goes through all five audiobook layouts.
+- `web/src/settings.ts` and `web/src/api.ts`: a card for each new layout.
+- `docs/usage/now-playing.md`, `docs/design/api.md` and five images in
+  `docs/images/`.
+- Two podcast mockups in `docs/planning/mockups/themes/`.
+
+#### Changed
+
+- `docs/planning/new-themes.md` shows the eight layouts as built.
+
+#### Checks
+
+Desktop:
+
+- `sh scripts/check.sh`: fmt, clippy with `-D warnings`, and all tests
+  pass. The web UI builds. A new test checks the due date.
+- Renders of each layout in both orientations, compared with the
+  mockups. The covers: a book shape, a square, black and white, and no
+  cover. The text: a long title with long names and a pause, and no
+  credits. The podcast renders use the same cases, with square show art.
+
+Not done:
+
+- No check on the Pi or on the panel.
+- No impeccable finish review. The owner reviewed each layout in detail
+  and does not want one for these layouts.
+
+## 1.3.0
+
+Music has three new layouts with a cassette theme. Cassette and case
+shows the cover as the card in a clear case, with the tape beside it.
+Mixtape shows a home-made tape and the queue as a hand-made track list.
+Tape deck shows the tape behind the door of a deck, and the lit key shows
+play or pause. Select them in **Settings → Now-playing layout**.
+
+### For developers
+
+#### Added
+
+- `crates/gatefold-render/src/cassette.rs`: the layouts `cassette`,
+  `mixtape` and `tape-deck`, each in both orientations. The drawings come
+  from the approved mockups in `docs/planning/mockups/themes/`.
+  - `cassette()` draws the tape. `TapeLabel` sets its text, its inks and
+    the ink that shows through the hubs.
+  - `case_view()` draws the clear case from traced corners. `Face` puts a
+    flat drawing or the cover onto four corners with a projective
+    transform. `clear_over()` is the clear plastic: one white pixel in
+    two.
+  - `stamp()` is a postage stamp with a perforated edge. `round_stamp()`,
+    `green_stamp()` and `outline_stamp()` are the rubber stamps.
+  - `deck()` draws the front of the tape deck.
+- `crates/gatefold-render/src/shapes.rs`: the shapes that the layouts
+  share. The rounded rects and `moulding()` moved here from `video.rs`.
+  `round_ring()`, `triangle()`, `line()` and `polygon()` are new.
+- `Layout` in `nowplaying.rs` and in `store.rs` has `Cassette`, `Mixtape`
+  and `TapeDeck`. The button action **Next now-playing layout** goes
+  through all seven music layouts.
+- `web/src/settings.ts` and `web/src/api.ts`: a card for each new layout.
+- `docs/usage/now-playing.md`, `docs/design/api.md` and three images in
+  `docs/images/`.
+- `docs/planning/new-themes.md` is the plan. The three audiobook layouts
+  of the plan are not in this version.
+
+#### Changed
+
+- The new layouts have no black band at the foot. The state and the
+  service are on stamps, a tab or a key.
+
+#### Checks
+
+Desktop:
+
+- `sh scripts/check.sh`: fmt, clippy with `-D warnings`, and all tests
+  pass. The web UI builds.
+- Renders of each layout in both orientations, compared with the
+  mockups. Edge cases: a long title with a pause, no cover, and a cover
+  in black and white.
+- The VHS renders are the same as in 1.2.0, pixel for pixel, after the
+  move of the shapes.
+
+Not done:
+
+- No check on the Pi or on the panel.
+- No impeccable finish review. The owner reviewed each layout in detail
+  and does not want one for these layouts.
+
 ## 1.2.0
 
 The Rental tape layout for films and TV looks like a real VHS tape now.

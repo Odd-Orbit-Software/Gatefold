@@ -225,6 +225,9 @@ pub fn layout(l: Layout) -> nowplaying::Layout {
         Layout::CentreLabel => nowplaying::Layout::CentreLabel,
         Layout::RisoPrint => nowplaying::Layout::RisoPrint,
         Layout::Standard => nowplaying::Layout::Standard,
+        Layout::Cassette => nowplaying::Layout::Cassette,
+        Layout::Mixtape => nowplaying::Layout::Mixtape,
+        Layout::TapeDeck => nowplaying::Layout::TapeDeck,
     }
 }
 
@@ -318,15 +321,25 @@ pub fn render(
             art,
             service: np.provider_name.to_string(),
             paused: np.paused,
+            due: Some(due_date(
+                jiff::tz::TimeZone::system()
+                    .to_datetime(jiff::Timestamp::now())
+                    .date(),
+            )),
         };
         let layout = match kind {
             spoken::Kind::Audiobook => match settings.now_playing.audiobook {
                 AudiobookLayout::Listing => spoken::Layout::Listing,
                 AudiobookLayout::Shelf => spoken::Layout::Shelf,
+                AudiobookLayout::Library => spoken::Layout::Library,
+                AudiobookLayout::Paperback => spoken::Layout::Paperback,
+                AudiobookLayout::OpenBook => spoken::Layout::OpenBook,
             },
             spoken::Kind::Podcast => match settings.now_playing.podcast {
                 PodcastLayout::Ticket => spoken::Layout::Ticket,
                 PodcastLayout::Listing => spoken::Layout::Listing,
+                PodcastLayout::OnAir => spoken::Layout::OnAir,
+                PodcastLayout::ArchiveTape => spoken::Layout::ArchiveTape,
             },
         };
         return Ok(spoken::render(&s, layout, profile, orientation, tone));
@@ -364,6 +377,13 @@ pub fn render(
         orientation,
         tone,
     ))
+}
+
+/// The date on the stamp of the library card: one week from `today`.
+fn due_date(today: jiff::civil::Date) -> String {
+    use jiff::ToSpan;
+    let due = today.checked_add(7.days()).unwrap_or(today);
+    due.strftime("%-d %b %Y").to_string().to_uppercase()
 }
 
 #[cfg(test)]
@@ -556,5 +576,11 @@ mod tests {
         off.now_playing.series_mode = false;
         let k = |i: MediaItem| key(&playing(i, vec![], None), &off);
         assert_ne!(k(ep("e1", "1", "1")), k(ep("e2", "1", "2")));
+    }
+
+    #[test]
+    fn the_due_date_is_one_week_later() {
+        assert_eq!(due_date(jiff::civil::date(2026, 12, 20)), "27 DEC 2026");
+        assert_eq!(due_date(jiff::civil::date(2026, 12, 28)), "4 JAN 2027");
     }
 }

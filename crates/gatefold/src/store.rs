@@ -141,6 +141,9 @@ pub enum Layout {
     CentreLabel,
     RisoPrint,
     Standard,
+    Cassette,
+    Mixtape,
+    TapeDeck,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -419,6 +422,9 @@ pub enum AudiobookLayout {
     #[default]
     Listing,
     Shelf,
+    Library,
+    Paperback,
+    OpenBook,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -427,6 +433,8 @@ pub enum PodcastLayout {
     #[default]
     Ticket,
     Listing,
+    OnAir,
+    ArchiveTape,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -452,12 +460,26 @@ impl Settings {
         match kind {
             K::Audiobook => {
                 np.audiobook = after(
-                    &[AudiobookLayout::Listing, AudiobookLayout::Shelf],
+                    &[
+                        AudiobookLayout::Listing,
+                        AudiobookLayout::Shelf,
+                        AudiobookLayout::Library,
+                        AudiobookLayout::Paperback,
+                        AudiobookLayout::OpenBook,
+                    ],
                     np.audiobook,
                 )
             }
             K::PodcastEpisode => {
-                np.podcast = after(&[PodcastLayout::Ticket, PodcastLayout::Listing], np.podcast)
+                np.podcast = after(
+                    &[
+                        PodcastLayout::Ticket,
+                        PodcastLayout::Listing,
+                        PodcastLayout::OnAir,
+                        PodcastLayout::ArchiveTape,
+                    ],
+                    np.podcast,
+                )
             }
             K::Movie | K::TvEpisode => {
                 np.video = after(
@@ -476,6 +498,9 @@ impl Settings {
                         Layout::CentreLabel,
                         Layout::RisoPrint,
                         Layout::Standard,
+                        Layout::Cassette,
+                        Layout::Mixtape,
+                        Layout::TapeDeck,
                     ],
                     self.layout,
                 )
@@ -862,12 +887,16 @@ mod tests {
         let mut s = Settings::default();
         s.next_layout(K::Track);
         assert_eq!(s.layout, Layout::CentreLabel);
-        for _ in 0..3 {
+        for _ in 0..6 {
             s.next_layout(K::Track);
         }
         assert_eq!(s.layout, Layout::TourBill);
         s.next_layout(K::TvEpisode);
         assert_eq!(s.now_playing.video, VideoLayout::OneSheet);
+        s.next_layout(K::Audiobook);
+        s.next_layout(K::Audiobook);
+        assert_eq!(s.now_playing.audiobook, AudiobookLayout::Library);
+        s.next_layout(K::Audiobook);
         s.next_layout(K::Audiobook);
         s.next_layout(K::Audiobook);
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);

@@ -13,7 +13,7 @@ type Patch = { [K in keyof Settings]?: Settings[K] extends object ? Partial<Sett
 
 const INTERVALS = [2, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440];
 
-/** Small drawings of the four now-playing layouts, in the panel inks. */
+/** Small drawings of the now-playing layouts for music, in the panel inks. */
 const LAYOUTS: { value: Layout; name: string; desc: string; art: string }[] = [
   {
     value: 'tour-bill',
@@ -39,6 +39,24 @@ const LAYOUTS: { value: Layout; name: string; desc: string; art: string }[] = [
     desc: 'The cover in the centre on a dark blur, with the title below.',
     art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#262a33"/><rect x="0" y="0" width="80" height="60" fill="#2747b3" opacity="0.25"/><rect x="25" y="6" width="30" height="30" fill="#e6c02a"/><rect x="28" y="9" width="24" height="24" fill="#c3312d" opacity="0.6"/><rect x="22" y="42" width="36" height="4" fill="#fff"/><rect x="28" y="49" width="24" height="2.5" fill="#fff" opacity="0.7"/></svg>`,
   },
+  {
+    value: 'cassette',
+    name: 'Cassette and case',
+    desc: 'The cover as the card in a clear cassette case, with the tape out beside it.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#c3312d"/><path d="M6 12 L30 7 V49 L6 54 Z" fill="#fff" stroke="#141414" stroke-width="1.2"/><path d="M10 15 L27 11.5 V33 L10 36 Z" fill="#2747b3"/><rect x="36" y="13" width="34" height="6" fill="#fff"/><rect x="36" y="22" width="22" height="3" fill="#fff"/><rect x="54" y="5" width="20" height="5" fill="#e6c02a"/><rect x="36" y="31" width="40" height="24" rx="2" fill="#141414"/><rect x="39" y="34" width="34" height="14" fill="#fff"/><rect x="46" y="39" width="20" height="6" rx="1" fill="#141414"/><circle cx="50" cy="42" r="2" fill="#c3312d"/><circle cx="62" cy="42" r="2" fill="#c3312d"/></svg>`,
+  },
+  {
+    value: 'mixtape',
+    name: 'Mixtape',
+    desc: 'A home-made tape: the cover, a yellow label, and the queue as the track list on ruled paper.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="8" y="4" width="64" height="7" fill="#141414"/><rect x="8" y="15" width="28" height="28" fill="#2747b3" stroke="#141414" stroke-width="1"/><rect x="42" y="15" width="30" height="12" rx="1.5" fill="#141414"/><rect x="44" y="17" width="26" height="8" fill="#e6c02a"/><rect x="42" y="24" width="30" height="19" fill="#fff" stroke="#141414" stroke-width="1"/><path d="M42 30 H72 M42 34 H72 M42 38 H72" stroke="#2747b3" stroke-width="0.6"/><path d="M48 24 V43" stroke="#c3312d" stroke-width="0.6"/><rect x="50" y="28" width="14" height="1.8" fill="#141414"/><rect x="50" y="32" width="11" height="1.8" fill="#141414"/><circle cx="69" cy="27" r="3.5" fill="none" stroke="#c3312d" stroke-width="1"/><rect x="62" y="40" width="12" height="5" fill="#2c7a41"/><rect x="8" y="47" width="30" height="3.5" fill="#141414"/><rect x="8" y="53" width="22" height="3.5" fill="#141414"/></svg>`,
+  },
+  {
+    value: 'tape-deck',
+    name: 'Tape deck',
+    desc: 'The tape behind the door of a deck. The lit key shows play or pause.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect x="5" y="9" width="30" height="30" fill="#e6c02a" stroke="#141414" stroke-width="1"/><rect x="5" y="5" width="16" height="4" fill="#c3312d"/><rect x="40" y="8" width="34" height="6" fill="#fff"/><rect x="40" y="17" width="22" height="3" fill="#fff"/><rect x="40" y="26" width="35" height="29" rx="1.5" fill="none" stroke="#fff" stroke-width="1"/><rect x="42.5" y="28.5" width="30" height="14" rx="1" fill="#fff" opacity="0.5"/><rect x="47" y="34" width="21" height="6" rx="1" fill="#141414"/><circle cx="52" cy="37" r="2" fill="#c3312d"/><circle cx="63" cy="37" r="2" fill="#c3312d"/><path d="M40 45 H75" stroke="#fff" stroke-width="1"/><rect x="43" y="48" width="5" height="4.5" fill="#141414"/><rect x="49.5" y="48" width="5" height="4.5" fill="#2c7a41"/><rect x="56" y="48" width="5" height="4.5" fill="#141414"/><rect x="62.5" y="48" width="5" height="4.5" fill="#141414"/><rect x="69" y="48" width="5" height="4.5" fill="#141414"/></svg>`,
+  },
 ];
 
 const LISTING_ART = (slab: string) =>
@@ -58,6 +76,24 @@ const AUDIOBOOK_LAYOUTS: { value: AudiobookLayout; name: string; desc: string; a
     desc: 'The book out of its shelf, with the title on its spine and its number in the series.',
     art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2c7a41"/><rect x="2" y="10" width="4" height="38" fill="#141414"/><rect x="7" y="12" width="4" height="36" fill="#141414"/><rect x="13" y="14" width="34" height="34" fill="#2747b3"/><rect x="49" y="4" width="8" height="44" fill="#fff" stroke="#141414" stroke-width="0.6"/><rect x="49" y="40" width="8" height="8" fill="#e6c02a"/><rect x="60" y="8" width="4" height="40" fill="#141414"/><rect x="65" y="12" width="4" height="36" fill="#141414"/><rect x="70" y="6" width="4" height="42" fill="#141414"/><rect y="48" width="80" height="2" fill="#141414"/><rect x="13" y="53" width="20" height="3" fill="#fff"/><rect x="56" y="53" width="18" height="2.5" fill="#fff"/></svg>`,
   },
+  {
+    value: 'library',
+    name: 'Library book',
+    desc: 'A library book with its card on the cover. The card has the credits and a due date stamp.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#e6c02a"/><path d="M12 19 L40 9 L62 38 L30 49 Z" fill="#2747b3" stroke="#141414" stroke-width="1"/><path d="M17 20 L38 12.5 L49 27 L28 35 Z" fill="#fff"/><path d="M12 19 L30 49 L29.5 54 L11.5 23 Z" fill="#2747b3" stroke="#141414" stroke-width="1"/><path d="M30 49 L62 38 L62 43 L29.5 54 Z" fill="#fff" stroke="#141414" stroke-width="1"/><path d="M44 16 L62 19 L58 42 L40 39 Z" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="46" y="20" width="12" height="3" fill="#141414" transform="rotate(9 46 20)"/><rect x="45" y="31" width="12" height="6" fill="none" stroke="#c3312d" stroke-width="1" transform="rotate(5 45 31)"/><rect x="4" y="3" width="20" height="5" fill="#fff" stroke="#2747b3" stroke-width="1"/><rect x="56" y="3" width="20" height="5" fill="#fff" stroke="#c3312d" stroke-width="1"/></svg>`,
+  },
+  {
+    value: 'paperback',
+    name: 'Paperback',
+    desc: 'A paperback with stickers on its cover, and the title and the credits large beside it.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><path d="M5 6 L9 4.5 L9 55.5 L5 53.5 Z" fill="#141414"/><path d="M9 4.5 L37 6 L37 52.5 L9 55.5 Z" fill="#2c7a41" stroke="#141414" stroke-width="1"/><rect x="25" y="9" width="10" height="6" fill="#fff" stroke="#c3312d" stroke-width="1" transform="rotate(-4 30 12)"/><circle cx="32" cy="32" r="4.5" fill="#c3312d"/><rect x="43" y="14" width="30" height="6" fill="#141414"/><rect x="43" y="23" width="22" height="6" fill="#141414"/><rect x="43" y="34" width="32" height="1.2" fill="#141414"/><rect x="43" y="38" width="18" height="3.5" fill="#141414"/><rect x="43" y="45" width="32" height="1.2" fill="#141414"/><rect x="43" y="49" width="20" height="3.5" fill="#141414"/><rect x="57" y="4" width="18" height="5" fill="#2747b3"/></svg>`,
+  },
+  {
+    value: 'open-book',
+    name: 'Open book',
+    desc: 'The book open at its title page, with a ribbon. The cover is a plate on the left page.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2c7a41"/><rect x="5" y="6" width="70" height="46" rx="1" fill="#141414"/><rect x="6.5" y="7.5" width="67" height="43" fill="#fff"/><rect x="11" y="12" width="24" height="34" fill="#2747b3" stroke="#141414" stroke-width="0.6"/><path d="M39.5 7.5 V50.5" stroke="#141414" stroke-width="0.8"/><path d="M41 5.5 H44.5 V56 L42.750 54 L41 56 Z" fill="#c3312d" stroke="#141414" stroke-width="0.6"/><rect x="51" y="14" width="18" height="1.5" fill="#141414"/><rect x="49" y="19" width="22" height="5" fill="#141414"/><rect x="52" y="26" width="16" height="5" fill="#141414"/><rect x="56" y="34" width="8" height="0.8" fill="#141414"/><rect x="50" y="38" width="20" height="2.5" fill="#141414"/></svg>`,
+  },
 ];
 
 const PODCAST_LAYOUTS: { value: PodcastLayout; name: string; desc: string; art: string }[] = [
@@ -72,6 +108,18 @@ const PODCAST_LAYOUTS: { value: PodcastLayout; name: string; desc: string; art: 
     name: 'Listing',
     desc: 'The same listing as for audiobooks: the show and the episode number, a large title, the publisher and the date.',
     art: LISTING_ART('#2747b3'),
+  },
+  {
+    value: 'on-air',
+    name: 'On air',
+    desc: 'A studio light box, a microphone and the show art in a frame. The light is on when the episode plays.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><path d="M5 6 H25 V16 H5 Z" fill="#c3312d" stroke="#141414" stroke-width="1"/><rect x="7.500" y="8.500" width="15" height="5" fill="#e6c02a"/><rect x="33" y="5" width="6" height="15" rx="3" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="32" y="13" width="8" height="2.500" fill="#c3312d"/><path d="M36 20 V25 M31 25.500 H41" stroke="#141414" stroke-width="1.500"/><rect x="47" y="4" width="28" height="28" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="50" y="7" width="22" height="22" fill="#2c7a41"/><rect x="5" y="34" width="24" height="2" fill="#fff"/><rect x="5" y="39" width="62" height="8" fill="#fff"/><rect x="5" y="51" width="34" height="2.500" fill="#fff"/></svg>`,
+  },
+  {
+    value: 'archive-tape',
+    name: 'Archive tape',
+    desc: 'An open-reel tape and its box. A typed label on the box shows the show, the title, the number, the date and the publisher.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="4" y="3" width="72" height="8" fill="#141414"/><rect x="2" y="14" width="76" height="44" fill="#2747b3" stroke="#141414" stroke-width="1"/><circle cx="24" cy="37" r="18" fill="#fff" stroke="#c3312d" stroke-width="1.500"/><circle cx="24" cy="37" r="12" fill="none" stroke="#141414" stroke-width="5" stroke-dasharray="17 8.130"/><circle cx="24" cy="37" r="5" fill="#fff" stroke="#141414" stroke-width="1.500"/><circle cx="24" cy="37" r="1.500" fill="#141414"/><rect x="38" y="19" width="36" height="36" fill="#e6c02a" stroke="#141414" stroke-width="1"/><rect x="48" y="22" width="16" height="16" fill="#2c7a41" stroke="#141414" stroke-width="0.600"/><rect x="42" y="41" width="28" height="11" fill="#fff" stroke="#141414" stroke-width="0.600"/><path d="M44 44.500 H68 M44 48 H68" stroke="#2747b3" stroke-width="0.800"/></svg>`,
   },
 ];
 
