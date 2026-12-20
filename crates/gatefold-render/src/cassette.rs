@@ -1151,7 +1151,7 @@ pub(crate) fn mixtape(d: &mut Draw, scene: &Scene) {
 
 // ------------------------------------------------------------------ Tape deck
 
-/// A transport key symbol, centred in `r`.
+/// A transport key.
 #[derive(Clone, Copy, PartialEq)]
 enum Key {
     Rewind,
@@ -1161,10 +1161,23 @@ enum Key {
     Stop,
 }
 
+impl Key {
+    fn label(self) -> &'static str {
+        match self {
+            Key::Rewind => "REWIND",
+            Key::Play => "PLAY",
+            Key::Pause => "PAUSE",
+            Key::Forward => "FORWARD",
+            Key::Stop => "STOP",
+        }
+    }
+}
+
+/// The symbol of a key, centred in `r`.
 fn key_symbol(d: &mut Draw, k: Key, r: Rect, c: Colour) {
     let cx = r.x as f32 + r.w as f32 / 2.0;
     let cy = r.y as f32 + r.h as f32 / 2.0;
-    let s = (r.h as f32 * 0.36).min(r.w as f32 * 0.28);
+    let s = (r.h as f32 * 0.4).min(r.w as f32 * 0.28);
     let tri = |d: &mut Draw, x: f32, right: bool| {
         let (tip, back) = if right {
             (x + s * 0.5, x - s * 0.5)
@@ -1210,203 +1223,263 @@ fn key_symbol(d: &mut Draw, k: Key, r: Rect, c: Colour) {
     }
 }
 
-/// The front of a hi-fi deck in `r`: the service and the state on the top
-/// rail, the tape in the door and the transport keys.
-fn deck(d: &mut Draw, scene: &Scene, r: Rect) {
-    shapes::round_rect(&mut d.canvas, r, 24.0, INK);
-    shapes::moulded_edge(&mut d.canvas, r, 24.0, 6);
-    let inset = 40;
-    let s = small();
-    let rail_base = r.y as f32 + 34.0 + s.cap_height();
-    let (ss, svc) = fit_line(s, &caps(&scene.service), r.w as f32 * 0.45, 30.0);
-    d.line(
-        ss,
-        &svc,
-        r.x + inset,
-        r.w as i32 / 2,
-        rail_base,
-        Align::Left,
-        PAPER,
+/// The front of the deck in `r`, traced from the approved mockup: an
+/// outline on the ground, a glass door with the tape behind it, and the
+/// transport keys with their names. The key that is down tells the state.
+fn deck(d: &mut Draw, scene: &Scene, r: Rect, ground: Colour) {
+    let edge = if ground == INK { PAPER } else { INK };
+    let fg = text_on(ground);
+    // One unit: a pixel of the mockup deck at its traced size.
+    let u = r.w as f32 / 717.0;
+    let at = |x: f32, y: f32| (r.x + (x * u) as i32, r.y + (y * u) as i32);
+    let rect = |x: f32, y: f32, w: f32, h: f32| {
+        let (px, py) = at(x, y);
+        Rect::new(px, py, (w * u) as u32, (h * u) as u32)
+    };
+    shapes::round_ring(&mut d.canvas, r, 14.0 * u, 4, edge);
+    let (_, div_y) = at(0.0, 296.0);
+    d.canvas.fill(Rect::new(r.x, div_y, r.w, 4), edge);
+
+    // The door: glass over the ground, with the light on it.
+    let door = rect(35.0, 24.0, 652.0, 248.0);
+    let rad = 12.0 * u;
+    for y in door.y..door.bottom() {
+        for x in door.x..door.right() {
+            if !shapes::in_round_rect(x, y, door, rad) {
+                continue;
+            }
+            // Bands of light go up to the right.
+            let t = ((x - door.x) as f32 + (y - door.y) as f32 * 0.75) / u;
+            let band = t.rem_euclid(150.0);
+            let lit = (20.0..34.0).contains(&band) || (62.0..92.0).contains(&band);
+            d.canvas
+                .set(x, y, if lit { PAPER } else { clear_over(x, y, ground) });
+        }
+    }
+    shapes::round_ring(&mut d.canvas, door, rad, 4, edge);
+    // The label of the tape: the title and the artist over a thin rule.
+    let strip = rect(53.0, 40.0, 614.0, 66.0);
+    shapes::round_rect(&mut d.canvas, strip, 6.0 * u, PAPER);
+    let line = match clean(&scene.now.artist) {
+        Some(a) => format!("{} · {a}", caps(&scene.now.title)),
+        None => caps(&scene.now.title),
+    };
+    let (s, line) = fit_line(
+        Style::new(Font::Bold, (30.0 * u).max(28.0)),
+        &line,
+        strip.w as f32 - 40.0 * u,
+        28.0,
     );
-    let st = state(scene);
-    let sw = shape(s, st).width as i32;
-    let sx = r.right() - inset - sw;
-    d.line(s, st, sx, sw + 4, rail_base, Align::Left, PAPER);
+    let base = strip.y as f32 + (strip.h as f32 + s.cap_height()) / 2.0 - 4.0 * u;
+    d.line(s, &line, strip.x, strip.w as i32, base, Align::Centre, INK);
+    let rule_w = (shape(s, &line).width + 80.0 * u).min(strip.w as f32 - 20.0);
+    d.canvas.fill(
+        Rect::new(
+            strip.x + ((strip.w as f32 - rule_w) / 2.0) as i32,
+            (base + 10.0 * u) as i32,
+            rule_w as u32,
+            2,
+        ),
+        INK,
+    );
+    // The tape: a black body, two red reels and the light between the
+    // two packs.
+    let body = rect(123.0, 118.0, 461.0, 88.0);
+    let (lx, cy) = at(209.0, 162.0);
+    let (rx, _) = at(467.0, 162.0);
+    let reels = [lx as f32, rx as f32];
+    let cyf = cy as f32;
+    let pack = (rx - lx) as f32 / 2.0 - 14.0 * u;
+    let mid = (lx + rx) as f32 / 2.0;
+    for y in body.y..body.bottom() {
+        for x in body.x..body.right() {
+            if !shapes::in_round_rect(x, y, body, 10.0 * u) {
+                continue;
+            }
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let on_pack = reels.iter().any(|&hx| {
+                let (dx, dy) = (px - hx, py - cyf);
+                dx * dx + dy * dy <= pack * pack
+            });
+            let gap = !on_pack && (px - mid).abs() < 40.0 * u;
+            d.canvas.set(x, y, if gap { PAPER } else { INK });
+        }
+    }
+    for hx in reels {
+        d.canvas.disc(hx, cyf, 40.0 * u, Colour::Red);
+        d.canvas.ring(hx, cyf, 25.0 * u, 31.0 * u, INK);
+        d.canvas.disc(hx, cyf, 20.0 * u, PAPER);
+        d.canvas.disc(hx, cyf, 8.0 * u, INK);
+        for k in 0..6 {
+            let a = k as f32 * TAU / 6.0;
+            d.canvas.disc(
+                hx + a.cos() * 14.5 * u,
+                cyf + a.sin() * 14.5 * u,
+                3.2 * u,
+                INK,
+            );
+        }
+    }
+
+    // The keys, with their names over them. A key that is down is green
+    // (yellow for PAUSE) and sits lower.
+    let keys = [Key::Rewind, Key::Play, Key::Pause, Key::Forward, Key::Stop];
+    let down = if scene.paused { Key::Pause } else { Key::Play };
     let lamp = if scene.paused {
         Colour::Yellow
     } else {
         Colour::Green
     };
-    d.canvas.disc(
-        sx as f32 - 26.0,
-        rail_base - s.cap_height() / 2.0,
-        11.0,
-        lamp,
-    );
-
-    // The keys at the foot.
-    let key_h = 112;
-    let keys_y = r.bottom() - 36 - key_h;
-    // The door: the tape behind clear plastic.
-    let door_top = (rail_base + 30.0) as i32;
-    let door_h = keys_y - 30 - door_top;
-    let tape_w = (((door_h - 56) as f32 / TAPE_SHAPE) as i32).min(r.w as i32 - 2 * inset - 56);
-    let door_w = tape_w + 56;
-    let door = Rect::new(
-        r.x + (r.w as i32 - door_w) / 2,
-        door_top,
-        door_w as u32,
-        door_h as u32,
-    );
-    shapes::moulded_edge(&mut d.canvas, door, 14.0, 6);
-    let tape_h = (tape_w as f32 * TAPE_SHAPE) as i32;
-    let label = TapeLabel {
-        top: scene.now.title.clone(),
-        foot: clean(&scene.now.artist),
-        paper: PAPER,
-        pen: INK,
-        through: Colour::Red,
-        strip: false,
-        accent: None,
-        sides: true,
-    };
-    cassette(
-        d,
-        door.x + 28,
-        door.y + (door_h - tape_h) / 2,
-        tape_w,
-        &label,
-    );
-    // The glass catches the light at the top corners of the door.
-    for (k, len) in [(0, 70), (22, 40)] {
-        for i in 0..len {
-            let (gx, gy) = (door.right() - 22 - k - i, door.y + 12 + i);
-            if gx > door.x {
-                d.canvas.fill(Rect::new(gx, gy, 4, 2), PAPER);
-            }
-        }
-    }
-
-    let keys = [Key::Rewind, Key::Play, Key::Pause, Key::Forward, Key::Stop];
-    let down = if scene.paused { Key::Pause } else { Key::Play };
-    let gap = 16;
-    let row_w = r.w as i32 - 2 * inset;
-    let kw = (row_w - gap * (keys.len() as i32 - 1)) / keys.len() as i32;
+    let name = display((28.0 * u).max(28.0)).tracked(0.04);
+    let (kw, kh, pitch) = (112.0, 84.0, 131.0);
     for (i, &k) in keys.iter().enumerate() {
-        let kx = r.x + inset + i as i32 * (kw + gap);
-        let pressed = k == down;
-        // A key that is down sits lower and shows its colour.
-        let drop = if pressed { 12 } else { 0 };
-        let key = Rect::new(kx, keys_y + drop, kw as u32, (key_h - drop) as u32);
-        let face = if pressed { lamp } else { PAPER };
-        shapes::round_rect(&mut d.canvas, key, 10.0, face);
-        if !pressed {
-            // The front edge of a key that is up.
-            d.canvas.fill(
-                Rect::new(kx + 6, key.bottom() - 10, (kw - 12) as u32, 4),
-                INK,
-            );
-        }
-        key_symbol(
-            d,
-            k,
-            Rect::new(kx, keys_y + drop, kw as u32, (key_h - drop - 10) as u32),
-            INK,
+        let kx = 38.0 + i as f32 * pitch;
+        let (nx, ny) = at(kx, 310.0);
+        d.line(
+            name,
+            k.label(),
+            nx,
+            (kw * u) as i32,
+            ny as f32 + name.cap_height(),
+            Align::Centre,
+            fg,
         );
+        let key = rect(kx, 346.0, kw, kh);
+        if k == down {
+            let key = Rect::new(key.x - 4, key.y + 6, key.w + 8, key.h + 4);
+            shapes::round_rect(&mut d.canvas, key, 12.0 * u, INK);
+            shapes::round_rect(&mut d.canvas, key.grow(-5), 9.0 * u, lamp);
+            shapes::round_ring(&mut d.canvas, key.grow(-12), 6.0 * u, 3, INK);
+            key_symbol(d, k, key, INK);
+        } else {
+            shapes::round_rect(&mut d.canvas, key, 12.0 * u, INK);
+            shapes::round_ring(&mut d.canvas, key.grow(-7), 8.0 * u, 3, PAPER);
+            key_symbol(d, k, key, PAPER);
+        }
     }
 }
 
-/// The cover, the title and the front of a hi-fi deck with the tape in it.
+/// The service as an outlined rubber stamp, turned a little. `c` is its
+/// centre.
+fn outline_stamp(d: &mut Draw, text: &str, c: (f32, f32), ink: Colour, max_w: f32) {
+    let (s, text) = fit_line(display(44.0).tracked(0.14), text, max_w - 60.0, 40.0);
+    let run = shape(s, &text);
+    let tw = run.width - s.px * s.tracking;
+    let (w, h) = (tw as u32 + 56, s.cap_height() as u32 + 48);
+    let mut f = flat(d, w, h);
+    f.canvas.outline(Rect::new(0, 0, w, h), 6, INK);
+    f.canvas.outline(Rect::new(10, 10, w - 20, h - 20), 2, INK);
+    run.draw(&mut f.canvas, 28.0, (h as f32 + s.cap_height()) / 2.0, INK);
+    let face = Face::new(turned(c, w as f32, h as f32, 10.0), w as f32, h as f32);
+    let r = face.bounds();
+    for y in r.y..r.bottom() {
+        for x in r.x..r.right() {
+            if let Some((fu, fv)) = face.uv(x, y)
+                && f.canvas.get(fu as i32, fv as i32) == Some(INK.code())
+            {
+                d.canvas.set(x, y, ink);
+            }
+        }
+    }
+}
+
+/// The tape deck of the approved mockup: the cover with the state on a
+/// tab, the title and the credits, the front of a deck with the tape
+/// behind its glass door, and the service on a stamp.
 pub(crate) fn tape_deck(d: &mut Draw, scene: &Scene) {
     let ground = cover_ink(scene, Colour::Blue);
     let fg = text_on(ground);
     let (w, h) = (d.w(), d.h());
     d.canvas.fill(Rect::new(0, 0, w as u32, h as u32), ground);
-    let m = 60;
-    let typeset = clean(&scene.now.album).unwrap_or_else(|| scene.now.title.clone());
-    let (cover, title, info, deck_r) = if d.portrait {
-        let cover = Rect::new(m, m, 520, 520);
-        let title = Rect::new(
-            cover.right() + 50,
-            m,
-            (w - m - cover.right() - 50) as u32,
-            520,
-        );
-        let info = Rect::new(m, cover.bottom() + 40, (w - 2 * m) as u32, 200);
-        let deck_y = info.bottom() + 30;
+    // The places come from the mockup (1200 × 896, here × 4/3).
+    let (cover, text, deck_r, stamp_c) = if d.portrait {
         (
-            cover,
-            title,
-            info,
-            Rect::new(m, deck_y, (w - 2 * m) as u32, (h - m - deck_y) as u32),
+            Rect::new(60, 120, 520, 520),
+            Rect::new(620, 130, 520, 510),
+            Rect::new(60, 740, 1080, 687),
+            (990.0, 1512.0),
         )
     } else {
-        let cover = Rect::new(m, m, 620, 620);
-        let col_x = cover.right() + 60;
-        let title = Rect::new(col_x, m, (w - m - col_x) as u32, 330);
-        let info = Rect::new(
-            m,
-            cover.bottom() + 40,
-            620,
-            (h - m - cover.bottom() - 40) as u32,
-        );
-        let deck_y = title.bottom() + 30;
         (
-            cover,
-            title,
-            info,
-            Rect::new(
-                col_x,
-                deck_y,
-                (w - m - col_x) as u32,
-                (h - m - deck_y) as u32,
-            ),
+            Rect::new(80, 153, 667, 667),
+            Rect::new(800, 160, 720, 380),
+            Rect::new(800, 571, 717, 456),
+            (1440.0, 1112.0),
         )
     };
-    d.art_or_title(scene.art.as_ref(), cover, INK, &typeset);
+
+    // The state on a tab at the top left of the cover.
+    let tab_ink = if ground == Colour::Red {
+        Colour::Yellow
+    } else {
+        Colour::Red
+    };
+    let s = small();
+    let st = state(scene);
+    let tw = (shape(s, st).width - s.px * s.tracking) as i32 + 36;
+    let tab = Rect::new(cover.x, cover.y - 50, tw as u32, 62);
+    shapes::round_rect(&mut d.canvas, tab, 10.0, tab_ink);
+    d.line(
+        s,
+        st,
+        tab.x + 18,
+        tw,
+        tab.y as f32 + (50.0 + s.cap_height()) / 2.0,
+        Align::Left,
+        INK,
+    );
+    let typeset = clean(&scene.now.album).unwrap_or_else(|| scene.now.title.clone());
+    let plain = if ground == INK { Colour::Red } else { INK };
+    d.art_or_title(scene.art.as_ref(), cover, plain, &typeset);
+    d.canvas.outline(cover, 5, INK);
+
+    // The title, then the artist, the album and the next track.
+    let lines: [(Option<String>, Style, f32); 3] = [
+        (clean(&scene.now.artist), Style::new(Font::Bold, 70.0), 34.0),
+        (
+            clean(&scene.now.album).map(|a| caps(&a)),
+            display(74.0),
+            24.0,
+        ),
+        (
+            scene
+                .next
+                .as_ref()
+                .map(|n| format!("NEXT TRACK: {}", caps(&n.title))),
+            display(60.0),
+            46.0,
+        ),
+    ];
+    let under: f32 = lines
+        .iter()
+        .filter(|l| l.0.is_some())
+        .map(|l| l.2 + l.1.cap_height())
+        .sum();
     let tf = fit_box(
-        display(if d.portrait { 130.0 } else { 140.0 }),
+        display(if d.portrait { 120.0 } else { 132.0 }),
         &caps(&scene.now.title),
-        title.w as f32,
-        title.h as f32,
-        if d.portrait { 4 } else { 3 },
+        text.w as f32,
+        text.h as f32 - under,
+        if d.portrait { 4 } else { 2 },
         0.9,
         52.0,
     );
-    d.lines(
+    let mut base = d.lines(
         &tf,
-        title.x,
-        title.w as i32,
-        title.y as f32,
+        text.x,
+        text.w as i32,
+        text.y as f32,
         0.9,
         Align::Left,
         fg,
     );
-
-    let mut base = info.y as f32;
-    let lines: [(Option<String>, Style); 3] = [
-        (clean(&scene.now.artist), Style::new(Font::Bold, 60.0)),
-        (
-            clean(&scene.now.album).map(|a| caps(&a)),
-            Style::new(Font::Bold, 40.0).tracked(0.06),
-        ),
-        (
-            scene.next.as_ref().map(|n| format!("NEXT · {}", n.title)),
-            Style::new(Font::Bold, 36.0),
-        ),
-    ];
-    for (i, (line, style)) in lines.into_iter().enumerate() {
+    for (line, style, gap) in lines {
         let Some(line) = line else { continue };
-        let (s, t) = fit_line(style, &line, info.w as f32, 30.0);
-        base += if i == 0 {
-            s.cap_height()
-        } else {
-            24.0 + s.cap_height()
-        };
-        if base > info.bottom() as f32 {
-            break;
-        }
-        d.line(s, &t, info.x, info.w as i32, base, Align::Left, fg);
+        let (s, t) = fit_line(style, &line, text.w as f32, 34.0);
+        base += gap + style.cap_height();
+        d.line(s, &t, text.x, text.w as i32, base, Align::Left, fg);
     }
-    deck(d, scene, deck_r);
+
+    deck(d, scene, deck_r, ground);
+    outline_stamp(d, &caps(&scene.service), stamp_c, fg, 420.0);
 }
