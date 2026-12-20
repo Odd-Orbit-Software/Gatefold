@@ -1,10 +1,10 @@
-# Plan: six new now-playing layouts
+# Plan: eight new now-playing layouts
 
-Status: complete. The three music layouts are in version 1.3.0. The three
-audiobook layouts are in version 1.4.0. The owner approved each layout
-from its renders.
+Status: the three music layouts are in version 1.3.0. The three audiobook
+layouts are in version 1.4.0. The owner approved each of these layouts
+from its renders. The two podcast layouts are not started.
 
-The design references are the six mockups in
+The design references are the eight mockups in
 [mockups/themes](mockups/themes/README.md). Keep them unchanged.
 
 ## The layouts
@@ -17,11 +17,13 @@ The design references are the six mockups in
 | Audiobook | `library` | Library book | `audiobook-library.png` |
 | Audiobook | `paperback` | Paperback | `audiobook-paperback.png` |
 | Audiobook | `open-book` | Open book | `audiobook-open-book.png` |
+| Podcast | `on-air` | On air | `podcast-on-air.png` |
+| Podcast | `archive-tape` | Archive tape | `podcast-archive-tape.png` |
 
 Each layout has a landscape and a portrait version. The current layouts
 do not change. The defaults do not change.
 
-## Rules for all six
+## Rules for all the layouts
 
 - No bar along the bottom. The state is NOW PLAYING, NOW LISTENING or
   PAUSED. The state and the service name are on a sticker, a stamp, a
@@ -104,6 +106,22 @@ The code is in `crates/gatefold-render/src/book.rs`.
   on a red ground. A label at the bottom right has the state and the
   service.
 
+## The podcast layouts
+
+The owner selected these two from six mockups on 2026-12-20.
+
+- **On air.** A light box with the words ON AIR, a broadcast microphone
+  and the show art in a frame. Under them are the show, the title of the
+  episode in large capitals, and the episode number and the date. The
+  light box is lit when the episode plays and dark during a pause.
+- **Archive tape.** An open-reel spool and its box. A typed label on the
+  box shows the programme, the title, the number, the date and the
+  producer. The show art is on the box. The title is in large capitals
+  across the top. The box in the mockup is brown card, which is not a
+  panel ink: the layout uses a panel ink.
+
+A row or a line has no text when the service does not give its data.
+
 ## Shared drawings
 
 - A compact cassette, label side up (`cassette()` in `cassette.rs`): the
@@ -124,6 +142,9 @@ The code is in `crates/gatefold-render/src/book.rs`.
 4. Done: the settings, the button cycle, the web UI cards and the API for
    the audiobook layouts.
 5. Done: the handbook, `docs/usage/now-playing.md`, and its images.
+
+6. On air, then Archive tape. Show each render to the owner. Then the
+   settings, the web UI cards, the API and the handbook for these two.
 
 The owner worked on each layout in detail and does not want an impeccable
 finish review of them. The test on the panel is not done.

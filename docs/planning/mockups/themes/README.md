@@ -1,13 +1,14 @@
 # Theme mockups
 
-These six mockups are the approved design references for the new
-now-playing layouts: three for audiobooks and three cassette layouts for
-music. The owner approved all six on 2026-12-20. Keep them unchanged.
+These eight mockups are the approved design references for the new
+now-playing layouts: three for audiobooks, three cassette layouts for
+music and two for podcasts. The owner approved the first six and selected
+the two podcast mockups on 2026-12-20. Keep them unchanged.
 
 - Origin: AI-generated with Google Gemini, model `gemini-3-pro-image`,
   aspect ratio 4:3, 1200 × 896 px, on 2026-12-20.
-- Content: fictional. The book, the album, the people and the cover art
-  are synthetic. No real person, photo or account.
+- Content: fictional. The book, the album, the podcast, the people and
+  the cover art are synthetic. No real person, photo or account.
 - The files in this folder have no bottom bar. The files in `with-bar/`
   are the first run, which had a black bar along the bottom. The owner
   asked for designs without the bar.
@@ -26,6 +27,8 @@ Gatefold fonts. Read [the plan](../../new-themes.md).
 | `music-cassette-case.png` | Cassette and case |
 | `music-mixtape.png` | Mixtape |
 | `music-tape-deck.png` | Tape deck |
+| `podcast-on-air.png` | On air |
+| `podcast-archive-tape.png` | Archive tape |
 
 ## Prompts
 
@@ -79,4 +82,16 @@ Music theme "Mixtape". The track: NEON AFTER RAIN by The Night Trams, from the a
 
 ```text
 Music theme "Tape deck". The track: NEON AFTER RAIN by The Night Trams, from the album CITY LIGHTS. Next track: Last Bus Home. The album cover art is a rainy city street at night with neon signs and umbrellas. Show the front of an unbranded hi-fi cassette deck as a flat graphic: a tape door with a window, the cassette inside with its label reading NEON AFTER RAIN · The Night Trams, the two reels visible, a row of chunky transport keys under it (rewind, play, fast forward, stop) with the play key pressed down, and a small tape counter reading 017. The album cover is at the left of the deck as a square. The track title NEON AFTER RAIN is very large above the deck. Show the state NOW PLAYING and the service SPOTIFY small, where they suit the design. The ground is blue.
+```
+
+### On air
+
+```text
+Podcast theme "On air". The episode: MARKETS AT DAWN, episode 48 of the podcast THE SATURDAY STALL, from CORNER RADIO, released 12 December 2026. The show's square cover art is a market stall with crates of fruit under a striped awning at sunrise. Show a radio studio as a flat graphic: a wall light box sign reading ON AIR, lit in red, and a large classic broadcast microphone on a desk stand seen from the front. The show's cover art hangs beside it as a square framed picture. The episode title MARKETS AT DAWN is very large in condensed capitals, with THE SATURDAY STALL above it and EPISODE 48 · 12 DECEMBER 2026 under it. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, where they suit the design. The ground is blue.
+```
+
+### Archive tape
+
+```text
+Podcast theme "Archive tape". The episode: MARKETS AT DAWN, episode 48 of the podcast THE SATURDAY STALL, from CORNER RADIO, released 12 December 2026. The show's square cover art is a market stall with crates of fruit under a striped awning at sunrise. Show a reel-to-reel tape archive as a flat graphic, seen straight on: at the left, an open-reel tape spool with three round holes and tape wound on it; at the right, its square cardboard tape box with a typed archive label of ruled lines reading PROGRAMME: THE SATURDAY STALL, TITLE: MARKETS AT DAWN, No: 48, DATE: 12 DECEMBER 2026, PRODUCER: CORNER RADIO. The show's cover art is glued to the box as a square picture. The episode title MARKETS AT DAWN is very large in condensed capitals across the top. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, where they suit the design. The ground is blue.
 ```
