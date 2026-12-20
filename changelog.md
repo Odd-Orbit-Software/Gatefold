@@ -56,7 +56,8 @@ Desktop:
 Not done:
 
 - No check on the Pi or on the panel.
-- No impeccable finish review of the new layouts or of the new cards.
+- No impeccable finish review. The owner reviewed each layout in detail
+  and does not want one for these layouts.
 
 ## 1.2.0
 
