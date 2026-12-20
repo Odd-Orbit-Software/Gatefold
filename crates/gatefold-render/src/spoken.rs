@@ -241,6 +241,39 @@ impl Draw<'_> {
         self.spine_run(style, &text, x, y, len, thick, c);
     }
 
+    /// One line of capitals that is made taller: the line fills `w`, and
+    /// the capitals go from `top` down `cap` px. The letters become narrow
+    /// for their height, as on a poster.
+    pub(crate) fn tall_line(
+        &mut self,
+        style: Style,
+        text: &str,
+        x: i32,
+        w: i32,
+        top: i32,
+        cap: i32,
+        c: Colour,
+    ) {
+        let (style, text) = fit_line(style, text, w as f32, 60.0);
+        let run = shape(style, &text);
+        let h = style.cap_height().ceil().max(1.0) as i32;
+        let mut strip = Canvas::new(w.max(1) as u32, h as u32 + 8, Colour::White);
+        run.draw(
+            &mut strip,
+            (w as f32 - run.width) / 2.0,
+            h as f32,
+            Colour::Black,
+        );
+        for v in 0..cap {
+            let sv = v * h / cap.max(1);
+            for u in 0..w {
+                if strip.get(u, sv) == Some(Colour::Black.code()) {
+                    self.canvas.set(x + u, top + v, c);
+                }
+            }
+        }
+    }
+
     /// As `spine_text`, but the text keeps its size. Text that is too long
     /// is cut at `len`.
     #[allow(clippy::too_many_arguments)]
@@ -436,7 +469,7 @@ const SPINE_INKS: [Colour; 6] = [
     Colour::Blue,
 ];
 /// The height of each spine as a part of the tallest spine.
-const SPINE_HEIGHTS: [f32; 6] = [0.93, 1.0, 0.96, 0.92, 0.98, 0.91];
+const SPINE_HEIGHTS: [f32; 6] = [0.91, 1.0, 0.94, 0.9, 0.93, 0.91];
 /// The bands of each spine: none, one thick band or two thin bands.
 const SPINE_BANDS: [u8; 6] = [0, 2, 0, 1, 1, 2];
 /// The thickness of the black outline of a book.
@@ -538,8 +571,8 @@ fn spine(d: &mut Draw, r: Rect, i: usize, book: Option<&Neighbour>) {
         let y = top + (len - w).max(0) / 2;
         d.spine_run(st, t, x, y, len, thick, fg);
     };
-    if shape(small, &title).width <= len as f32 {
-        let (st, t) = fit_line(big, &title, len as f32, 48.0);
+    if shape(big.with_px(40.0), &title).width <= len as f32 {
+        let (st, t) = fit_line(big, &title, len as f32, 40.0);
         down(st, &t, x, thick);
     } else {
         // A long title takes two lines. The first line is at the right.
@@ -701,13 +734,13 @@ fn shelf(d: &mut Draw, s: &Spoken) {
         Plan {
             m: 60,
             labels: 64.0,
-            board: Rect::new(40, 1432, 1120, 37),
-            ends: vec![Rect::new(50, 1020, 40, 432)],
+            board: Rect::new(40, 1480, 1120, 37),
+            ends: vec![Rect::new(50, 1068, 40, 432)],
             x: 96,
-            tallest: 840,
+            tallest: 780,
             count: 4,
             spine_w: 128,
-            book: Rect::new(580, 600, 570, 916),
+            book: Rect::new(580, 680, 570, 870),
         }
     } else {
         Plan {
@@ -716,10 +749,10 @@ fn shelf(d: &mut Draw, s: &Spoken) {
             board: Rect::new(47, 1053, 1509, 37),
             ends: vec![Rect::new(100, 643, 40, 430), Rect::new(1463, 643, 40, 430)],
             x: 148,
-            tallest: 800,
+            tallest: 706,
             count: 6,
-            spine_w: 131,
-            book: Rect::new(890, 238, 560, 905),
+            spine_w: 136,
+            book: Rect::new(923, 296, 527, 847),
         }
     };
     let full = d.w() - 2 * p.m;
@@ -728,24 +761,22 @@ fn shelf(d: &mut Draw, s: &Spoken) {
     d.line(st, &t, p.m, full, p.labels, Align::Right, fg);
 
     // The headline is behind the books: its lower part is hidden.
-    let top = p.labels + 28.0;
+    let top = p.labels as i32 + 28;
     if d.portrait {
-        let (st, _) = fit_line(headline, "OFF THE", full as f32, 100.0);
-        let cap = st.cap_height();
-        d.line(st, "OFF THE", p.m, full, top + cap, Align::Left, INK);
-        d.line(
-            st,
-            "SHELF",
-            p.m,
-            full,
-            top + 2.0 * cap + 36.0,
-            Align::Left,
+        d.tall_line(headline, "OFF THE", p.m, full, top, 312, INK);
+        let (st, _) = fit_line(headline, "OFF THE", full as f32, 60.0);
+        let w = shape(st, "SHELF").width as i32 + 4;
+        d.tall_line(st, "SHELF", p.m, w, top + 312 + 36, 312, INK);
+    } else {
+        d.tall_line(
+            headline,
+            "OFF THE SHELF",
+            p.m - 16,
+            full + 32,
+            top,
+            290,
             INK,
         );
-    } else {
-        let (st, t) = fit_line(headline, "OFF THE SHELF", (full + 40) as f32, 100.0);
-        let base = top + 10.0 + st.cap_height();
-        d.line(st, &t, p.m - 20, full + 40, base, Align::Centre, INK);
     }
 
     for e in &p.ends {
