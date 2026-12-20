@@ -40,6 +40,7 @@ pub enum Layout {
     Library,
     Paperback,
     OpenBook,
+    OnAir,
 }
 
 /// One audiobook or episode, as the scenes show it. Each `Option` is a value
@@ -92,6 +93,7 @@ pub fn render(
         (Layout::Library, Kind::Audiobook) => crate::book::library(&mut d, s),
         (Layout::Paperback, Kind::Audiobook) => crate::book::paperback(&mut d, s),
         (Layout::OpenBook, Kind::Audiobook) => crate::book::open_book(&mut d, s),
+        (Layout::OnAir, Kind::Podcast) => crate::broadcast::on_air(&mut d, s),
         _ => listing(&mut d, s),
     }
     d.canvas.into_frame(orientation)
@@ -130,7 +132,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// (day, month name, year) from YYYY-MM-DD.
-fn date(s: &Spoken) -> Option<(u32, &'static str, String)> {
+pub(crate) fn date(s: &Spoken) -> Option<(u32, &'static str, String)> {
     let p = clean(&s.published)?;
     let mut it = p.split('-');
     let y = it.next()?.to_string();
@@ -811,6 +813,7 @@ mod tests {
                 Layout::Library,
                 Layout::Paperback,
                 Layout::OpenBook,
+                Layout::OnAir,
             ] {
                 for o in [Orientation::Landscape, Orientation::Portrait] {
                     let mut s = spoken(kind);

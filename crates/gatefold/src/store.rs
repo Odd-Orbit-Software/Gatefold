@@ -433,6 +433,7 @@ pub enum PodcastLayout {
     #[default]
     Ticket,
     Listing,
+    OnAir,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -469,7 +470,14 @@ impl Settings {
                 )
             }
             K::PodcastEpisode => {
-                np.podcast = after(&[PodcastLayout::Ticket, PodcastLayout::Listing], np.podcast)
+                np.podcast = after(
+                    &[
+                        PodcastLayout::Ticket,
+                        PodcastLayout::Listing,
+                        PodcastLayout::OnAir,
+                    ],
+                    np.podcast,
+                )
             }
             K::Movie | K::TvEpisode => {
                 np.video = after(

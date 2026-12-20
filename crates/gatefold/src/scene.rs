@@ -338,6 +338,7 @@ pub fn render(
             spoken::Kind::Podcast => match settings.now_playing.podcast {
                 PodcastLayout::Ticket => spoken::Layout::Ticket,
                 PodcastLayout::Listing => spoken::Layout::Listing,
+                PodcastLayout::OnAir => spoken::Layout::OnAir,
             },
         };
         return Ok(spoken::render(&s, layout, profile, orientation, tone));

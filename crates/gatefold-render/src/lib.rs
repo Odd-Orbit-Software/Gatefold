@@ -13,6 +13,7 @@
 
 pub mod address;
 pub mod book;
+pub mod broadcast;
 pub mod canvas;
 pub mod cassette;
 pub mod decode;
