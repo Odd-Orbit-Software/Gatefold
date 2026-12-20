@@ -543,6 +543,18 @@ fn centre_label(d: &mut Draw, scene: &Scene) {
         sleeve.y as f32 + side as f32 / 2.0,
         345.0,
     );
+    // The two rules go behind the record. They are there with no text too.
+    let rule = 10;
+    let (r1, b1, r2, b2) = if d.portrait {
+        (1318, 1410.0, 1446, 1535.0)
+    } else {
+        (755, 853.0, 889, 993.0)
+    };
+    for ry in [r1, r2] {
+        let x = if d.portrait { 56 } else { cx as i32 };
+        d.canvas
+            .fill(Rect::new(x, ry, (right - x) as u32, rule as u32), fg);
+    }
     vinyl(d, cx, cy, r, label_ink, ground);
 
     // The label: the title above the spindle, the artist and the album
@@ -613,8 +625,7 @@ fn centre_label(d: &mut Draw, scene: &Scene) {
         .next
         .as_ref()
         .map(|n| format!("NEXT: {}", caps(&n.title)));
-    let rule = 10;
-    // Where a rule starts: clear of the record and of the sleeve.
+    // Where a line of text starts: clear of the record and of the sleeve.
     let clear = |y: i32| -> i32 {
         let dy = y as f32 + rule as f32 / 2.0 - cy;
         let disc = if dy.abs() < r {
@@ -629,11 +640,11 @@ fn centre_label(d: &mut Draw, scene: &Scene) {
         };
         disc.max(card).max(56)
     };
-    let (title_x, title_w, title_top, title_h, lines, r1, b1, r2, b2) = if d.portrait {
-        (56, right - 56, 960, 330, 3, 1318, 1410.0, 1446, 1535.0)
+    let (title_x, title_w, title_top, title_h, lines) = if d.portrait {
+        (56, right - 56, 960, 330, 3)
     } else {
         let x = (cx + r) as i32 + 28;
-        (x, right - x, 213, 500, 4, 755, 853.0, 889, 993.0)
+        (x, right - x, 200, 520, 6)
     };
     // The capitals are made taller, as on a poster.
     let stretch = 1.4;
@@ -646,15 +657,18 @@ fn centre_label(d: &mut Draw, scene: &Scene) {
         0.9,
         56.0,
     );
-    let gap = (f.style.px * 0.22) as i32;
-    // In portrait the title is in the middle of its room.
-    let title_top = if d.portrait {
-        let cap = (f.style.cap_height().ceil() * stretch) as i32;
-        let n = f.lines.len().max(1) as i32;
-        title_top + (title_h - n * cap - (n - 1) * gap).max(0) / 2
-    } else {
-        title_top
-    };
+    let gap = (f.style.px * 0.2) as i32;
+    // The title is in the middle of its room. In landscape a short title
+    // stays near the top, as in the mockup.
+    let cap = (f.style.cap_height().ceil() * stretch) as i32;
+    let n = f.lines.len().max(1) as i32;
+    let spare = (title_h - n * cap - (n - 1) * gap).max(0);
+    let title_top = title_top
+        + if d.portrait {
+            spare / 2
+        } else {
+            (spare / 2).min(16)
+        };
     d.tall_block(
         &f,
         title_x,
@@ -665,16 +679,21 @@ fn centre_label(d: &mut Draw, scene: &Scene) {
         Align::Right,
         fg,
     );
-    for (ry, base, text, px) in [(r1, b1, &artist, 92.0), (r2, b2, &next, 86.0)] {
+    for (base, text, px) in [(b1, &artist, 92.0), (b2, &next, 86.0)] {
         let Some(text) = text else {
             continue;
         };
-        let x = clear(ry);
-        d.canvas
-            .fill(Rect::new(x, ry, (right - x) as u32, rule as u32), fg);
         let tx = clear(base as i32 - 60).max(clear(base as i32));
-        let (st, t) = fit_line(display(px), text, (right - tx) as f32, 40.0);
-        d.line(st, &t, tx, right - tx, base, Align::Right, fg);
+        // A long line takes two lines, up from its baseline.
+        let room = (r2 - r1 - rule - 34) as f32;
+        let w = (right - tx) as f32;
+        let (st, one) = fit_line(display(px), text, w, 44.0);
+        if one == *text {
+            d.line(st, &one, tx, right - tx, base, Align::Right, fg);
+        } else {
+            let f = fit_box(display(px), text, w, room, 2, 1.1, 34.0);
+            d.lines_up(&f, tx, right - tx, base + 8.0, 1.1, Align::Right, fg);
+        }
     }
 }
 
