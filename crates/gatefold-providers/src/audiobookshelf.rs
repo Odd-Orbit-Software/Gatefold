@@ -16,6 +16,11 @@
 //! of the frame does not change the result.
 //!
 //! Audiobookshelf has no play queue, so up next is empty.
+//!
+//! The shelf: `GET /api/libraries/:id/items?limit=9&minified=1&sort=random`
+//! gives other books from the library of the session, for the spines of
+//! the Off the shelf layout. Gatefold reads the titles and the authors
+//! only, one time for each book.
 
 use std::time::{Duration, Instant};
 

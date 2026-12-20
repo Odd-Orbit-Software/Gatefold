@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.5.0
+
+Off the shelf, the audiobook layout, has a new drawing. The book that
+plays is in front of a shelf of other books from your library, and each
+spine shows a title and its author. The words OFF THE SHELF are behind
+the books. The ground has the main colour of the cover. Audiobookshelf
+and Jellyfin give the other titles. For a different service, the spines
+show bands only.
+
+### For developers
+
+#### Added
+
+- `Client::shelf()` and `ShelfBook` in `crates/gatefold-providers`: at
+  most eight other books from the library of the book, in random order.
+  - Audiobookshelf: `GET /api/libraries/:id/items` with `sort=random`.
+    The client keeps the library of the last session.
+  - Jellyfin: `GET /Users/:id/Items` with `SortBy=Random`.
+- `Live::shelf` and `NowPlaying::shelf` in `accounts.rs`. The account
+  task reads the list when the book changes. The API does not show it.
+- `Spoken::shelf` and `Neighbour` in `spoken.rs`.
+- `Draw::tall_line()`: one line of capitals made taller. `Draw::spine_run()`:
+  text down a spine at a given size.
+- The mockup `docs/planning/mockups/themes/audiobook-off-the-shelf.png`.
+
+#### Changed
+
+- `shelf()` in `spoken.rs` is new. `spine()` draws one spine of the row
+  and `front()` draws the book that plays. The old drawing, with the
+  plain spines and the number at the foot of the spine, is removed.
+- The card for Off the shelf in `web/src/settings.ts`.
+- `docs/usage/now-playing.md` and its image, `docs/usage/services.md` and
+  `docs/planning/new-themes.md`.
+
+#### Checks
+
+Desktop:
+
+- `sh scripts/check.sh`: fmt, clippy with `-D warnings`, and all tests
+  pass. The web UI builds. A new test checks the Audiobookshelf list.
+- Renders in both orientations, compared with the mockup. The cases: six
+  titles, long titles and long names with a pause, no list and no cover,
+  a cover with the shape of a book, and a black and white cover.
+
+Not done:
+
+- No check on the Pi or on the panel.
+- No check with a real Audiobookshelf or Jellyfin server. The request
+  for the random list has no check on a server.
+- No impeccable finish review.
+
 ## 1.4.0
 
 Audiobooks have three new layouts that show the book as an object.

@@ -86,7 +86,7 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 | Layout | For | What it shows |
 |---|---|---|
 | **Listing** | Audiobooks and podcasts | A radio-guide listing. The cover is at the left. A slab of one ink from the cover shows the series and the part, or the show and the episode number. The title is in very large capitals. Under it are READ BY and WRITTEN BY, or FROM and OUT. |
-| **Off the shelf** | Audiobooks | The book is out of its shelf. The title reads down its spine. The number in the series is at the foot of the spine. |
+| **Off the shelf** | Audiobooks | The book is in front of a shelf of other books from your library. Each spine shows a title and the family name of its author. The words OFF THE SHELF are behind the row. The front of the book shows the title, the cover, the author, the reader and the series. |
 | **Library book** | Audiobooks | A library book in a corner view. The label on its spine shows the first three letters of the family name of the author. A card on the cover shows the title, the author, the reader and the series. A red stamp on the card shows a due date and the service. |
 | **Paperback** | Audiobooks | A paperback with its spine at the left. A sticker on the cover shows NOW LISTENING or PAUSED. A round sticker shows the number in the series. The title, READ BY, WRITTEN BY and the series are large at the right. |
 | **Open book** | Audiobooks | The book is open at its title page, with a ribbon. The left page shows the cover. The right page shows the series, the title, the author and the reader. A label at the bottom right shows the state and the service. |
@@ -121,6 +121,10 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
   binding. Paperback shows it above a band with the title.
 - In On air, a pause puts the light out. In Archive tape, a row of the
   label is empty if the service does not give its data.
+- For Off the shelf, the frame reads other titles from the library of
+  the book, in random order. It reads them one time for each book.
+  Audiobookshelf and Jellyfin give this list. If there is no list, the
+  spines show bands and no text.
 - The due date on the library card is decoration. It is one week after
   the day when the frame draws the scene.
 - If an item has no cover art, the frame prints its title on a field of

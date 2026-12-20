@@ -75,6 +75,9 @@ never shows the name of an account. The names are for the web UI only.
 - When the player closes the book, Gatefold shows the photos again. If a
   player stops without a close, Gatefold shows the photos after 2 hours.
 - Audiobookshelf has no queue, so NEXT and THEN do not show.
+- For the Off the shelf layout, Gatefold reads the titles and the authors
+  of other books in the same library. The user must have access to that
+  library.
 - The token of an Audiobookshelf login ends after 30 days without use. If
   the frame is off for longer, link the account again.
 - Gatefold reads the narrator and the series of a book. For a podcast

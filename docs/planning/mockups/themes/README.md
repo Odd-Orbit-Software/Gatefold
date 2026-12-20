@@ -24,6 +24,7 @@ Gatefold fonts. Read [the plan](../../new-themes.md).
 | `audiobook-library.png` | Library book |
 | `audiobook-paperback.png` | Paperback |
 | `audiobook-open-book.png` | Open book |
+| `audiobook-off-the-shelf.png` | Off the shelf (the new drawing) |
 | `music-cassette-case.png` | Cassette and case |
 | `music-mixtape.png` | Mixtape |
 | `music-tape-deck.png` | Tape deck |
@@ -64,6 +65,12 @@ Audiobook theme "Paperback". The book: THE LIGHTHOUSE KEEPER by Ada Marsh, read 
 
 ```text
 Audiobook theme "Open book". The book: THE LIGHTHOUSE KEEPER by Ada Marsh, read by Tom Reilly, HARBOUR TALES book 2. Its cover art is a misty autumn forest path with orange leaves. Show a hardback book lying open, seen straight from above. The left page shows the cover art as a full-page plate. The right page is a typeset title page: HARBOUR TALES · BOOK TWO at the top in small capitals, THE LIGHTHOUSE KEEPER very large in condensed capitals, a short rule, A NOVEL BY Ada Marsh, READ BY Tom Reilly, and a small lighthouse ornament. A red ribbon bookmark hangs from the top of the spine down over the bottom edge. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, where they suit the design. The ground is green.
+```
+
+### Off the shelf
+
+```text
+Audiobook theme "Off the shelf". The book: THE LIGHTHOUSE KEEPER by Ada Marsh, read by Tom Reilly, HARBOUR TALES book 2. Its cover art is a misty autumn forest path with orange leaves. Show one library shelf seen straight on as a flat graphic. Behind everything, the words OFF THE SHELF are very large in heavy black condensed capitals across the top of the ground, and the tops of the books overlap the lower part of the letters. A row of six hardback spines of other books stands on a thick black shelf board between two black bookends. The spines touch each other with no gaps, and each spine has a thick black outline with slightly rounded top corners. The spines differ in width, height and ink (yellow, red, white, green, black, blue), and each has its own title reading down it in large condensed capitals, one or two plain bands, and the author small in a box at the foot: SALT ROAD, N. Okoro; THE GLASS ORCHARD, J. Vance; NORTH OF NOWHERE, P. Lindqvist; A SHORT WINTER, M. Abara; THE CLOCKMAKERS, R. Tanaka; QUIET WATER, E. Duarte. There is no empty or blank book and no gap in the row. At the right, the book THE LIGHTHOUSE KEEPER stands in front of the row and the shelf, face-out and large, taller than the row, with a thick black outline: a white hardback seen from the front with a narrow strip of spine at its left edge, the title THE LIGHTHOUSE KEEPER very large in condensed capitals at the top, the cover art as a square picture under it, then WRITTEN BY ADA MARSH and READ BY TOM REILLY under black rules, and HARBOUR TALES · No 2 small. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, at the top corners. The ground is blue.
 ```
 
 ### Cassette and case

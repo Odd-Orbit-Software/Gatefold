@@ -6,8 +6,9 @@
 //!   one slab of the cover ink with the series (or the show), the title in
 //!   large condensed capitals and the credits under black rules. Audiobooks
 //!   and podcasts both use it.
-//! - **Shelf**: the book is out of its shelf, cover to the front, with its
-//!   spine and its number in the series. Audiobooks only.
+//! - **Shelf**: the book is out of its shelf, in front of a row of other
+//!   books from the same library. The words OFF THE SHELF are behind the
+//!   row. Audiobooks only.
 //! - **Ticket**: an admission ticket. The stub has the episode number (or
 //!   the date) very large. Podcasts only, because the show art is the same
 //!   for each episode, so the episode must be the news.

@@ -107,6 +107,27 @@ The code is in `crates/gatefold-render/src/book.rs`.
   on a red ground. A label at the bottom right has the state and the
   service.
 
+## Off the shelf, drawn again
+
+The owner selected a new drawing for the layout `shelf` on 2026-12-20. It
+is in version 1.5.0. The mockup is `audiobook-off-the-shelf.png`. The
+code is `shelf()` in `crates/gatefold-render/src/spoken.rs`.
+
+- The ground is the main ink of the cover. It is blue if the cover has
+  no main ink.
+- The words OFF THE SHELF are behind the row. `tall_line()` makes the
+  capitals taller, because the headline font is wider than the letters
+  of the mockup.
+- The row has six spines in landscape and four in portrait. Each spine
+  shows the title and the family name of the author of a different book
+  from the same library. A long title has two lines.
+- The providers give the list: `Client::shelf()` in
+  `crates/gatefold-providers`. Audiobookshelf and Jellyfin have it. The
+  account task reads the list one time for each book. A spine without a
+  book has bands only.
+- The book that plays is in front of the row and the board. It has the
+  title, the cover at its shape, WRITTEN BY, READ BY and the series.
+
 ## The podcast layouts
 
 The owner selected these two from six mockups on 2026-12-20.
