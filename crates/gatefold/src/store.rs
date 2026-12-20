@@ -141,6 +141,9 @@ pub enum Layout {
     CentreLabel,
     RisoPrint,
     Standard,
+    Cassette,
+    Mixtape,
+    TapeDeck,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -476,6 +479,9 @@ impl Settings {
                         Layout::CentreLabel,
                         Layout::RisoPrint,
                         Layout::Standard,
+                        Layout::Cassette,
+                        Layout::Mixtape,
+                        Layout::TapeDeck,
                     ],
                     self.layout,
                 )

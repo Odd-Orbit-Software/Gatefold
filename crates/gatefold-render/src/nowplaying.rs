@@ -65,14 +65,20 @@ pub enum Layout {
     CentreLabel,
     RisoPrint,
     Standard,
+    Cassette,
+    Mixtape,
+    TapeDeck,
 }
 
 impl Layout {
-    pub const ALL: [Layout; 4] = [
+    pub const ALL: [Layout; 7] = [
         Self::TourBill,
         Self::CentreLabel,
         Self::RisoPrint,
         Self::Standard,
+        Self::Cassette,
+        Self::Mixtape,
+        Self::TapeDeck,
     ];
 
     pub fn slug(self) -> &'static str {
@@ -81,6 +87,9 @@ impl Layout {
             Self::CentreLabel => "centre-label",
             Self::RisoPrint => "riso-print",
             Self::Standard => "standard",
+            Self::Cassette => "cassette",
+            Self::Mixtape => "mixtape",
+            Self::TapeDeck => "tape-deck",
         }
     }
 }
@@ -105,6 +114,9 @@ pub fn render(
         Layout::CentreLabel => centre_label(&mut d, scene),
         Layout::RisoPrint => riso_print(&mut d, scene),
         Layout::Standard => standard(&mut d, scene),
+        Layout::Cassette => crate::cassette::cassette_case(&mut d, scene),
+        Layout::Mixtape => crate::cassette::mixtape(&mut d, scene),
+        Layout::TapeDeck => crate::cassette::tape_deck(&mut d, scene),
     }
     d.canvas.into_frame(orientation)
 }

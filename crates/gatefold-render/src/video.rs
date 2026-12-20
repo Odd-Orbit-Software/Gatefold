@@ -25,6 +25,7 @@ use crate::Orientation;
 use crate::canvas::{Canvas, Rect};
 use crate::ink::{self, text_on};
 use crate::nowplaying::{Align, ArtTone, Draw};
+use crate::shapes;
 use crate::text::{Fitted, Font, Style, caps, fit_box, fit_line, shape};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -519,51 +520,6 @@ fn rating_box(d: &mut Draw, r: &str, x: i32, y: i32, side: i32, fg: Colour, grou
 
 // ------------------------------------------------------------ rental
 
-/// True when the centre of pixel (`x`, `y`) is in `r` with round corners
-/// of radius `rad`.
-fn in_round_rect(x: i32, y: i32, r: Rect, rad: f32) -> bool {
-    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-    let (x0, y0) = (r.x as f32, r.y as f32);
-    let (x1, y1) = (r.right() as f32, r.bottom() as f32);
-    if px < x0 || px > x1 || py < y0 || py > y1 {
-        return false;
-    }
-    let dx = (x0 + rad - px).max(px - (x1 - rad)).max(0.0);
-    let dy = (y0 + rad - py).max(py - (y1 - rad)).max(0.0);
-    dx * dx + dy * dy <= rad * rad
-}
-
-/// A rect with round corners of radius `rad`. Pixel centres decide.
-fn round_rect(d: &mut Draw, r: Rect, rad: f32, c: Colour) {
-    for y in r.y..r.bottom() {
-        for x in r.x..r.right() {
-            if in_round_rect(x, y, r, rad) {
-                d.canvas.set(x, y, c);
-            }
-        }
-    }
-}
-
-/// Dark grey for the moulded details of the tape: black with one white
-/// pixel in four. The panel has no grey ink. Never use it for text.
-fn moulding(x: i32, y: i32) -> Colour {
-    if x % 2 == 0 && y % 2 == 0 { PAPER } else { INK }
-}
-
-/// A frame line of `t` pixels in dark grey around the inside of a round
-/// rect.
-fn moulded_edge(d: &mut Draw, r: Rect, rad: f32, t: i32) {
-    let inner = Rect::new(r.x + t, r.y + t, r.w - 2 * t as u32, r.h - 2 * t as u32);
-    let ri = (rad - t as f32).max(0.0);
-    for y in r.y..r.bottom() {
-        for x in r.x..r.right() {
-            if in_round_rect(x, y, r, rad) && !in_round_rect(x, y, inner, ri) {
-                d.canvas.set(x, y, moulding(x, y));
-            }
-        }
-    }
-}
-
 /// The marks of the tape: yellow on most grounds.
 fn mark_ink(ground: Colour) -> Colour {
     if ground == Colour::Yellow {
@@ -576,7 +532,7 @@ fn mark_ink(ground: Colour) -> Colour {
 /// A VHS cassette, label face up, 1.82 : 1: a black shell with the arrow
 /// and the VHS mark along the top, two windows with the reels (a full pack
 /// at the left, a near-empty one at the right), and the paper label in the
-/// middle. The moulded details are dark grey (see [`moulding`]), the arrow
+/// middle. The moulded details are dark grey (see [`shapes::moulding`]), the arrow
 /// and the screws white.
 fn tape_face(d: &mut Draw, r: Rect, ground: Colour, big: &str, small: Option<&str>) {
     let (x0, y0) = (r.x as f32, r.y as f32);
@@ -585,7 +541,7 @@ fn tape_face(d: &mut Draw, r: Rect, ground: Colour, big: &str, small: Option<&st
     let py = |f: f32| (y0 + h * f) as i32;
 
     // The shell.
-    round_rect(d, r, w * 0.022, INK);
+    shapes::round_rect(&mut d.canvas, r, w * 0.022, INK);
     // The ribbed grip along the top edge, with a smooth band for the arrow.
     let (rib_top, rib_bot) = (py(0.05), py(0.24));
     let mut y = rib_top;
@@ -593,15 +549,15 @@ fn tape_face(d: &mut Draw, r: Rect, ground: Colour, big: &str, small: Option<&st
         for yy in y..y + 4 {
             for x in px(0.04)..px(0.96) {
                 if x < px(0.44) || x >= px(0.56) {
-                    d.canvas.set(x, yy, moulding(x, yy));
+                    d.canvas.set(x, yy, shapes::moulding(x, yy));
                 }
             }
         }
         y += 11;
     }
     // The recess around the windows and the label.
-    moulded_edge(
-        d,
+    shapes::moulded_edge(
+        &mut d.canvas,
         Rect::new(px(0.04), py(0.29), (w * 0.92) as u32, (h * 0.6) as u32),
         w * 0.03,
         5,
@@ -641,8 +597,8 @@ fn tape_face(d: &mut Draw, r: Rect, ground: Colour, big: &str, small: Option<&st
     let win_h = (h * 0.46) as u32;
     for (wx, pack) in [(0.075_f32, 0.118_f32), (0.705, 0.075)] {
         let win = Rect::new(px(wx), win_y, (w * 0.22) as u32, win_h);
-        moulded_edge(d, win.grow(6), w * 0.036, 6);
-        round_rect(d, win, w * 0.03, PAPER);
+        shapes::moulded_edge(&mut d.canvas, win.grow(6), w * 0.036, 6);
+        shapes::round_rect(&mut d.canvas, win, w * 0.03, PAPER);
         let cx = win.x as f32 + win.w as f32 * if wx < 0.5 { 0.56 } else { 0.44 };
         let cy = win.y as f32 + win.h as f32 / 2.0;
         let hub = w * 0.048;
@@ -706,8 +662,8 @@ fn tape_face(d: &mut Draw, r: Rect, ground: Colour, big: &str, small: Option<&st
 
     // The label.
     let lab = Rect::new(px(0.315), py(0.33), (w * 0.37) as u32, (h * 0.52) as u32);
-    moulded_edge(d, lab.grow(7), 12.0, 6);
-    round_rect(d, lab, 6.0, PAPER);
+    shapes::moulded_edge(&mut d.canvas, lab.grow(7), 12.0, 6);
+    shapes::round_rect(&mut d.canvas, lab, 6.0, PAPER);
     let tx = lab.x + 22;
     let tw = lab.w as i32 - 44;
     let pen = if ground == Colour::Blue {
@@ -885,7 +841,7 @@ fn sleeve(d: &mut Draw, v: &Video, r: Rect) {
     );
     for y in lip.y..lip.bottom() {
         for x in lip.x..r.right() {
-            if in_round_rect(x, y, lip, (depth + edge) as f32) {
+            if shapes::in_round_rect(x, y, lip, (depth + edge) as f32) {
                 d.canvas.set(x, y, INK);
             }
         }
@@ -895,15 +851,15 @@ fn sleeve(d: &mut Draw, v: &Video, r: Rect) {
     let worn = Rect::new(lip.x - 3, lip.y - 3, lip.w + 3, lip.h + 6);
     for y in worn.y..worn.bottom() {
         for x in worn.x..poster.right() {
-            if in_round_rect(x, y, worn, (depth + edge + 3) as f32)
-                && !in_round_rect(x, y, lip, (depth + edge) as f32)
+            if shapes::in_round_rect(x, y, worn, (depth + edge + 3) as f32)
+                && !shapes::in_round_rect(x, y, lip, (depth + edge) as f32)
             {
                 d.canvas.set(x, y, PAPER);
             }
         }
     }
     for (x, y, code) in behind {
-        if in_round_rect(x, y, notch, depth as f32)
+        if shapes::in_round_rect(x, y, notch, depth as f32)
             && let Some(c) = Colour::from_code(code)
         {
             d.canvas.set(x, y, c);

@@ -225,6 +225,9 @@ pub fn layout(l: Layout) -> nowplaying::Layout {
         Layout::CentreLabel => nowplaying::Layout::CentreLabel,
         Layout::RisoPrint => nowplaying::Layout::RisoPrint,
         Layout::Standard => nowplaying::Layout::Standard,
+        Layout::Cassette => nowplaying::Layout::Cassette,
+        Layout::Mixtape => nowplaying::Layout::Mixtape,
+        Layout::TapeDeck => nowplaying::Layout::TapeDeck,
     }
 }
 

@@ -204,7 +204,7 @@ impl Draw<'_> {
     /// Text that reads from top to bottom, as on the spine of a book. The
     /// text starts at (x, y) and runs `len` px down in a column `thick` px
     /// wide. The capitals are centred in the column.
-    fn spine_text(
+    pub(crate) fn spine_text(
         &mut self,
         style: Style,
         text: &str,
