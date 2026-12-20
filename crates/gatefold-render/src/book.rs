@@ -194,10 +194,25 @@ fn library_book(
         if (x + y) % 2 == 0 { INK } else { ground }
     });
 
-    // The edge of the front board, the pages and the back board.
-    let board: Vec<(f32, f32)> = [COVER[3], COVER[2], PAGES[1], PAGES[0]].map(&t).to_vec();
-    shapes::polygon(&mut d.canvas, &board, |_, _| cloth);
-    let (pw, ph) = ((450.0 * k) as u32, (42.0 * k) as u32);
+    // The edge that faces the viewer: the front board, the pages and the
+    // back board. The boards go a little past the pages at the open edge.
+    // At the other end, the thickness of the spine shows.
+    let along =
+        |a: (f32, f32), b: (f32, f32), s: f32| (a.0 + (b.0 - a.0) * s, a.1 + (b.1 - a.1) * s);
+    let (spine_end, open_end) = (0.035, 0.965);
+    let leaves = [
+        along(PAGES[0], PAGES[1], spine_end),
+        along(PAGES[0], PAGES[1], open_end),
+        along(PAGES[3], PAGES[2], open_end),
+        along(PAGES[3], PAGES[2], spine_end),
+    ];
+    let fill = |d: &mut Draw, q: [(f32, f32); 4]| {
+        shapes::polygon(&mut d.canvas, &q.map(&t), |_, _| cloth);
+    };
+    fill(d, [COVER[3], COVER[2], PAGES[1], PAGES[0]]);
+    fill(d, BACK);
+    fill(d, [PAGES[0], leaves[0], leaves[3], PAGES[3]]);
+    let (pw, ph) = ((430.0 * k) as u32, (42.0 * k) as u32);
     let mut pages = flat(d, pw, ph);
     for y in 0..(ph as i32 / 5) {
         for x in 0..pw as i32 {
@@ -217,14 +232,13 @@ fn library_book(
             INK,
         );
     }
-    Face::new(PAGES.map(&t), pw as f32, ph as f32).paint(d, &pages.canvas);
-    let back: Vec<(f32, f32)> = BACK.map(&t).to_vec();
-    shapes::polygon(&mut d.canvas, &back, |_, _| cloth);
+    Face::new(leaves.map(&t), pw as f32, ph as f32).paint(d, &pages.canvas);
     line(d, PAGES[0], PAGES[1], 2.0);
     line(d, PAGES[3], PAGES[2], 2.0);
+    line(d, leaves[0], leaves[3], 2.0);
+    line(d, leaves[1], leaves[2], 2.0);
     line(d, BACK[3], BACK[2], 3.0);
     line(d, COVER[2], PAGES[1], 3.0);
-    line(d, PAGES[1], PAGES[2], 2.0);
     line(d, PAGES[2], BACK[2], 3.0);
 
     // The front of the book.
@@ -251,8 +265,8 @@ fn library_book(
         cover.paint_photo(d, p);
     }
 
-    // On the cover: the light on the fold, and the white tape that holds
-    // the jacket. Green is the ink that the face does not copy.
+    // On the cover: the light on the fold. Green is the ink that the face
+    // does not copy.
     let (fwi, fhi) = (fw as i32, fh as i32);
     let at = |u: f32, v: f32| ((fwi as f32 * u) as i32, (fhi as f32 * v) as i32);
     let part = |u0: f32, v0: f32, u1: f32, v1: f32| {
@@ -264,14 +278,9 @@ fn library_book(
     let mut over = flat(d, fw, fh);
     over.canvas.fill(Rect::new(0, 0, fw, fh), key);
     over.canvas.fill(part(0.02, 0.03, 0.032, 0.72), PAPER);
-    let tape = part(0.0, 0.76, 0.125, 0.915);
-    over.canvas.fill(tape, INK);
-    over.canvas
-        .fill(Rect::new(tape.x, tape.y + 4, tape.w - 4, tape.h - 8), PAPER);
     cover.paint_only(d, &over.canvas, PAPER);
-    cover.paint_only(d, &over.canvas, INK);
 
-    // The spine: the cloth, the class label and the tape.
+    // The spine: the cloth and the class label.
     let (sw, sh) = ((fh as f32 * 0.13) as u32, fh);
     let mut spine = flat(d, sw, sh);
     spine.canvas.fill(Rect::new(0, 0, sw, sh), cloth);
@@ -296,11 +305,6 @@ fn library_book(
             INK,
         );
     }
-    let band_r = Rect::new(0, (sh as f32 * 0.76) as i32, sw, (sh as f32 * 0.155) as u32);
-    spine.canvas.fill(band_r, INK);
-    spine
-        .canvas
-        .fill(Rect::new(0, band_r.y + 4, sw, band_r.h - 8), PAPER);
     Face::new(SPINE.map(&t), sw as f32, sh as f32).paint(d, &spine.canvas);
 
     // The lines of the book.
