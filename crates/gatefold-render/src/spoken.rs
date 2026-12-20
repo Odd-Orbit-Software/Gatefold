@@ -238,7 +238,23 @@ impl Draw<'_> {
         c: Colour,
     ) {
         let (style, text) = fit_line(style, text, len as f32, 40.0);
-        let run = shape(style, &text);
+        self.spine_run(style, &text, x, y, len, thick, c);
+    }
+
+    /// As `spine_text`, but the text keeps its size. Text that is too long
+    /// is cut at `len`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn spine_run(
+        &mut self,
+        style: Style,
+        text: &str,
+        x: i32,
+        y: i32,
+        len: i32,
+        thick: i32,
+        c: Colour,
+    ) {
+        let run = shape(style, text);
         // Draw on a strip in black on white, then turn it a quarter turn.
         let mut strip = Canvas::new(len.max(1) as u32, thick.max(1) as u32, Colour::White);
         let base = (thick as f32 + style.cap_height()) / 2.0;
@@ -410,197 +426,345 @@ fn listing(d: &mut Draw, s: &Spoken) {
 
 // -------------------------------------------------------------------- Shelf
 
-/// Decoration only: the plain spines of the shelf, as (x offset, height).
-/// They never carry text, so they never look like real titles.
-const SPINES: [(i32, i32); 6] = [
-    (0, 760),
-    (86, 720),
-    (172, 800),
-    (258, 690),
-    (344, 740),
-    (430, 780),
+/// The inks of the spines in the row, from the left.
+const SPINE_INKS: [Colour; 6] = [
+    Colour::Yellow,
+    Colour::Red,
+    Colour::White,
+    Colour::Green,
+    Colour::Black,
+    Colour::Blue,
 ];
+/// The height of each spine as a part of the tallest spine.
+const SPINE_HEIGHTS: [f32; 6] = [0.93, 1.0, 0.96, 0.92, 0.98, 0.91];
+/// The bands of each spine: none, one thick band or two thin bands.
+const SPINE_BANDS: [u8; 6] = [0, 2, 0, 1, 1, 2];
+/// The thickness of the black outline of a book.
+const EDGE: i32 = 7;
 
-fn plain_spines(d: &mut Draw, x: i32, shelf: i32, n: usize, stripe: Colour) {
-    for &(dx, h) in SPINES.iter().take(n) {
-        let r = Rect::new(x + dx, shelf - h, 74, h as u32);
-        d.canvas.fill(r, INK);
-        d.canvas.fill(Rect::new(r.x + 10, r.y + 40, 54, 4), stripe);
+/// The author for the box at the foot of a spine: the full name, then the
+/// first letters with the family name, then the family name only.
+fn spine_author(name: &str, width: f32, style: Style) -> (Style, String) {
+    let full = caps(name.trim());
+    let words: Vec<&str> = full.split_whitespace().collect();
+    let mut tries = vec![full.clone()];
+    if let [first @ .., last] = words.as_slice()
+        && !first.is_empty()
+    {
+        let letters: Vec<String> = first
+            .iter()
+            .filter_map(|w| w.chars().next())
+            .map(|c| format!("{c}."))
+            .collect();
+        tries.push(format!("{} {last}", letters.join(" ")));
+        tries.push((*last).to_string());
+    }
+    for t in &tries {
+        if shape(style, t).width <= width {
+            return (style, t.clone());
+        }
+    }
+    fit_line(style, tries.last().unwrap_or(&full), width, 22.0)
+}
+
+/// One spine in the row. `book` gives its title and its author. A spine
+/// without a book has bands only.
+fn spine(d: &mut Draw, r: Rect, i: usize, book: Option<&Neighbour>) {
+    let ink = SPINE_INKS[i % SPINE_INKS.len()];
+    let fg = text_on(ink);
+    crate::shapes::round_rect(&mut d.canvas, r, 18.0, INK);
+    let inner = Rect::new(
+        r.x + EDGE,
+        r.y + EDGE,
+        r.w - 2 * EDGE as u32,
+        r.h - 2 * EDGE as u32,
+    );
+    crate::shapes::round_rect(&mut d.canvas, inner, 11.0, ink);
+
+    let bands = match (SPINE_BANDS[i % SPINE_BANDS.len()], book) {
+        (0, None) => 1,
+        (b, _) => b,
+    };
+    let author = book.and_then(|b| clean(&b.author));
+    let box_h = 46;
+    let box_top = inner.bottom() - 26 - box_h;
+    // The bands are in two groups: under the top and above the foot.
+    let band_top = inner.y + 84;
+    let band_foot = box_top - 62;
+    let mut band = |y: i32, t: u32| d.canvas.fill(Rect::new(inner.x, y, inner.w, t), fg);
+    match bands {
+        1 => {
+            band(band_top, 14);
+            band(band_foot + 12, 14);
+        }
+        2 => {
+            for y in [band_top, band_top + 18, band_foot, band_foot + 18] {
+                band(y, 8);
+            }
+        }
+        _ => {}
+    }
+    let Some(book) = book else {
+        return;
+    };
+
+    if let Some(a) = &author {
+        let b = Rect::new(inner.x + 5, box_top, inner.w - 10, box_h as u32);
+        d.canvas.fill(b, fg);
+        let (st, t) = spine_author(a, b.w as f32 - 8.0, Style::new(Font::Display, 30.0));
+        let base = b.y as f32 + (b.h as f32 + st.cap_height()) / 2.0;
+        d.line(st, &t, b.x, b.w as i32, base, Align::Centre, ink);
+    }
+
+    // The title reads down the spine, in the room between the bands.
+    let top = if bands > 0 {
+        band_top + 50
+    } else {
+        inner.y + 40
+    };
+    let foot = match (bands > 0, author.is_some()) {
+        (true, _) => band_foot - 24,
+        (false, true) => box_top - 30,
+        (false, false) => inner.bottom() - 40,
+    };
+    let len = foot - top;
+    let thick = inner.w as i32 - 12;
+    let x = inner.x + 6;
+    let title = caps(book.title.trim());
+    let big = Style::new(Font::Display, 108.0).tracked(0.01);
+    let small = big.with_px(48.0);
+    let mut down = |st: Style, t: &str, x: i32, thick: i32| {
+        let w = shape(st, t).width as i32;
+        let y = top + (len - w).max(0) / 2;
+        d.spine_run(st, t, x, y, len, thick, fg);
+    };
+    if shape(small, &title).width <= len as f32 {
+        let (st, t) = fit_line(big, &title, len as f32, 48.0);
+        down(st, &t, x, thick);
+    } else {
+        // A long title takes two lines. The first line is at the right.
+        let (a, b) = halves(&title);
+        let half = thick / 2;
+        let (sa, ta) = fit_line(small, &a, len as f32, 34.0);
+        let (sb, tb) = fit_line(small, &b, len as f32, 34.0);
+        let st = if sa.cap_height() < sb.cap_height() {
+            sa
+        } else {
+            sb
+        };
+        let (_, ta) = fit_line(st, &ta, len as f32, 34.0);
+        let (_, tb) = fit_line(st, &tb, len as f32, 34.0);
+        down(st, &ta, x + half, half);
+        down(st, &tb, x, half);
     }
 }
 
-/// The book is out of its shelf, cover to the front, beside its own spine.
-fn shelf(d: &mut Draw, s: &Spoken) {
-    let ground = ink_of(s, Colour::Green);
-    let ground = if ground == PAPER {
-        Colour::Green
-    } else {
-        ground
-    };
-    let fg = text_on(ground);
-    let tag = if ground == Colour::Yellow {
-        PAPER
-    } else {
-        Colour::Yellow
-    };
+/// The book that plays, seen from the front: the title, the cover, the
+/// author, the reader and the series. `r` is the outer edge of the book.
+fn front(d: &mut Draw, s: &Spoken, r: Rect) {
+    let k = r.w as f32 / 527.0;
+    let px = |v: f32| (v * k).round() as i32;
+    crate::shapes::round_rect(&mut d.canvas, r, 20.0 * k, INK);
+    let inner = Rect::new(
+        r.x + EDGE,
+        r.y + EDGE,
+        r.w - 2 * EDGE as u32,
+        r.h - 2 * EDGE as u32,
+    );
+    crate::shapes::round_rect(&mut d.canvas, inner, 13.0 * k, PAPER);
+    // The fold of the spine at the left.
     d.canvas
-        .fill(Rect::new(0, 0, d.w() as u32, d.h() as u32), ground);
-    let m = 60;
-    let author = clean(&s.by);
-    let read_by = clean(&s.narrator).map(|n| format!("READ BY {}", caps(&n)));
-    let series_line = match (clean(&s.series), number(&s.part)) {
-        (Some(series), Some(n)) => format!("{} · No {n}", caps(&series)),
-        (Some(series), None) => caps(&series),
-        _ => "AUDIOBOOK".into(),
+        .fill(Rect::new(r.x + px(37.0), inner.y, 5, inner.h), INK);
+
+    let x = r.x + px(64.0);
+    let w = px(438.0);
+    let display = |v: f32| Style::new(Font::Display, v * k).tracked(0.005);
+
+    // From the foot: the series, then a ruled row for each credit.
+    let series = match (clean(&s.series), number(&s.part)) {
+        (Some(name), Some(n)) => Some(format!("{} · No {n}", caps(&name))),
+        (Some(name), None) => Some(caps(&name)),
+        _ => None,
     };
-    let svc = caps(&s.service);
-    let part = number(&s.part);
-
-    let (shelf_y, cover, spine) = if d.portrait {
-        let shelf_y = 1240;
-        let cover = Rect::new(m, shelf_y - 760, 760, 760);
-        let spine = Rect::new(cover.right() + 30, 200, 170, (shelf_y - 200) as u32);
-        (shelf_y, cover, spine)
+    let mut rows: Vec<String> = Vec::new();
+    if let Some(a) = clean(&s.by) {
+        rows.push(format!("WRITTEN BY {}", caps(&a)));
+    }
+    if let Some(n) = clean(&s.narrator) {
+        rows.push(format!("READ BY {}", caps(&n)));
+    }
+    let rule = 6;
+    let foot = if series.is_some() {
+        r.bottom() - px(76.0)
     } else {
-        let shelf_y = 960;
-        let cover = Rect::new(250, shelf_y - 710, 710, 710);
-        let spine = Rect::new(cover.right() + 30, 90, 160, (shelf_y - 90) as u32);
-        (shelf_y, cover, spine)
+        r.bottom() - px(46.0)
     };
-
-    if d.portrait {
-        // Two plain spines at the right of the book.
-        for (i, h) in [(0, 980), (1, 900)] {
-            let r = Rect::new(spine.right() + 20 + i * 80, shelf_y - h, 64, h as u32);
-            d.canvas.fill(r, INK);
-            d.canvas.fill(Rect::new(r.x + 8, r.y + 40, 48, 4), ground);
-        }
-    } else {
-        plain_spines(d, 40, shelf_y, 2, ground);
-        plain_spines(d, spine.right() + 30, shelf_y, 4, ground);
-    }
-
-    // The spine of the book: the title, and the number at the foot.
-    d.canvas.fill(spine, PAPER);
-    d.canvas.outline(spine, 4, INK);
-    let tag_h = if part.is_some() { spine.w as i32 } else { 0 };
-    let title_len = spine.h as i32 - tag_h - 80;
-    // A long title takes two lines on the spine, so that it is not cut.
-    let spine_style = Style::new(Font::Display, 96.0).tracked(0.01);
-    let spine_title = caps(&s.title);
-    if shape(spine_style.with_px(64.0), &spine_title).width <= title_len as f32 {
-        d.spine_text(
-            spine_style,
-            &spine_title,
-            spine.x,
-            spine.y + 40,
-            title_len,
-            spine.w as i32,
-            INK,
-        );
-    } else {
-        let (a, b) = halves(&spine_title);
-        let half = (spine.w as i32 - 12) / 2;
-        let st = spine_style.with_px(64.0);
-        // The first line is at the right: the text reads from the top.
-        d.spine_text(
-            st,
-            &a,
-            spine.x + 6 + half,
-            spine.y + 40,
-            title_len,
-            half,
-            INK,
-        );
-        d.spine_text(st, &b, spine.x + 6, spine.y + 40, title_len, half, INK);
-    }
-    if let Some(n) = &part {
-        let r = Rect::new(spine.x, spine.bottom() - tag_h, spine.w, tag_h as u32);
-        d.canvas.fill(r, tag);
-        d.canvas.outline(r, 4, INK);
-        let (ns, nt) = fit_line(
-            Style::new(Font::Display, 130.0),
-            n,
-            (spine.w - 24) as f32,
-            48.0,
-        );
-        let base = r.y as f32 + (r.h as f32 + ns.cap_height()) / 2.0;
-        d.line(ns, &nt, r.x, r.w as i32, base, Align::Centre, INK);
-    }
-
-    d.art_or_title(s.art.as_ref(), cover, INK, &cover_title(s));
-    d.canvas.outline(cover, 4, INK);
-    d.canvas.fill(Rect::new(0, shelf_y, d.w() as u32, 34), INK);
-
-    let small = Style::new(Font::Bold, 34.0).tracked(0.12);
-    let reader = Style::new(Font::Bold, 46.0).tracked(0.04);
-    if d.portrait {
-        // Above the shelf: the author and the reader.
-        let w = spine.x - 30 - m;
-        let mut base = 60.0 - 34.0;
-        if let Some(a) = &author {
-            let f = fit_box(
-                Style::new(Font::Bold, 72.0),
-                a,
-                w as f32,
-                160.0,
-                2,
-                1.05,
-                40.0,
-            );
-            base = d.lines(&f, m, w, base + 34.0, 1.05, Align::Left, fg);
-        }
-        if let Some(r) = &read_by {
-            let f = fit_box(reader, r, w as f32, 120.0, 2, 1.2, 28.0);
-            d.lines(&f, m, w, base + 40.0, 1.2, Align::Left, fg);
-        }
-        // Under the shelf: the series and the service.
-        let full = d.w() - 2 * m;
-        let (ss, st) = fit_line(
-            Style::new(Font::Display, 84.0).tracked(0.02),
-            &series_line,
-            full as f32,
-            40.0,
-        );
-        let b1 = (shelf_y + 34 + 60) as f32 + ss.cap_height();
-        d.line(ss, &st, m, full, b1, Align::Left, fg);
-        let svc = if s.paused {
-            format!("PAUSED · {svc}")
-        } else {
-            svc
-        };
-        let (vs, vt) = fit_line(small, &svc, full as f32, 28.0);
-        d.line(vs, &vt, m, full, b1 + 80.0, Align::Left, fg);
-    } else {
-        let left_w = 700;
-        let x = cover.x;
-        let b1 = 1065.0;
-        let b2 = 1135.0;
-        if let Some(a) = &author {
-            let (st, t) = fit_line(Style::new(Font::Bold, 64.0), a, left_w as f32, 34.0);
-            d.line(st, &t, x, left_w, b1, Align::Left, fg);
-        }
-        if let Some(r) = &read_by {
-            let (st, t) = fit_line(reader, r, left_w as f32, 28.0);
-            d.line(st, &t, x, left_w, b2, Align::Left, fg);
-        }
-        let rx = x + left_w + 30;
-        let rw = d.w() - m - rx;
-        let top_line = if s.paused {
-            format!("PAUSED · {series_line}")
-        } else {
-            series_line
-        };
-        let (st, t) = fit_line(small, &top_line, rw as f32, 28.0);
-        d.line(st, &t, rx, rw, b1, Align::Right, fg);
+    if let Some(line) = &series {
         let (st, t) = fit_line(
-            Style::new(Font::Bold, 28.0).tracked(0.2),
-            &svc,
-            rw as f32,
+            Style::new(Font::Bold, 30.0 * k).tracked(0.08),
+            line,
+            w as f32,
             28.0,
         );
-        d.line(st, &t, rx, rw, b2, Align::Right, fg);
+        let base = foot as f32
+            + rule as f32
+            + (px(64.0) as f32 - rule as f32) / 2.0
+            + st.cap_height() / 2.0
+            - 4.0;
+        d.line(st, &t, x, w, base, Align::Centre, INK);
     }
+    let row_h = px(80.0);
+    let rows_top = foot - row_h * rows.len() as i32;
+    if !rows.is_empty() {
+        d.canvas
+            .fill(Rect::new(x, foot, w as u32, rule as u32), INK);
+    }
+    for (i, text) in rows.iter().enumerate() {
+        let y = rows_top + row_h * i as i32;
+        d.canvas.fill(Rect::new(x, y, w as u32, rule as u32), INK);
+        // A long credit takes two lines.
+        let room = (row_h - rule) as f32;
+        let f = fit_box(display(56.0), text, w as f32, room - 16.0, 2, 1.2, 28.0);
+        let block = crate::text::block_height(&f, 1.2);
+        let top = y as f32 + rule as f32 + (room - block) / 2.0 + 2.0;
+        d.lines(&f, x, w, top, 1.2, Align::Centre, INK);
+    }
+
+    // From the top: the title, then the cover in the room that stays.
+    let f = fit_box(
+        display(96.0),
+        &caps(&s.title),
+        w as f32,
+        170.0 * k,
+        3,
+        1.12,
+        38.0,
+    );
+    let last = d.lines(&f, x, w, (r.y + px(52.0)) as f32, 1.12, Align::Centre, INK);
+    let art_top = last as i32 + px(36.0);
+    let art_foot = if rows.is_empty() && series.is_none() {
+        r.bottom() - px(50.0)
+    } else {
+        rows_top - px(36.0)
+    };
+    let room_h = (art_foot - art_top).max(40);
+    let shape_of = s
+        .art
+        .as_ref()
+        .map_or(1.0, |a| a.width() as f32 / a.height().max(1) as f32);
+    let (aw, ah) = if w as f32 / shape_of <= room_h as f32 {
+        (w, (w as f32 / shape_of) as i32)
+    } else {
+        ((room_h as f32 * shape_of) as i32, room_h)
+    };
+    let art = Rect::new(
+        x + (w - aw) / 2,
+        art_top + (room_h - ah) / 2,
+        aw.max(1) as u32,
+        ah.max(1) as u32,
+    );
+    d.art_or_title(
+        s.art.as_ref(),
+        art,
+        ink_of(s, Colour::Blue),
+        &cover_title(s),
+    );
+    d.canvas.outline(art, 5, INK);
+}
+
+/// The book is out of its shelf, in front of a row of other books from the
+/// same library. The words OFF THE SHELF are behind the row.
+fn shelf(d: &mut Draw, s: &Spoken) {
+    let ground = ink_of(s, Colour::Blue);
+    let fg = text_on(ground);
+    d.canvas
+        .fill(Rect::new(0, 0, d.w() as u32, d.h() as u32), ground);
+    let state = if s.paused { "PAUSED" } else { "NOW LISTENING" };
+    let small = Style::new(Font::Bold, 28.0).tracked(0.2);
+    let headline = Style::new(Font::Display, 460.0).tracked(0.0);
+
+    // (the margin, the baseline of the labels, the board, the left
+    // bookend, the right bookend, the first spine x, the foot of the
+    // spines, the tallest spine, the count, the width, the book)
+    struct Plan {
+        m: i32,
+        labels: f32,
+        board: Rect,
+        ends: Vec<Rect>,
+        x: i32,
+        tallest: i32,
+        count: usize,
+        spine_w: i32,
+        book: Rect,
+    }
+    let p = if d.portrait {
+        Plan {
+            m: 60,
+            labels: 64.0,
+            board: Rect::new(40, 1432, 1120, 37),
+            ends: vec![Rect::new(50, 1020, 40, 432)],
+            x: 96,
+            tallest: 840,
+            count: 4,
+            spine_w: 128,
+            book: Rect::new(580, 600, 570, 916),
+        }
+    } else {
+        Plan {
+            m: 61,
+            labels: 59.0,
+            board: Rect::new(47, 1053, 1509, 37),
+            ends: vec![Rect::new(100, 643, 40, 430), Rect::new(1463, 643, 40, 430)],
+            x: 148,
+            tallest: 800,
+            count: 6,
+            spine_w: 131,
+            book: Rect::new(890, 238, 560, 905),
+        }
+    };
+    let full = d.w() - 2 * p.m;
+    d.line(small, state, p.m, full, p.labels, Align::Left, fg);
+    let (st, t) = fit_line(small, &caps(&s.service), full as f32 * 0.55, 28.0);
+    d.line(st, &t, p.m, full, p.labels, Align::Right, fg);
+
+    // The headline is behind the books: its lower part is hidden.
+    let top = p.labels + 28.0;
+    if d.portrait {
+        let (st, _) = fit_line(headline, "OFF THE", full as f32, 100.0);
+        let cap = st.cap_height();
+        d.line(st, "OFF THE", p.m, full, top + cap, Align::Left, INK);
+        d.line(
+            st,
+            "SHELF",
+            p.m,
+            full,
+            top + 2.0 * cap + 36.0,
+            Align::Left,
+            INK,
+        );
+    } else {
+        let (st, t) = fit_line(headline, "OFF THE SHELF", (full + 40) as f32, 100.0);
+        let base = top + 10.0 + st.cap_height();
+        d.line(st, &t, p.m - 20, full + 40, base, Align::Centre, INK);
+    }
+
+    for e in &p.ends {
+        crate::shapes::round_rect(&mut d.canvas, *e, 14.0, INK);
+    }
+    crate::shapes::round_rect(&mut d.canvas, p.board, 18.0, INK);
+    // The spines touch: each one shares an edge with the next one.
+    let foot = p.board.y + 4;
+    for i in 0..p.count {
+        let h = (p.tallest as f32 * SPINE_HEIGHTS[i % SPINE_HEIGHTS.len()]) as i32;
+        let r = Rect::new(
+            p.x + (p.spine_w - EDGE) * i as i32,
+            foot - h,
+            p.spine_w as u32,
+            h as u32,
+        );
+        spine(d, r, i, s.shelf.get(i));
+    }
+    front(d, s, p.book);
 }
 
 // ------------------------------------------------------------------- Ticket
