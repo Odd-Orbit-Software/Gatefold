@@ -65,6 +65,13 @@ pub(crate) struct TapeLabel {
     /// What shows through the hubs and the holes of the shell: the ground
     /// behind the tape.
     pub through: Colour,
+    /// A white strip behind the top text, for a hand-written label. The
+    /// text is then in the bold font, on one line.
+    pub strip: bool,
+    /// More text after the top text, in red. Only with `strip`.
+    pub accent: Option<String>,
+    /// Show SIDE A and C90 beside the window.
+    pub sides: bool,
 }
 
 /// A disc. `paint` gives the colour of each pixel.
@@ -225,51 +232,85 @@ pub(crate) fn cassette(d: &mut Draw, x: i32, y: i32, w: i32, label: &TapeLabel) 
     // the window.
     let inset = (wf * 0.05) as i32;
     let zone_h = (opening.y - lab.y) as f32;
-    let f = fit_box(
-        display((hf * 0.15).min(110.0)),
-        &caps(&label.top),
-        (lab.w as i32 - 2 * inset) as f32,
-        zone_h * 0.78,
-        2,
-        0.9,
-        30.0,
-    );
-    let block = text::block_height(&f, 0.9);
-    d.lines(
-        &f,
-        lab.x + inset,
-        lab.w as i32 - 2 * inset,
-        lab.y as f32 + (zone_h - block) / 2.0 + hf * 0.01,
-        0.9,
-        Align::Centre,
-        label.pen,
-    );
-    // The side at the left of the window, and the length at the right.
-    let (side, side_text) = fit_line(
-        display((hf * 0.09).max(30.0)),
-        "SIDE A",
-        (opening.x - lab.x) as f32 - 26.0,
-        28.0,
-    );
-    d.line(
-        side,
-        &side_text,
-        lab.x,
-        opening.x - lab.x,
-        hub_y + side.cap_height() / 2.0,
-        Align::Centre,
-        label.pen,
-    );
-    let len = display((hf * 0.12).max(30.0));
-    d.line(
-        len,
-        "C90",
-        opening.right(),
-        lab.right() - opening.right(),
-        hub_y + len.cap_height() / 2.0,
-        Align::Centre,
-        label.pen,
-    );
+    if label.strip {
+        let strip = Rect::new(
+            lab.x + (wf * 0.03) as i32,
+            lab.y + (zone_h * 0.16) as i32,
+            lab.w - 2 * (wf * 0.03) as u32,
+            (zone_h * 0.68) as u32,
+        );
+        shapes::round_rect(&mut d.canvas, strip, wf * 0.012, PAPER);
+        let top = caps(&label.top);
+        let all = match &label.accent {
+            Some(a) => format!("{top} · {a}"),
+            None => top.clone(),
+        };
+        let (s, line) = fit_line(
+            Style::new(Font::Bold, (strip.h as f32 * 0.62).max(28.0)).tracked(0.02),
+            &all,
+            strip.w as f32 - wf * 0.05,
+            28.0,
+        );
+        let left = strip.x as f32 + (strip.w as f32 - shape(s, &line).width) / 2.0;
+        let base = strip.y as f32 + (strip.h as f32 + s.cap_height()) / 2.0;
+        shape(s, &line).draw(&mut d.canvas, left, base, label.pen);
+        // The accent in red, if the line was not cut.
+        if let Some(a) = &label.accent
+            && line == all
+        {
+            let tail = shape(s, &format!("· {a}"));
+            let ax = left + shape(s, &all).width - tail.width;
+            tail.draw(&mut d.canvas, ax, base, Colour::Red);
+        }
+    } else {
+        let f = fit_box(
+            display((hf * 0.15).min(110.0)),
+            &caps(&label.top),
+            (lab.w as i32 - 2 * inset) as f32,
+            zone_h * 0.78,
+            2,
+            0.9,
+            30.0,
+        );
+        let block = text::block_height(&f, 0.9);
+        d.lines(
+            &f,
+            lab.x + inset,
+            lab.w as i32 - 2 * inset,
+            lab.y as f32 + (zone_h - block) / 2.0 + hf * 0.01,
+            0.9,
+            Align::Centre,
+            label.pen,
+        );
+    }
+    if label.sides {
+        // The side at the left of the window, and the length at the right.
+        let (side, side_text) = fit_line(
+            display((hf * 0.09).max(30.0)),
+            "SIDE A",
+            (opening.x - lab.x) as f32 - 26.0,
+            28.0,
+        );
+        d.line(
+            side,
+            &side_text,
+            lab.x,
+            opening.x - lab.x,
+            hub_y + side.cap_height() / 2.0,
+            Align::Centre,
+            label.pen,
+        );
+        let len = display((hf * 0.12).max(30.0));
+        d.line(
+            len,
+            "C90",
+            opening.right(),
+            lab.right() - opening.right(),
+            hub_y + len.cap_height() / 2.0,
+            Align::Centre,
+            label.pen,
+        );
+    }
     if let Some(foot) = &label.foot {
         let zone_top = opening.bottom() as f32;
         let zone = lab.bottom() as f32 - zone_top;
@@ -289,37 +330,6 @@ pub(crate) fn cassette(d: &mut Draw, x: i32, y: i32, w: i32, label: &TapeLabel) 
             label.pen,
         );
     }
-    r
-}
-
-/// Small tracked capitals in a box: a sticker or a stamp. `x` is the left
-/// edge, or the right edge for `Align::Right`. Returns the box.
-fn sticker(
-    d: &mut Draw,
-    text: &str,
-    x: i32,
-    y: i32,
-    a: Align,
-    fg: Colour,
-    fill: Option<Colour>,
-) -> Rect {
-    let s = small();
-    let run = shape(s, text);
-    let pad = 18;
-    let w = run.width as i32 + 2 * pad;
-    let h = (s.cap_height() + 2.0 * 17.0) as i32;
-    let left = if a == Align::Right { x - w } else { x };
-    let r = Rect::new(left, y, w as u32, h as u32);
-    if let Some(f) = fill {
-        d.canvas.fill(r, f);
-    }
-    d.canvas.outline(r, 4, fg);
-    run.draw(
-        &mut d.canvas,
-        (left + pad) as f32,
-        y as f32 + (h as f32 + s.cap_height()) / 2.0,
-        fg,
-    );
     r
 }
 
@@ -480,6 +490,20 @@ impl Face {
                     && let Some(c) = flat.get(u as i32, v as i32).and_then(Colour::from_code)
                 {
                     d.canvas.set(x, y, c);
+                }
+            }
+        }
+    }
+
+    /// Copy only the pixels of one ink of a flat drawing onto the face.
+    fn paint_only(&self, d: &mut Draw, flat: &Canvas, only: Colour) {
+        let r = self.bounds();
+        for y in r.y..r.bottom() {
+            for x in r.x..r.right() {
+                if let Some((u, v)) = self.uv(x, y)
+                    && flat.get(u as i32, v as i32) == Some(only.code())
+                {
+                    d.canvas.set(x, y, only);
                 }
             }
         }
@@ -858,6 +882,9 @@ pub(crate) fn cassette_case(d: &mut Draw, scene: &Scene) {
         } else {
             ground
         },
+        strip: false,
+        accent: None,
+        sides: true,
     };
     cassette(d, tape_x, tape_y, tape_w, &label);
 }
@@ -872,212 +899,254 @@ fn arrow(d: &mut Draw, x: i32, y: i32, size: i32, c: Colour) {
         &mut d.canvas,
         [
             (x, y),
-            (x - s * 0.55, y - s * 0.4),
-            (x - s * 0.55, y + s * 0.4),
+            (x - s * 0.5, y - s * 0.36),
+            (x - s * 0.5, y + s * 0.36),
         ],
         c,
     );
     d.canvas.fill(
         Rect::new(
             (x - s) as i32,
-            (y - s * 0.12) as i32,
-            (s * 0.5) as u32,
-            (s * 0.24) as u32,
+            (y - s * 0.09) as i32,
+            (s * 0.55) as u32,
+            (s * 0.18) as u32,
         ),
         c,
     );
 }
 
-/// The cover, a tape with a hand-written label and the insert as a ruled
-/// track list.
+/// The corners of a `w` × `h` rect with its centre at `c`, turned by
+/// `deg` degrees (positive lifts the right side).
+fn turned(c: (f32, f32), w: f32, h: f32, deg: f32) -> [(f32, f32); 4] {
+    let a = -deg.to_radians();
+    let (ca, sa) = (a.cos(), a.sin());
+    [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+        .map(|(u, v)| (c.0 + u * w * ca - v * h * sa, c.1 + u * w * sa + v * h * ca))
+}
+
+/// A flat canvas to draw a part on before it is turned.
+fn flat<'a>(d: &Draw<'a>, w: u32, h: u32) -> Draw<'a> {
+    Draw {
+        canvas: Canvas::new(w.max(1), h.max(1), PAPER),
+        profile: d.profile,
+        tone: d.tone,
+        portrait: d.portrait,
+    }
+}
+
+/// The state as a round rubber stamp in red, turned a little.
+fn round_stamp(d: &mut Draw, text: &str, c: (f32, f32), rad: f32) {
+    let side = (rad * 2.0) as u32 + 2;
+    let mut f = flat(d, side, side);
+    let mid = side as f32 / 2.0;
+    f.canvas.ring(mid, mid, rad - 6.0, rad, Colour::Red);
+    let words: Vec<&str> = text.split(' ').collect();
+    let s = Style::new(Font::Bold, 30.0);
+    let step = s.px * 1.0;
+    let block = s.cap_height() + step * (words.len() as f32 - 1.0);
+    let mut base = mid - block / 2.0 + s.cap_height();
+    for word in words {
+        f.line(s, word, 0, side as i32, base, Align::Centre, Colour::Red);
+        base += step;
+    }
+    Face::new(
+        turned(c, side as f32, side as f32, 12.0),
+        side as f32,
+        side as f32,
+    )
+    .paint_only(d, &f.canvas, Colour::Red);
+}
+
+/// The service as a solid green stamp with white capitals, turned a
+/// little. `c` is its centre.
+fn green_stamp(d: &mut Draw, text: &str, c: (f32, f32), max_w: f32) {
+    let (s, text) = fit_line(display(40.0).tracked(0.18), text, max_w - 60.0, 40.0);
+    let run = shape(s, &text);
+    let tw = run.width - s.px * s.tracking;
+    let (w, h) = (tw as u32 + 60, s.cap_height() as u32 + 52);
+    let mut f = flat(d, w, h);
+    f.canvas.fill(Rect::new(0, 0, w, h), Colour::Green);
+    f.canvas.outline(Rect::new(8, 8, w - 16, h - 16), 3, PAPER);
+    run.draw(
+        &mut f.canvas,
+        30.0,
+        (h as f32 + s.cap_height()) / 2.0,
+        PAPER,
+    );
+    Face::new(turned(c, w as f32, h as f32, 8.0), w as f32, h as f32).paint(d, &f.canvas);
+}
+
+/// The mixtape of the approved mockup: the headline, the cover, a tape
+/// with a hand-written label behind the insert, the insert as a sheet of
+/// ruled paper with the track list, and three lines of text.
 pub(crate) fn mixtape(d: &mut Draw, scene: &Scene) {
     let (w, h) = (d.w(), d.h());
     d.canvas.fill(Rect::new(0, 0, w as u32, h as u32), PAPER);
-    let m = 60;
-    let pen = Colour::Blue;
-    let (cover, text, tape, card) = if d.portrait {
-        let cover = Rect::new(m, m, 520, 520);
-        let text = Rect::new(
-            cover.right() + 50,
-            m,
-            (w - m - cover.right() - 50) as u32,
-            520,
-        );
-        let tw = 700;
-        let tape = Rect::new((w - tw) / 2, cover.bottom() + 50, tw as u32, 0);
-        let card_y = tape.y + (tw as f32 * TAPE_SHAPE) as i32 + 40;
-        (
-            cover,
-            text,
-            tape,
-            Rect::new(m, card_y, (w - 2 * m) as u32, (h - m - card_y) as u32),
-        )
-    } else {
-        let cover = Rect::new(m, m, 600, 600);
-        let text = Rect::new(
-            m,
-            cover.bottom() + 46,
-            600,
-            (h - m - cover.bottom() - 46) as u32,
-        );
-        let col_x = cover.right() + 60;
-        let tw = w - m - col_x;
-        let tape = Rect::new(col_x, m, tw as u32, 0);
-        let card_y = m + (tw as f32 * TAPE_SHAPE) as i32 + 40;
-        (
-            cover,
-            text,
-            tape,
-            Rect::new(col_x, card_y, tw as u32, (h - m - card_y) as u32),
-        )
-    };
-    let typeset = clean(&scene.now.album).unwrap_or_else(|| scene.now.title.clone());
-    d.art_or_title(scene.art.as_ref(), cover, INK, &typeset);
-
-    // Under the cover (beside it in portrait): the title, then who and from
-    // where.
-    let tf = fit_box(
-        display(if d.portrait { 120.0 } else { 116.0 }),
-        &caps(&scene.now.title),
-        text.w as f32,
-        text.h as f32 * 0.6,
-        3,
-        0.9,
-        52.0,
-    );
-    let mut base = d.lines(
-        &tf,
-        text.x,
-        text.w as i32,
-        text.y as f32,
-        0.9,
-        Align::Left,
-        INK,
-    );
-    for (line, px) in [
-        (clean(&scene.now.artist), 50.0),
-        (clean(&scene.now.album), 38.0),
-    ] {
-        if let Some(line) = line {
-            let (s, t) = fit_line(Style::new(Font::Bold, px), &line, text.w as f32, 30.0);
-            base += 22.0 + s.px;
-            d.line(s, &t, text.x, text.w as i32, base, Align::Left, INK);
-        }
+    // The places come from the mockup (1200 × 896, here × 4/3).
+    struct Places {
+        frame: Rect,
+        head: Rect,
+        cover: Rect,
+        tape: (i32, i32, i32),
+        card: Rect,
+        text: (i32, i32, i32),
+        text_px: f32,
+        text_step: f32,
     }
+    let p = if d.portrait {
+        Places {
+            frame: Rect::new(24, 150, 1152, 1230),
+            head: Rect::new(60, 200, 1080, 130),
+            cover: Rect::new(60, 380, 520, 520),
+            tape: (620, 380, 520),
+            card: Rect::new(624, 530, 512, 370),
+            text: (60, 965, 1080),
+            text_px: 150.0,
+            text_step: 126.0,
+        }
+    } else {
+        Places {
+            frame: Rect::new(135, 63, 1338, 1090),
+            head: Rect::new(213, 100, 1220, 147),
+            cover: Rect::new(180, 276, 557, 557),
+            tape: (829, 276, 600),
+            card: Rect::new(833, 449, 591, 380),
+            text: (180, 873, 1240),
+            text_px: 104.0,
+            text_step: 87.0,
+        }
+    };
+    // The edge of the sheet: a thin line in dark grey.
+    shapes::moulded_edge(&mut d.canvas, p.frame, 14.0, 3);
 
-    // The tape, with the album on a yellow label in blue pen.
+    // The headline: wide capitals. The bold font is drawn flat and then
+    // made wider, because Gatefold has no wide font.
+    let hs = Style::new(Font::Bold, 200.0);
+    let run = shape(hs, "MIXTAPE");
+    let (fw, fh) = (run.width.ceil() as u32, hs.cap_height().ceil() as u32);
+    let mut f = flat(d, fw, fh);
+    run.draw(&mut f.canvas, 0.0, hs.cap_height(), INK);
+    let hr = p.head;
+    let (x0, y0, x1, y1) = (
+        hr.x as f32,
+        hr.y as f32,
+        hr.right() as f32,
+        hr.bottom() as f32,
+    );
+    Face::new(
+        [(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+        fw as f32,
+        fh as f32,
+    )
+    .paint_only(d, &f.canvas, INK);
+
+    // The cover, with a black line around it.
+    let typeset = clean(&scene.now.album).unwrap_or_else(|| scene.now.title.clone());
+    d.art_or_title(scene.art.as_ref(), p.cover, INK, &typeset);
+    d.canvas.outline(p.cover, 4, INK);
+
+    // The tape, behind the insert: a yellow label with a white strip for
+    // the pen. The album is in black and the side is in red.
     let label = TapeLabel {
         top: clean(&scene.now.album).unwrap_or_else(|| scene.now.title.clone()),
         foot: None,
         paper: Colour::Yellow,
-        pen,
+        pen: INK,
         through: Colour::Red,
+        strip: true,
+        accent: Some("SIDE A".into()),
+        sides: false,
     };
-    cassette(d, tape.x, tape.y, tape.w as i32, &label);
+    cassette(d, p.tape.0, p.tape.1, p.tape.2, &label);
 
-    // The insert: a ruled card with a red margin.
+    // The insert: ruled paper with a red margin. The tape shows only
+    // above it.
+    let card = p.card;
+    let tape_h = (p.tape.2 as f32 * TAPE_SHAPE) as i32;
+    d.canvas.fill(
+        Rect::new(
+            p.tape.0 - 12,
+            card.y,
+            p.tape.2 as u32 + 24,
+            (p.tape.1 + tape_h + 4 - card.y).max(0) as u32,
+        ),
+        PAPER,
+    );
     d.canvas.fill(card, PAPER);
-    d.canvas.outline(card, 4, INK);
-    let head_h = 84;
-    let foot_h = 84;
-    let rows = 3;
-    let row_h = (card.h as i32 - head_h - foot_h) / rows;
-    let margin = card.x + 120;
-    let inner = card.right() - 30;
-    d.canvas
-        .fill(Rect::new(margin, card.y + 4, 3, card.h - 8), Colour::Red);
-    d.line(
-        Style::new(Font::Bold, 34.0).tracked(0.12),
-        "SIDE A",
-        margin + 24,
-        inner - margin,
-        card.y as f32 + (head_h as f32 + 24.0) / 2.0,
-        Align::Left,
-        pen,
-    );
-    sticker(
-        d,
-        state(scene),
-        inner,
-        card.y + 14,
-        Align::Right,
-        Colour::Red,
-        None,
-    );
-    for i in 0..=rows {
-        let ry = card.y + head_h + i * row_h;
-        d.canvas.fill(Rect::new(card.x + 4, ry, card.w - 8, 2), pen);
+    let pitch = (card.h as f32 / 9.75).round() as i32;
+    let first = card.y + (pitch as f32 * 1.33) as i32;
+    let mut ry = first;
+    while ry < card.bottom() - 10 {
+        d.canvas
+            .fill(Rect::new(card.x, ry, card.w, 2), Colour::Blue);
+        ry += pitch;
     }
+    let margin = card.x + (card.w as f32 * 0.215) as i32;
+    d.canvas
+        .fill(Rect::new(margin, card.y, 3, card.h), Colour::Red);
+    d.canvas.outline(card, 4, INK);
+
+    // The tracks sit on the rules: this one, the next and the one after.
     let tracks: [Option<&Track>; 3] = [Some(&scene.now), scene.next.as_ref(), scene.then.as_ref()];
+    let title = Style::new(Font::Bold, pitch as f32 * 1.2);
+    let tx = margin + 18;
     for (i, t) in tracks.iter().enumerate() {
         let Some(t) = t else { continue };
-        let ry = card.y + head_h + i as i32 * row_h;
-        let has_artist = clean(&t.artist).is_some();
-        let title_px = (row_h as f32 * 0.4).min(54.0);
-        let sub_px = (row_h as f32 * 0.26).clamp(28.0, 34.0);
-        let block = title_px * 0.72
-            + if has_artist {
-                14.0 + sub_px * 0.72
-            } else {
-                0.0
-            };
-        let title_base = ry as f32 + (row_h as f32 - block) / 2.0 + title_px * 0.72;
-        let num = Style::new(Font::Display, title_px * 1.1);
+        let base = (first + (2 + 2 * i as i32) * pitch) as f32 - 4.0;
         d.line(
-            num,
+            title,
             &(i + 1).to_string(),
-            margin + 24,
-            60,
-            title_base,
-            Align::Left,
-            pen,
+            card.x,
+            margin - 12 - card.x,
+            base,
+            Align::Right,
+            INK,
         );
-        let tx = margin + 90;
-        let (s, line) = fit_line(
-            Style::new(Font::Bold, title_px),
-            &t.title,
-            (inner - tx) as f32,
-            30.0,
-        );
-        d.line(s, &line, tx, inner - tx, title_base, Align::Left, pen);
-        if let Some(a) = clean(&t.artist) {
-            let (s2, l2) = fit_line(
-                Style::new(Font::Text, sub_px),
-                &a,
-                (inner - tx) as f32,
-                28.0,
-            );
-            d.line(
-                s2,
-                &l2,
-                tx,
-                inner - tx,
-                title_base + 14.0 + s2.cap_height(),
-                Align::Left,
-                pen,
-            );
-        }
+        // The first row stops before the round stamp.
+        let right = card.right() - if i == 0 { 112 } else { 24 };
+        let (s, line) = fit_line(title, &t.title, (right - tx) as f32, 30.0);
+        d.line(s, &line, tx, right - tx, base, Align::Left, INK);
         if i == 0 {
+            let num_w = shape(title, "1").width as i32;
             arrow(
                 d,
-                margin - 18,
-                (title_base - title_px * 0.36) as i32,
-                70,
+                margin - 12 - num_w - 14,
+                (base - title.cap_height() / 2.0) as i32,
+                (pitch as f32 * 1.6) as i32,
                 Colour::Red,
             );
         }
     }
-    let svc = caps(&scene.service);
-    let (_, svc) = fit_line(small(), &svc, (card.w as f32) * 0.6, 30.0);
-    sticker(
+    // The state on a round stamp at the top right of the insert, and the
+    // service on a green stamp at its bottom right.
+    round_stamp(
         d,
-        &svc,
-        inner,
-        card.bottom() - foot_h + 12,
-        Align::Right,
-        Colour::Green,
-        None,
+        state(scene),
+        ((card.right() - 44) as f32, (card.y + 34) as f32),
+        88.0,
     );
+    green_stamp(
+        d,
+        &caps(&scene.service),
+        ((card.right() - 72) as f32, (card.bottom() - 18) as f32),
+        card.w as f32 * 0.8,
+    );
+
+    // Under the cover: the title, who it is by and the album, in three
+    // lines of one size.
+    let (tx, top, tw) = p.text;
+    let lines = [
+        Some(caps(&scene.now.title)),
+        clean(&scene.now.artist).map(|a| format!("BY {}", caps(&a))),
+        clean(&scene.now.album).map(|a| caps(&a)),
+    ];
+    let style = display(p.text_px);
+    let mut base = top as f32 + style.cap_height();
+    for line in lines.into_iter().flatten() {
+        let (s, t) = fit_line(style, &line, tw as f32, 44.0);
+        d.line(s, &t, tx, tw, base, Align::Left, INK);
+        base += p.text_step;
+    }
 }
 
 // ------------------------------------------------------------------ Tape deck
@@ -1197,6 +1266,9 @@ fn deck(d: &mut Draw, scene: &Scene, r: Rect) {
         paper: PAPER,
         pen: INK,
         through: Colour::Red,
+        strip: false,
+        accent: None,
+        sides: true,
     };
     cassette(
         d,
