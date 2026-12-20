@@ -327,16 +327,25 @@ pub(crate) fn cassette_case(d: &mut Draw, scene: &Scene) {
     let m = 60;
     let pad = 16;
     // The case is turned a little: the front faces the viewer, and the
-    // spine and the top go back to the left. The insert has the shape of a
-    // real one: the front is 64 × 101 mm and the spine is 13 mm.
-    let space_h = if d.portrait { 840 } else { h - 2 * m };
-    let card_h = ((space_h - 2 * pad) as f32 / (1.0 + 0.45 * 0.2 / 1.58)) as i32;
-    let front_w = (card_h as f32 / 1.58) as i32;
-    let depth = (front_w as f32 * 0.2) as i32;
-    let rise = (depth as f32 * 0.45) as i32;
+    // spine and the top go back to the left. The sizes are those of the
+    // approved mockup: the front is 0.57 as wide as it is high, the spine
+    // is 0.15 of the front, and the case is a third of the panel wide.
+    // Under the case: the service on a stamp, as in the mockup.
+    let stamp_h = 100;
+    let space_h = if d.portrait { 840 } else { h - 2 * m } - stamp_h;
+    let fit_h = ((space_h - 2 * pad) as f32 / (1.0 + 0.4 * 0.15 * 0.57)) as i32;
+    let card_h = if d.portrait {
+        fit_h
+    } else {
+        ((w as f32 * 0.33 / 0.57) as i32).min(fit_h)
+    };
+    let front_w = (card_h as f32 * 0.57) as i32;
+    let depth = (front_w as f32 * 0.15) as i32;
+    let rise = (depth as f32 * 0.4) as i32;
+    let total_h = card_h + 2 * pad + rise;
     let case = Rect::new(
         m + depth,
-        m + rise,
+        m + (space_h - total_h) / 2 + rise,
         (front_w + 2 * pad) as u32,
         (card_h + 2 * pad) as u32,
     );
@@ -367,38 +376,21 @@ pub(crate) fn cassette_case(d: &mut Draw, scene: &Scene) {
     let (bx, by) = (depth as f32, rise as f32);
 
     // The spine of the insert, drawn flat and then sheared onto the side
-    // of the case: the artist and the album, top to bottom, and the
-    // service at the foot, as a label name.
+    // of the case: the artist and the album, top to bottom.
     let mut flat = Draw {
         canvas: Canvas::new(depth as u32, card_h as u32, PAPER),
         profile: d.profile,
         tone: d.tone,
         portrait: d.portrait,
     };
-    let thick = depth - 30;
-    let service = caps(&scene.service);
-    let svc_style = Style::new(Font::Bold, (thick as f32 * 0.62).min(44.0)).tracked(0.12);
-    let svc_len = (shape(svc_style, &service).width as i32 + 40).min(card_h / 3);
-    flat.canvas.fill(
-        Rect::new(0, card_h - svc_len, depth as u32, svc_len as u32),
-        INK,
-    );
-    flat.spine_text(
-        svc_style,
-        &service,
-        15,
-        card_h - svc_len + 20,
-        svc_len - 40,
-        thick,
-        PAPER,
-    );
+    let thick = depth - 16;
     let spine_words: Vec<String> = [clean(&scene.now.artist), clean(&scene.now.album)]
         .into_iter()
         .flatten()
         .map(|s| caps(&s))
         .collect();
-    let spine_style = Style::new(Font::Bold, (thick as f32 * 0.7).min(60.0)).tracked(0.04);
-    let spine_len = card_h - svc_len - 60;
+    let spine_style = Style::new(Font::Bold, (thick as f32 * 0.7).clamp(28.0, 60.0)).tracked(0.04);
+    let spine_len = card_h - 60;
     // Both names if they fit at the smallest size, else the artist only.
     let spine_line = match spine_words.as_slice() {
         [] => caps(&scene.now.title),
@@ -438,9 +430,9 @@ pub(crate) fn cassette_case(d: &mut Draw, scene: &Scene) {
         (back(x0, y0), back(x0, y1)),
     ];
     for (a, b) in lines {
-        shapes::line(&mut d.canvas, a, b, 5.0, edge);
+        shapes::line(&mut d.canvas, a, b, 4.0, edge);
     }
-    shapes::round_ring(&mut d.canvas, case.grow(-8), 6.0, 3, PAPER);
+    shapes::round_ring(&mut d.canvas, case.grow(-7), 4.0, 2, PAPER);
     // The light catches the top of the case.
     shapes::line(
         &mut d.canvas,
@@ -448,6 +440,18 @@ pub(crate) fn cassette_case(d: &mut Draw, scene: &Scene) {
         (x1 - bx * 0.5 - 20.0, y0 - 9.0),
         3.0,
         PAPER,
+    );
+
+    let service = caps(&scene.service);
+    let (_, service) = fit_line(small(), &service, (case.right() - m) as f32 - 40.0, 30.0);
+    sticker(
+        d,
+        &service,
+        m,
+        case.bottom() + 36,
+        Align::Left,
+        INK,
+        Some(PAPER),
     );
 
     // The front: the square cover at the top, and a band under it.

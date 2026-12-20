@@ -868,7 +868,7 @@ mod tests {
         let mut s = Settings::default();
         s.next_layout(K::Track);
         assert_eq!(s.layout, Layout::CentreLabel);
-        for _ in 0..3 {
+        for _ in 0..6 {
             s.next_layout(K::Track);
         }
         assert_eq!(s.layout, Layout::TourBill);
