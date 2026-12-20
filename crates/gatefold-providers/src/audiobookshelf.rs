@@ -24,7 +24,7 @@ use serde_json::Value;
 
 use crate::{
     ArtRef, Credits, Field, Input, LinkStep, Linked, MediaItem, MediaKind, Playback, ProviderError,
-    ProviderKind, Result, StepResult, check_status, field, normalise_server_url,
+    ProviderKind, Result, SHELF, ShelfBook, StepResult, check_status, field, normalise_server_url,
 };
 
 const SERVICE: &str = "The Audiobookshelf server";
@@ -65,6 +65,8 @@ pub struct Client {
     /// The number and the date of the last podcast episode: (episode id,
     /// number, date). One more request for each new episode only.
     episode: Option<(String, Option<String>, Option<String>)>,
+    /// The library of the last session.
+    library: Option<String>,
 }
 
 impl Client {
@@ -76,6 +78,7 @@ impl Client {
             access: None,
             changed: false,
             episode: None,
+            library: None,
         }
     }
 
@@ -177,6 +180,7 @@ impl Client {
         let Some((session, date2)) = self.get(&format!("/api/session/{id}")).await? else {
             return Ok(Playback::Idle);
         };
+        self.library = text(&session, "/libraryId");
         let now = date2.or(date).unwrap_or_else(unix_ms);
         let mut playback = now_playing(&session, now);
         if let Playback::Playing { item, .. } = &mut playback
@@ -204,6 +208,21 @@ impl Client {
 
     pub async fn up_next(&mut self) -> Result<Vec<MediaItem>> {
         Ok(Vec::new())
+    }
+
+    /// Other books from the library of the last session, in random order.
+    pub async fn shelf(&mut self, item: &MediaItem) -> Result<Vec<ShelfBook>> {
+        let Some(lib) = self.library.clone() else {
+            return Ok(Vec::new());
+        };
+        let path = format!(
+            "/api/libraries/{lib}/items?limit={}&minified=1&sort=random",
+            SHELF + 1
+        );
+        let Some((list, _)) = self.get(&path).await? else {
+            return Ok(Vec::new());
+        };
+        Ok(shelf_books(&list, &item.id))
     }
 
     /// Covers need no login on Audiobookshelf.
@@ -255,6 +274,23 @@ fn episode_facts(item: &Value, episode: &str) -> (Option<String>, Option<String>
 }
 
 /// Days since 1970-01-01 as YYYY-MM-DD (the civil calendar, UTC).
+/// The books of a library list, without the book `not`.
+fn shelf_books(list: &Value, not: &str) -> Vec<ShelfBook> {
+    list.pointer("/results")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|b| text(b, "/id").as_deref() != Some(not))
+        .filter_map(|b| {
+            Some(ShelfBook {
+                title: text(b, "/media/metadata/title")?,
+                author: text(b, "/media/metadata/authorName"),
+            })
+        })
+        .take(SHELF)
+        .collect()
+}
+
 fn ymd(days: i64) -> String {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -524,6 +560,21 @@ mod tests {
         assert!(paused);
         assert_eq!(progress_ms, Some(100_000));
         assert_eq!(now_playing(&book(t), t + 3 * 3600 * 1000), Playback::Idle);
+    }
+
+    #[test]
+    fn the_shelf_has_the_other_books_only() {
+        let list = json!({"results": [
+            {"id": "li1", "media": {"metadata": {"title": "The Lighthouse Keeper"}}},
+            {"id": "li2", "media": {"metadata": {"title": "Salt Road", "authorName": "N. Okoro"}}},
+            {"id": "li3", "media": {"metadata": {"title": "Quiet Water"}}},
+            {"id": "li4", "media": {"metadata": {}}},
+        ]});
+        let books = shelf_books(&list, "li1");
+        assert_eq!(books.len(), 2);
+        assert_eq!(books[0].title, "Salt Road");
+        assert_eq!(books[0].author.as_deref(), Some("N. Okoro"));
+        assert_eq!(books[1].author, None);
     }
 
     #[test]

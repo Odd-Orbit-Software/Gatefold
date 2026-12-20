@@ -206,6 +206,7 @@ pub fn for_key(np: &NowPlaying, key: &str, settings: &Settings) -> Option<NowPla
         up_next: np.up_next[1..].to_vec(),
         polled_at: None,
         previous: Some(np.item.clone()),
+        shelf: Vec::new(),
         ..np.clone()
     })
 }
@@ -321,6 +322,14 @@ pub fn render(
             art,
             service: np.provider_name.to_string(),
             paused: np.paused,
+            shelf: np
+                .shelf
+                .iter()
+                .map(|b| spoken::Neighbour {
+                    title: b.title.clone(),
+                    author: b.author.clone(),
+                })
+                .collect(),
             due: Some(due_date(
                 jiff::tz::TimeZone::system()
                     .to_datetime(jiff::Timestamp::now())
@@ -421,6 +430,7 @@ mod tests {
             up_next: vec![item("two", 180_000)],
             polled_at: Some(t),
             previous: None,
+            shelf: Vec::new(),
         };
         let i = info(Some(&np), &settings, &profile).unwrap();
         let (next_key, start) = i.next.clone().unwrap();
@@ -481,6 +491,7 @@ mod tests {
             up_next: next,
             polled_at: None,
             previous,
+            shelf: Vec::new(),
         }
     }
 

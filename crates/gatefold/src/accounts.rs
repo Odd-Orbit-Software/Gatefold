@@ -18,7 +18,7 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use gatefold_core::select::{Activity, Candidate, select};
 use gatefold_providers::{
     Client, Control, ControlResult, Input, LinkFlow, LinkStep, Linked, MediaItem, Playback,
-    ProviderError, ProviderKind, StepResult,
+    ProviderError, ProviderKind, ShelfBook, StepResult,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -74,6 +74,9 @@ pub struct Live {
     /// The item before the current item, for album mode.
     #[serde(skip)]
     previous: Option<MediaItem>,
+    /// Other books from the library of the book, for the shelf layout.
+    #[serde(skip)]
+    shelf: Vec<ShelfBook>,
 }
 
 impl Live {
@@ -204,6 +207,9 @@ pub struct NowPlaying {
     /// The item before this item, for album mode.
     #[serde(skip)]
     pub previous: Option<MediaItem>,
+    /// Other books from the library of the book, for the shelf layout.
+    #[serde(skip)]
+    pub shelf: Vec<ShelfBook>,
 }
 
 #[derive(Serialize)]
@@ -442,6 +448,7 @@ impl Accounts {
         let mut backoff = IDLE_POLL;
         let mut current_item: Option<String> = None;
         let mut up_next: Vec<MediaItem> = Vec::new();
+        let mut shelf: Vec<ShelfBook> = Vec::new();
         let mut paused_since: Option<Instant> = None;
         // The last item, and the item before it (album mode). These stay
         // over a stop: the next item can continue the album.
@@ -480,6 +487,7 @@ impl Accounts {
                             live.state = "idle";
                             current_item = None;
                             up_next.clear();
+                            shelf.clear();
                             paused_since = None;
                         }
                         Playback::Playing {
@@ -496,6 +504,14 @@ impl Accounts {
                                     Ok(n) => n,
                                     Err(e) => {
                                         tracing::debug!("up next for {id}: {e}");
+                                        Vec::new()
+                                    }
+                                };
+                                // A failure here only gives plain spines.
+                                shelf = match client.shelf(&item).await {
+                                    Ok(n) => n,
+                                    Err(e) => {
+                                        tracing::debug!("shelf for {id}: {e}");
                                         Vec::new()
                                     }
                                 };
@@ -521,6 +537,7 @@ impl Accounts {
                             live.paused_since = paused_since;
                             live.polled_at = Some(Instant::now());
                             live.previous = previous.clone();
+                            live.shelf = shelf.clone();
                         }
                     }
                     if last_active.is_some_and(|t| now.duration_since(t) < RECENT) {
@@ -653,6 +670,7 @@ impl Accounts {
             up_next: live.up_next,
             polled_at: live.polled_at,
             previous: live.previous,
+            shelf: live.shelf,
         })
     }
 

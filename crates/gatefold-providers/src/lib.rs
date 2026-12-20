@@ -238,6 +238,17 @@ pub enum ControlResult {
 /// How many items of the queue Gatefold reads: NEXT and THEN.
 pub const UP_NEXT: usize = 2;
 
+/// How many other books Gatefold reads for the shelf.
+pub const SHELF: usize = 8;
+
+/// One other book in the library of the book that plays: the text for a
+/// spine on the shelf.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShelfBook {
+    pub title: String,
+    pub author: Option<String>,
+}
+
 /// Check an HTTP status. 401 and 403 mean a new login is necessary.
 pub(crate) fn check_status(res: &reqwest::Response, service: &str) -> Result<()> {
     let s = res.status();
@@ -398,6 +409,20 @@ impl Client {
             Self::Audiobookshelf(c) => c.up_next().await,
             Self::Lastfm(c) => c.up_next().await,
             Self::Listenbrainz(c) => c.up_next().await,
+        }
+    }
+
+    /// Other books from the library of this book (at most [`SHELF`]), in
+    /// random order, without the book itself. Empty if the service has no
+    /// such list. Call this only when the book changes.
+    pub async fn shelf(&mut self, item: &MediaItem) -> Result<Vec<ShelfBook>> {
+        if item.kind != MediaKind::Audiobook {
+            return Ok(Vec::new());
+        }
+        match self {
+            Self::Jellyfin(c) => c.shelf(item).await,
+            Self::Audiobookshelf(c) => c.shelf(item).await,
+            _ => Ok(Vec::new()),
         }
     }
 

@@ -44,6 +44,13 @@ pub enum Layout {
     ArchiveTape,
 }
 
+/// One other book from the same library: the text for a spine on the shelf.
+#[derive(Clone, Debug)]
+pub struct Neighbour {
+    pub title: String,
+    pub author: Option<String>,
+}
+
 /// One audiobook or episode, as the scenes show it. Each `Option` is a value
 /// that the service can leave out.
 #[derive(Clone, Debug)]
@@ -70,6 +77,9 @@ pub struct Spoken {
     /// A date one week from today, for the stamp on the library card:
     /// "27 DEC 2026". The Library book layout shows it as decoration.
     pub due: Option<String>,
+    /// Other books from the same library, for the spines of the Shelf
+    /// layout. Empty if the service gives no list.
+    pub shelf: Vec<Neighbour>,
 }
 
 /// Draw the scene and return the frame in panel coordinates. Shelf is for
@@ -789,6 +799,7 @@ mod tests {
             service: "Audiobookshelf".into(),
             paused: false,
             due: Some("27 DEC 2026".into()),
+            shelf: Vec::new(),
         }
     }
 

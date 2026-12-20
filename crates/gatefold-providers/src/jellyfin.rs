@@ -116,6 +116,41 @@ impl Client {
         }
     }
 
+    /// Other audiobooks of this user, in random order.
+    pub async fn shelf(&mut self, item: &MediaItem) -> Result<Vec<crate::ShelfBook>> {
+        let limit = (crate::SHELF + 1).to_string();
+        let res = self
+            .get(&format!("/Users/{}/Items", self.settings.user_id))
+            .query(&[
+                ("IncludeItemTypes", "AudioBook"),
+                ("Recursive", "true"),
+                ("SortBy", "Random"),
+                ("Limit", limit.as_str()),
+            ])
+            .send()
+            .await?;
+        check_status(&res, SERVICE)?;
+        let list = res.json::<Value>().await?;
+        Ok(list
+            .get("Items")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|b| s(b, "Id").as_deref() != Some(item.id.as_str()))
+            .filter_map(|b| {
+                Some(crate::ShelfBook {
+                    title: s(b, "Name")?,
+                    author: s(b, "AlbumArtist").or_else(|| {
+                        b.pointer("/Artists/0")
+                            .and_then(Value::as_str)
+                            .map(str::to_string)
+                    }),
+                })
+            })
+            .take(crate::SHELF)
+            .collect())
+    }
+
     pub async fn up_next(&mut self) -> Result<Vec<MediaItem>> {
         let Playback::Playing { item, .. } = self.poll().await? else {
             return Ok(Vec::new());
