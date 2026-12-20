@@ -195,33 +195,52 @@ fn library_book(
     });
 
     // The edge that faces the viewer: the front board, the pages and the
-    // back board. The boards go a little past the pages at the open edge.
-    // At the other end, the thickness of the spine shows.
+    // back board. The boards go a little past the pages: at the open edge,
+    // and toward the viewer, where the top of the back board shows under
+    // the pages. At the other end, the thickness of the spine shows.
     let along =
         |a: (f32, f32), b: (f32, f32), s: f32| (a.0 + (b.0 - a.0) * s, a.1 + (b.1 - a.1) * s);
+    let back_dir = (COVER[1].0 - COVER[2].0, COVER[1].1 - COVER[2].1);
+    let len = (back_dir.0 * back_dir.0 + back_dir.1 * back_dir.1).sqrt();
+    let recess = 7.0 / len;
+    let set_back = |p: (f32, f32)| (p.0 + back_dir.0 * recess, p.1 + back_dir.1 * recess);
     let (spine_end, open_end) = (0.035, 0.965);
     let leaves = [
         along(PAGES[0], PAGES[1], spine_end),
         along(PAGES[0], PAGES[1], open_end),
         along(PAGES[3], PAGES[2], open_end),
         along(PAGES[3], PAGES[2], spine_end),
-    ];
-    let fill = |d: &mut Draw, q: [(f32, f32); 4]| {
-        shapes::polygon(&mut d.canvas, &q.map(&t), |_, _| cloth);
+    ]
+    .map(set_back);
+    // Where the pages hide the edge of the back board that goes back
+    // along the open edge.
+    let edge = (leaves[1].0 - leaves[2].0, leaves[1].1 - leaves[2].1);
+    let from = (leaves[2].0 - PAGES[2].0, leaves[2].1 - PAGES[2].1);
+    let den = back_dir.0 * edge.1 - back_dir.1 * edge.0;
+    let reach = ((from.0 * edge.1 - from.1 * edge.0) / den).max(0.0);
+    let hidden = (
+        PAGES[2].0 + back_dir.0 * reach,
+        PAGES[2].1 + back_dir.1 * reach,
+    );
+    let fill = |d: &mut Draw, q: &[(f32, f32)]| {
+        let q: Vec<(f32, f32)> = q.iter().map(|&p| t(p)).collect();
+        shapes::polygon(&mut d.canvas, &q, |_, _| cloth);
     };
-    fill(d, [COVER[3], COVER[2], PAGES[1], PAGES[0]]);
-    fill(d, BACK);
-    fill(d, [PAGES[0], leaves[0], leaves[3], PAGES[3]]);
+    fill(d, &BACK);
+    // The top of the back board, and the thickness of the spine.
+    fill(d, &[leaves[3], leaves[2], PAGES[2], PAGES[3]]);
+    shapes::triangle(&mut d.canvas, [leaves[2], hidden, PAGES[2]].map(&t), cloth);
+    fill(d, &[PAGES[0], leaves[0], leaves[3], PAGES[3]]);
     let (pw, ph) = ((430.0 * k) as u32, (42.0 * k) as u32);
     let mut pages = flat(d, pw, ph);
-    for y in 0..(ph as i32 / 5) {
+    for y in 0..(ph as i32 / 4) {
         for x in 0..pw as i32 {
             if (x + y) % 2 == 0 && y % 2 == 0 {
                 pages.canvas.set(x, y, INK);
             }
         }
     }
-    for (v, from, to) in [(0.42, 0.1, 0.9), (0.7, 0.03, 0.62)] {
+    for (v, from, to) in [(0.5, 0.1, 0.9), (0.75, 0.03, 0.62)] {
         pages.canvas.fill(
             Rect::new(
                 (pw as f32 * from) as i32,
@@ -233,23 +252,13 @@ fn library_book(
         );
     }
     Face::new(leaves.map(&t), pw as f32, ph as f32).paint(d, &pages.canvas);
-    // Past the pages, the top of the back board shows. Its edge goes back
-    // along the open edge of the book, until the pages hide it.
-    let back_dir = (COVER[1].0 - COVER[2].0, COVER[1].1 - COVER[2].1);
-    let edge = (leaves[1].0 - leaves[2].0, leaves[1].1 - leaves[2].1);
-    let from = (leaves[2].0 - PAGES[2].0, leaves[2].1 - PAGES[2].1);
-    let den = back_dir.0 * edge.1 - back_dir.1 * edge.0;
-    let reach = ((from.0 * edge.1 - from.1 * edge.0) / den).max(0.0);
-    let hidden = (
-        PAGES[2].0 + back_dir.0 * reach,
-        PAGES[2].1 + back_dir.1 * reach,
-    );
-    shapes::triangle(&mut d.canvas, [leaves[2], PAGES[2], hidden].map(&t), cloth);
     line(d, PAGES[2], hidden, 2.0);
-    line(d, PAGES[0], PAGES[1], 2.0);
     line(d, PAGES[3], PAGES[2], 2.0);
+    line(d, leaves[3], leaves[2], 2.0);
     line(d, leaves[0], leaves[3], 2.0);
     line(d, leaves[1], leaves[2], 2.0);
+    fill(d, &[COVER[3], COVER[2], PAGES[1], PAGES[0]]);
+    line(d, PAGES[0], PAGES[1], 2.0);
     line(d, BACK[3], BACK[2], 3.0);
     line(d, COVER[2], PAGES[1], 3.0);
     line(d, PAGES[2], BACK[2], 3.0);
