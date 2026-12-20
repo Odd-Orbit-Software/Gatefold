@@ -434,6 +434,7 @@ pub enum PodcastLayout {
     Ticket,
     Listing,
     OnAir,
+    ArchiveTape,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -475,6 +476,7 @@ impl Settings {
                         PodcastLayout::Ticket,
                         PodcastLayout::Listing,
                         PodcastLayout::OnAir,
+                        PodcastLayout::ArchiveTape,
                     ],
                     np.podcast,
                 )

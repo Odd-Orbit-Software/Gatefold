@@ -339,6 +339,7 @@ pub fn render(
                 PodcastLayout::Ticket => spoken::Layout::Ticket,
                 PodcastLayout::Listing => spoken::Layout::Listing,
                 PodcastLayout::OnAir => spoken::Layout::OnAir,
+                PodcastLayout::ArchiveTape => spoken::Layout::ArchiveTape,
             },
         };
         return Ok(spoken::render(&s, layout, profile, orientation, tone));

@@ -41,6 +41,7 @@ pub enum Layout {
     Paperback,
     OpenBook,
     OnAir,
+    ArchiveTape,
 }
 
 /// One audiobook or episode, as the scenes show it. Each `Option` is a value
@@ -94,6 +95,7 @@ pub fn render(
         (Layout::Paperback, Kind::Audiobook) => crate::book::paperback(&mut d, s),
         (Layout::OpenBook, Kind::Audiobook) => crate::book::open_book(&mut d, s),
         (Layout::OnAir, Kind::Podcast) => crate::broadcast::on_air(&mut d, s),
+        (Layout::ArchiveTape, Kind::Podcast) => crate::broadcast::archive_tape(&mut d, s),
         _ => listing(&mut d, s),
     }
     d.canvas.into_frame(orientation)
@@ -814,6 +816,7 @@ mod tests {
                 Layout::Paperback,
                 Layout::OpenBook,
                 Layout::OnAir,
+                Layout::ArchiveTape,
             ] {
                 for o in [Orientation::Landscape, Orientation::Portrait] {
                     let mut s = spoken(kind);
