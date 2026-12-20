@@ -275,6 +275,45 @@ impl Draw<'_> {
         }
     }
 
+    /// Lines of capitals that are made taller by `stretch`, with `gap` px
+    /// between the lines. Returns the bottom of the last line.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn tall_block(
+        &mut self,
+        f: &crate::text::Fitted,
+        x: i32,
+        w: i32,
+        top: i32,
+        stretch: f32,
+        gap: i32,
+        a: Align,
+        c: Colour,
+    ) -> i32 {
+        let h = f.style.cap_height().ceil().max(1.0) as i32;
+        let cap = (h as f32 * stretch) as i32;
+        let mut y = top;
+        for line in &f.lines {
+            let run = shape(f.style, line);
+            let mut strip = Canvas::new(w.max(1) as u32, h as u32 + 8, Colour::White);
+            let off = match a {
+                Align::Left => 0.0,
+                Align::Centre => (w as f32 - run.width) / 2.0,
+                Align::Right => w as f32 - run.width,
+            };
+            run.draw(&mut strip, off, h as f32, Colour::Black);
+            for v in 0..cap {
+                let sv = v * h / cap.max(1);
+                for u in 0..w {
+                    if strip.get(u, sv) == Some(Colour::Black.code()) {
+                        self.canvas.set(x + u, y + v, c);
+                    }
+                }
+            }
+            y += cap + gap;
+        }
+        y - gap
+    }
+
     /// As `spine_text`, but the text keeps its size. Text that is too long
     /// is cut at `len`.
     #[allow(clippy::too_many_arguments)]
