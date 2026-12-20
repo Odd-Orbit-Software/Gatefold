@@ -556,75 +556,71 @@ fn state_sticker(d: &mut Draw, text: &str, c: (f32, f32)) {
     Face::new(turned(c, w as f32, h as f32, 5.0), w as f32, h as f32).paint(d, &f.canvas);
 }
 
-/// The paperback, with its front in `front`. The spine is at its left.
-fn paperback_book(d: &mut Draw, s: &Spoken, front: Rect) {
-    let k = front.w as f32 / 593.0;
+/// The paperback of the mockup, in its corner view: the fold between the
+/// front and the spine is toward the viewer. `t` puts a point of the mockup
+/// on the panel, and `k` is the size of one mockup pixel.
+fn paperback_book(d: &mut Draw, s: &Spoken, k: f32, t: impl Fn((f32, f32)) -> (f32, f32)) {
+    // The corners, from the mockup: top left, top right, bottom right,
+    // bottom left.
+    const FRONT: [(f32, f32); 4] = [(120.0, 63.0), (565.0, 89.0), (565.0, 786.0), (120.0, 833.0)];
+    const SPINE: [(f32, f32); 4] = [(62.0, 84.0), (120.0, 63.0), (120.0, 833.0), (62.0, 802.0)];
     let part = number(&s.part);
-    // The spine goes back a little: its far edge is longer.
-    let sw = (79.0 * k) as i32;
-    let (x0, x1) = ((front.x - sw) as f32, front.x as f32);
-    let (top, foot) = (front.y as f32, front.bottom() as f32);
-    let quad = [
-        (x0, top - 12.0 * k),
-        (x1, top),
-        (x1, foot),
-        (x0, foot + 10.0 * k),
-    ];
-    let (fw, fh) = (sw as u32, front.h + (22.0 * k) as u32);
-    let mut spine = flat(d, fw, fh);
-    spine.canvas.fill(Rect::new(0, 0, fw, fh), INK);
+
+    // The spine: the title from top to bottom, and the number at the foot.
+    let (sw, sh) = ((64.0 * k) as u32, (770.0 * k) as u32);
+    let mut spine = flat(d, sw, sh);
+    spine.canvas.fill(Rect::new(0, 0, sw, sh), INK);
     let num_h = if part.is_some() {
-        (fw as f32 * 1.5) as i32
+        (sw as f32 * 1.5) as i32
     } else {
         0
     };
-    let inset = (fh as f32 * 0.06) as i32;
+    let inset = (sh as f32 * 0.06) as i32;
     spine.spine_text(
-        display(fw as f32 * 0.62),
+        display(sw as f32 * 0.62),
         &caps(&s.title),
         0,
         inset,
-        fh as i32 - 2 * inset - num_h,
-        fw as i32,
+        sh as i32 - 2 * inset - num_h,
+        sw as i32,
         PAPER,
     );
     if let Some(n) = &part {
-        let (st, t) = fit_line(display(fw as f32 * 0.8), n, fw as f32 - 16.0, 36.0);
-        let base = (fh as i32 - inset) as f32;
-        spine.line(st, &t, 0, fw as i32, base, Align::Centre, PAPER);
+        let (st, t) = fit_line(display(sw as f32 * 0.8), n, sw as f32 - 16.0, 36.0);
+        let base = (sh as i32 - inset) as f32;
+        spine.line(st, &t, 0, sw as i32, base, Align::Centre, PAPER);
     }
-    Face::new(quad, fw as f32, fh as f32).paint(d, &spine.canvas);
+    Face::new(SPINE.map(&t), sw as f32, sh as f32).paint(d, &spine.canvas);
 
     // The front. A cover of a book shape fills it. A different cover is at
     // the top at its own shape, over a band of one ink with the title.
+    let fh = (770.0 * k) as u32;
+    let fw = (fh as f32 * 0.66) as u32;
+    let all = Rect::new(0, 0, fw, fh);
+    let cover = Face::new(FRONT.map(&t), fw as f32, fh as f32);
     let shape_of = |a: &RgbImage| a.width() as f32 / a.height().max(1) as f32;
-    match s.art.as_ref() {
-        Some(art) if BOOK_SHAPES.contains(&shape_of(art)) => d.art(Some(art), front, INK),
+    let mut front = flat(d, fw, fh);
+    let plate = match s.art.as_ref() {
+        Some(art) if BOOK_SHAPES.contains(&shape_of(art)) => Some(all),
         Some(art) => {
             let sh = shape_of(art);
-            let (pw, ph) = if front.w as f32 / sh <= front.h as f32 {
-                (front.w, (front.w as f32 / sh) as u32)
+            let (pw, ph) = if fw as f32 / sh <= fh as f32 {
+                (fw, (fw as f32 / sh) as u32)
             } else {
-                ((front.h as f32 * sh) as u32, front.h)
+                ((fh as f32 * sh) as u32, fh)
             };
             let band = match ink_of(s, INK) {
                 c if c == PAPER => INK,
                 c => c,
             };
-            d.canvas.fill(front, band);
-            let plate = Rect::new(front.x + (front.w - pw) as i32 / 2, front.y, pw, ph);
-            d.art(Some(art), plate, INK);
-            let below = Rect::new(
-                front.x,
-                plate.bottom(),
-                front.w,
-                (front.bottom() - plate.bottom()) as u32,
-            );
+            front.canvas.fill(all, band);
+            let plate = Rect::new((fw - pw) as i32 / 2, 0, pw.max(1), ph.max(1));
+            let below = Rect::new(0, plate.bottom(), fw, fh - plate.bottom() as u32);
             if below.h >= 150 {
-                d.canvas.fill(Rect::new(below.x, below.y, below.w, 5), INK);
+                front.canvas.fill(Rect::new(0, below.y, fw, 5), INK);
                 let fg = text_on(band);
-                let m = (40.0 * k) as i32;
-                let w = below.w as i32 - 2 * m;
+                let m = (fw as f32 * 0.075) as i32;
+                let w = fw as i32 - 2 * m;
                 let by = clean(&s.by).map(|a| format!("by {a}"));
                 let by_h = if by.is_some() { 70.0 } else { 0.0 };
                 let f = fit_box(
@@ -636,52 +632,48 @@ fn paperback_book(d: &mut Draw, s: &Spoken, front: Rect) {
                     0.92,
                     40.0,
                 );
-                let base = d.lines(
-                    &f,
-                    below.x + m,
-                    w,
-                    (below.y + m) as f32,
-                    0.92,
-                    Align::Left,
-                    fg,
-                );
+                let base = front.lines(&f, m, w, (below.y + m) as f32, 0.92, Align::Left, fg);
                 if let Some(by) = by {
                     let (st, t) = fit_line(Style::new(Font::Bold, 44.0), &by, w as f32, 30.0);
-                    d.line(
-                        st,
-                        &t,
-                        below.x + m,
-                        w,
-                        base + 30.0 + st.cap_height(),
-                        Align::Left,
-                        fg,
-                    );
+                    let base = base + 30.0 + st.cap_height();
+                    front.line(st, &t, m, w, base, Align::Left, fg);
                 }
             }
+            Some(plate)
         }
-        None => d.art_or_title(None, front, Colour::Blue, &cover_title(s)),
+        None => {
+            front.art_or_title(None, all, Colour::Blue, &cover_title(s));
+            None
+        }
+    };
+    cover.paint(d, &front.canvas);
+    if let (Some(art), Some(r)) = (s.art.as_ref(), plate) {
+        let mut img = fit_image(art, r.w, r.h, Fit::COVER_CENTRE);
+        tone::lift_shadows(&mut img, d.tone.lift);
+        cover.part(r).paint_photo(d, &img);
     }
-    d.canvas.outline(front, 4, INK);
-    // The fold beside the spine.
-    for y in front.y + 4..front.bottom() - 4 {
-        let x = front.x + (16.0 * k) as i32;
-        if y % 2 == 0 {
-            d.canvas.set(x, y, INK);
-            d.canvas.set(x + 1, y, INK);
+    // The fold beside the spine: a dotted line.
+    let fold = fw as f32 * 0.055;
+    let (a, b) = (cover.at(fold, 6.0), cover.at(fold, fh as f32 - 6.0));
+    let steps = (b.1 - a.1) as i32;
+    for i in (0..steps).step_by(2) {
+        let f = i as f32 / steps as f32;
+        let (x, y) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
+        d.canvas.set(x as i32, y as i32, INK);
+        d.canvas.set(x as i32 + 1, y as i32, INK);
+    }
+    for q in [FRONT, SPINE] {
+        for i in 0..4 {
+            shapes::line(&mut d.canvas, t(q[i]), t(q[(i + 1) % 4]), 3.0 * k, INK);
         }
     }
 
     // The stickers: the state, and the number in the series.
-    let at = |fx: f32, fy: f32| {
-        (
-            front.x as f32 + front.w as f32 * fx,
-            front.y as f32 + front.h as f32 * fy,
-        )
-    };
-    state_sticker(d, state(s), at(0.78, 0.105));
+    let at = |fx: f32, fy: f32| cover.at(fw as f32 * fx, fh as f32 * fy);
+    state_sticker(d, state(s), at(0.78, 0.115));
     if let Some(n) = part {
         let (cx, cy) = at(0.83, 0.57);
-        let r = 78.0 * k.max(0.9);
+        let r = 78.0 * (k / 1.333).max(0.9);
         d.canvas.disc(cx, cy, r, Colour::Red);
         let label = Style::new(Font::Bold, 30.0).tracked(0.08);
         let (ns, nt) = fit_line(display(r * 0.95), &n, r * 1.4, 40.0);
@@ -689,15 +681,8 @@ fn paperback_book(d: &mut Draw, s: &Spoken, front: Rect) {
         let base = cy - total / 2.0 + label.cap_height();
         let (x, w) = ((cx - r) as i32, (2.0 * r) as i32);
         d.line(label, "BOOK", x, w, base, Align::Centre, PAPER);
-        d.line(
-            ns,
-            &nt,
-            x,
-            w,
-            base + 12.0 + ns.cap_height(),
-            Align::Centre,
-            PAPER,
-        );
+        let base = base + 12.0 + ns.cap_height();
+        d.line(ns, &nt, x, w, base, Align::Centre, PAPER);
     }
 }
 
@@ -752,8 +737,8 @@ pub(crate) fn paperback(d: &mut Draw, s: &Spoken) {
     .filter_map(|(l, v)| v.map(|v| (l, v)))
     .collect();
     if d.portrait {
-        let front = Rect::new(400, 150, 460, 750);
-        paperback_book(d, s, front);
+        let k = 1.0;
+        paperback_book(d, s, k, |(x, y)| (x + 286.0, y + 77.0));
         service_box(d, s, w - 60, 54, 520);
         let (x, cw) = (60, w - 120);
         let f = fit_box(
@@ -783,8 +768,8 @@ pub(crate) fn paperback(d: &mut Draw, s: &Spoken) {
         }
     } else {
         // The places come from the mockup (1200 × 896, here × 4/3).
-        let front = Rect::new(163, 117, 593, 966);
-        paperback_book(d, s, front);
+        let k = 4.0 / 3.0;
+        paperback_book(d, s, k, |(x, y)| (x * k, y * k));
         service_box(d, s, 1520, 75, 520);
         let (x, cw) = (813, 707);
         let px = if credits.len() > 2 { 76.0 } else { 92.0 };
