@@ -644,15 +644,14 @@ fn case_view(d: &mut Draw, scene: &Scene, ground: Colour, space: Rect) -> Rect {
     ] {
         shapes::line(&mut d.canvas, t(a), t(b), fine, edge);
     }
-    // The hinge on the top: its post and its arm, and the line inside
-    // the back edge.
-    for (a, b) in [
-        ((229.0, 113.0), (229.0, 131.0)),
-        ((229.0, 113.0), (268.0, 128.0)),
-        ((80.0, 145.0), (465.0, 76.0)),
-    ] {
-        shapes::line(&mut d.canvas, t(a), t(b), fine, edge);
-    }
+    // The line inside the back edge of the top.
+    shapes::line(
+        &mut d.canvas,
+        t((80.0, 145.0)),
+        t((465.0, 76.0)),
+        fine,
+        edge,
+    );
     // Inside the clear strip at the right of the front: the index marks,
     // in pairs, and the line of the tray.
     for y in [197.0, 550.0] {
