@@ -3,7 +3,7 @@
 export type Orientation = 'landscape' | 'portrait';
 export type Speed = 'normal' | 'medium' | 'fast';
 export type DitherMode = 'auto' | 'pimoroni' | 'gatefold';
-export type Layout = 'tour-bill' | 'centre-label' | 'riso-print' | 'standard';
+export type Layout = 'tour-bill' | 'centre-label' | 'riso-print' | 'standard' | 'cassette' | 'mixtape' | 'tape-deck';
 export type PhotoStatus = 'queued' | 'processing' | 'ready' | 'failed';
 
 export interface AuthStatus {

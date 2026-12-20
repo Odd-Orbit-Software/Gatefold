@@ -13,7 +13,7 @@ type Patch = { [K in keyof Settings]?: Settings[K] extends object ? Partial<Sett
 
 const INTERVALS = [2, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440];
 
-/** Small drawings of the four now-playing layouts, in the panel inks. */
+/** Small drawings of the now-playing layouts for music, in the panel inks. */
 const LAYOUTS: { value: Layout; name: string; desc: string; art: string }[] = [
   {
     value: 'tour-bill',
@@ -38,6 +38,24 @@ const LAYOUTS: { value: Layout; name: string; desc: string; art: string }[] = [
     name: 'Standard',
     desc: 'The cover in the centre on a dark blur, with the title below.',
     art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#262a33"/><rect x="0" y="0" width="80" height="60" fill="#2747b3" opacity="0.25"/><rect x="25" y="6" width="30" height="30" fill="#e6c02a"/><rect x="28" y="9" width="24" height="24" fill="#c3312d" opacity="0.6"/><rect x="22" y="42" width="36" height="4" fill="#fff"/><rect x="28" y="49" width="24" height="2.5" fill="#fff" opacity="0.7"/></svg>`,
+  },
+  {
+    value: 'cassette',
+    name: 'Cassette and case',
+    desc: 'The cover as the card in a clear cassette case, with the tape out beside it.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#c3312d"/><path d="M6 12 L30 7 V49 L6 54 Z" fill="#fff" stroke="#141414" stroke-width="1.2"/><path d="M10 15 L27 11.5 V33 L10 36 Z" fill="#2747b3"/><rect x="36" y="13" width="34" height="6" fill="#fff"/><rect x="36" y="22" width="22" height="3" fill="#fff"/><rect x="54" y="5" width="20" height="5" fill="#e6c02a"/><rect x="36" y="31" width="40" height="24" rx="2" fill="#141414"/><rect x="39" y="34" width="34" height="14" fill="#fff"/><rect x="46" y="39" width="20" height="6" rx="1" fill="#141414"/><circle cx="50" cy="42" r="2" fill="#c3312d"/><circle cx="62" cy="42" r="2" fill="#c3312d"/></svg>`,
+  },
+  {
+    value: 'mixtape',
+    name: 'Mixtape',
+    desc: 'A home-made tape: the cover, a yellow label, and the queue as the track list on ruled paper.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="8" y="4" width="64" height="7" fill="#141414"/><rect x="8" y="15" width="28" height="28" fill="#2747b3" stroke="#141414" stroke-width="1"/><rect x="42" y="15" width="30" height="12" rx="1.5" fill="#141414"/><rect x="44" y="17" width="26" height="8" fill="#e6c02a"/><rect x="42" y="24" width="30" height="19" fill="#fff" stroke="#141414" stroke-width="1"/><path d="M42 30 H72 M42 34 H72 M42 38 H72" stroke="#2747b3" stroke-width="0.6"/><path d="M48 24 V43" stroke="#c3312d" stroke-width="0.6"/><rect x="50" y="28" width="14" height="1.8" fill="#141414"/><rect x="50" y="32" width="11" height="1.8" fill="#141414"/><circle cx="69" cy="27" r="3.5" fill="none" stroke="#c3312d" stroke-width="1"/><rect x="62" y="40" width="12" height="5" fill="#2c7a41"/><rect x="8" y="47" width="30" height="3.5" fill="#141414"/><rect x="8" y="53" width="22" height="3.5" fill="#141414"/></svg>`,
+  },
+  {
+    value: 'tape-deck',
+    name: 'Tape deck',
+    desc: 'The tape behind the door of a deck. The lit key shows play or pause.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect x="5" y="9" width="30" height="30" fill="#e6c02a" stroke="#141414" stroke-width="1"/><rect x="5" y="5" width="16" height="4" fill="#c3312d"/><rect x="40" y="8" width="34" height="6" fill="#fff"/><rect x="40" y="17" width="22" height="3" fill="#fff"/><rect x="40" y="26" width="35" height="29" rx="1.5" fill="none" stroke="#fff" stroke-width="1"/><rect x="42.5" y="28.5" width="30" height="14" rx="1" fill="#fff" opacity="0.5"/><rect x="47" y="34" width="21" height="6" rx="1" fill="#141414"/><circle cx="52" cy="37" r="2" fill="#c3312d"/><circle cx="63" cy="37" r="2" fill="#c3312d"/><path d="M40 45 H75" stroke="#fff" stroke-width="1"/><rect x="43" y="48" width="5" height="4.5" fill="#141414"/><rect x="49.5" y="48" width="5" height="4.5" fill="#2c7a41"/><rect x="56" y="48" width="5" height="4.5" fill="#141414"/><rect x="62.5" y="48" width="5" height="4.5" fill="#141414"/><rect x="69" y="48" width="5" height="4.5" fill="#141414"/></svg>`,
   },
 ];
 

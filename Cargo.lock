@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "gatefold"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -623,11 +623,11 @@ dependencies = [
 
 [[package]]
 name = "gatefold-core"
-version = "1.2.0"
+version = "1.3.0"
 
 [[package]]
 name = "gatefold-panel"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "gpiocdev",
  "i2cdev",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "gatefold-providers"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.4",
@@ -660,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "gatefold-render"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "ab_glyph",
  "gatefold-panel",

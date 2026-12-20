@@ -15,6 +15,9 @@ Select a layout in **Settings → Now-playing layout**.
 | **Centre Label** | A record half out of its sleeve. The cover is the sleeve. The title and the artist are on the centre label. The rim shows the service and the next track. |
 | **Riso Print** | Two inks on white. A frame in the second ink is a small distance out of register with the cover. The lines of the title change between the two inks. |
 | **Standard** | The cover in the centre, on a dark blur of the cover. |
+| **Cassette and case** | The cover is the card in a clear cassette case. The artist and the album are on the card and on its spine. The tape is out of the case, with the title on its label. A yellow stamp shows NOW PLAYING or PAUSED. A white stamp shows the service. |
+| **Mixtape** | A home-made tape on white. The cover is at the left. The tape has a yellow label with the album. A sheet of ruled paper shows this track and the next two tracks. A round red stamp shows NOW PLAYING or PAUSED. A green stamp shows the service. |
+| **Tape deck** | The front of a tape deck. The ground is one ink from the cover. The tape is behind the glass door, with the title and the artist on its label. The PLAY key is green while the track plays. The PAUSE key is yellow during a pause. |
 
 ![Tour Bill](../images/panel-music-tour-bill.jpg)
 
@@ -23,6 +26,12 @@ Select a layout in **Settings → Now-playing layout**.
 ![Riso Print](../images/panel-music-riso-print.jpg)
 
 ![Standard](../images/panel-music-standard.jpg)
+
+![Cassette and case](../images/panel-music-cassette.jpg)
+
+![Mixtape](../images/panel-music-mixtape.jpg)
+
+![Tape deck](../images/panel-music-tape-deck.jpg)
 
 In portrait, the layouts stack from top to bottom:
 

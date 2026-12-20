@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.3.0
+
+Music has three new layouts with a cassette theme. Cassette and case
+shows the cover as the card in a clear case, with the tape beside it.
+Mixtape shows a home-made tape and the queue as a hand-made track list.
+Tape deck shows the tape behind the door of a deck, and the lit key shows
+play or pause. Select them in **Settings → Now-playing layout**.
+
+### For developers
+
+#### Added
+
+- `crates/gatefold-render/src/cassette.rs`: the layouts `cassette`,
+  `mixtape` and `tape-deck`, each in both orientations. The drawings come
+  from the approved mockups in `docs/planning/mockups/themes/`.
+  - `cassette()` draws the tape. `TapeLabel` sets its text, its inks and
+    the ink that shows through the hubs.
+  - `case_view()` draws the clear case from traced corners. `Face` puts a
+    flat drawing or the cover onto four corners with a projective
+    transform. `clear_over()` is the clear plastic: one white pixel in
+    two.
+  - `stamp()` is a postage stamp with a perforated edge. `round_stamp()`,
+    `green_stamp()` and `outline_stamp()` are the rubber stamps.
+  - `deck()` draws the front of the tape deck.
+- `crates/gatefold-render/src/shapes.rs`: the shapes that the layouts
+  share. The rounded rects and `moulding()` moved here from `video.rs`.
+  `round_ring()`, `triangle()`, `line()` and `polygon()` are new.
+- `Layout` in `nowplaying.rs` and in `store.rs` has `Cassette`, `Mixtape`
+  and `TapeDeck`. The button action **Next now-playing layout** goes
+  through all seven music layouts.
+- `web/src/settings.ts` and `web/src/api.ts`: a card for each new layout.
+- `docs/usage/now-playing.md`, `docs/design/api.md` and three images in
+  `docs/images/`.
+- `docs/planning/new-themes.md` is the plan. The three audiobook layouts
+  of the plan are not in this version.
+
+#### Changed
+
+- The new layouts have no black band at the foot. The state and the
+  service are on stamps, a tab or a key.
+
+#### Checks
+
+Desktop:
+
+- `sh scripts/check.sh`: fmt, clippy with `-D warnings`, and all tests
+  pass. The web UI builds.
+- Renders of each layout in both orientations, compared with the
+  mockups. Edge cases: a long title with a pause, no cover, and a cover
+  in black and white.
+- The VHS renders are the same as in 1.2.0, pixel for pixel, after the
+  move of the shapes.
+
+Not done:
+
+- No check on the Pi or on the panel.
+- No impeccable finish review of the new layouts or of the new cards.
+
 ## 1.2.0
 
 The Rental tape layout for films and TV looks like a real VHS tape now.

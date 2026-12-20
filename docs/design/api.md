@@ -175,7 +175,7 @@ Read [Updates from the web UI](updates.md) for the install steps.
 | `refresh.now_playing` | `normal`, `medium`, `fast`: for music | `fast` |
 | `refresh.spoken` | `normal`, `medium`, `fast`: for audiobooks and podcasts | `normal` |
 | `refresh.video` | `normal`, `medium`, `fast`: for films and TV | `normal` |
-| `layout` | `tour-bill`, `centre-label`, `riso-print`, `standard` | `tour-bill` |
+| `layout` | `tour-bill`, `centre-label`, `riso-print`, `standard`, `cassette`, `mixtape`, `tape-deck` | `tour-bill` |
 | `dither` | `auto`, `pimoroni`, `gatefold` | `auto` |
 | `now_playing.anticipate` | `true`, `false`: start the refresh of the next track before the current track ends | `true` |
 | `now_playing.audiobook` | `listing`, `shelf`: the layout for audiobooks | `listing` |
