@@ -21,7 +21,7 @@ use gatefold_panel::Colour;
 use crate::canvas::{Canvas, Rect};
 use crate::ink::text_on;
 use crate::nowplaying::{Align, Draw, Scene, Track, cover_ink};
-use crate::shapes::{self, in_round_rect, moulding};
+use crate::shapes::{self, moulding};
 use crate::text::{self, Font, Style, caps, fit_box, fit_line, shape};
 use crate::{Fit, fit as fit_image, tone};
 use image::RgbImage;
@@ -30,7 +30,7 @@ const INK: Colour = Colour::Black;
 const PAPER: Colour = Colour::White;
 
 /// The shape of a compact cassette: height ÷ width.
-const TAPE_SHAPE: f32 = 0.635;
+const TAPE_SHAPE: f32 = 0.648;
 
 fn small() -> Style {
     Style::new(Font::Bold, 30.0).tracked(0.18)
@@ -62,168 +62,211 @@ pub(crate) struct TapeLabel {
     pub foot: Option<String>,
     pub paper: Colour,
     pub pen: Colour,
+    /// What shows through the hubs and the holes of the shell: the ground
+    /// behind the tape.
+    pub through: Colour,
 }
 
-/// Stadium: a rect with half-circle ends.
-fn in_stadium(x: i32, y: i32, r: Rect) -> bool {
-    in_round_rect(x, y, r, r.h as f32 / 2.0)
+/// A disc. `paint` gives the colour of each pixel.
+fn disc_with(d: &mut Draw, cx: f32, cy: f32, r: f32, paint: impl Fn(i32, i32) -> Colour) {
+    for y in (cy - r).floor() as i32..=(cy + r).ceil() as i32 {
+        for x in (cx - r).floor() as i32..=(cx + r).ceil() as i32 {
+            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            if dx * dx + dy * dy <= r * r {
+                d.canvas.set(x, y, paint(x, y));
+            }
+        }
+    }
 }
 
-/// A compact cassette, label side up, `w` px wide at (`x`, `y`). Returns
-/// its rect.
+/// A compact cassette, label side up, `w` px wide at (`x`, `y`), traced
+/// from the approved mockup. Returns its rect.
 pub(crate) fn cassette(d: &mut Draw, x: i32, y: i32, w: i32, label: &TapeLabel) -> Rect {
     let wf = w as f32;
     let h = (wf * TAPE_SHAPE) as i32;
     let hf = h as f32;
     let px = |f: f32| x + (wf * f) as i32;
     let py = |f: f32| y + (hf * f) as i32;
+    let fx = |f: f32| x as f32 + wf * f;
+    let fy = |f: f32| y as f32 + hf * f;
     let r = Rect::new(x, y, w as u32, h as u32);
-    let c = &mut d.canvas;
 
-    // The shell, with a dark grey rim so that it shows on a black ground.
-    shapes::round_rect(c, r, wf * 0.03, INK);
-    shapes::moulded_edge(c, r, wf * 0.03, 5);
+    // The shell, with a dark grey rim so that it shows on a black ground,
+    // and a small tab on each side.
+    for tab_x in [px(-0.012), px(0.988)] {
+        let tab = Rect::new(tab_x, py(0.64), (wf * 0.024) as u32, (hf * 0.26) as u32);
+        shapes::round_rect(&mut d.canvas, tab, wf * 0.008, INK);
+        shapes::moulded_edge(&mut d.canvas, tab, wf * 0.008, 3);
+    }
+    shapes::round_rect(&mut d.canvas, r, wf * 0.026, INK);
+    shapes::moulded_edge(&mut d.canvas, r, wf * 0.026, 5);
 
-    // The label.
-    let lab = Rect::new(px(0.06), py(0.06), (wf * 0.88) as u32, (hf * 0.66) as u32);
-    shapes::round_rect(c, lab, wf * 0.012, label.paper);
+    // The label, with its top corners cut.
+    let lab = Rect::new(
+        px(0.052),
+        py(0.083),
+        (wf * 0.896) as u32,
+        (hf * 0.64) as u32,
+    );
+    let cut = wf * 0.038;
+    for yy in lab.y..lab.bottom() {
+        for xx in lab.x..lab.right() {
+            let (dx, dy) = ((xx - lab.x) as f32, (yy - lab.y) as f32);
+            let from_right = (lab.right() - 1 - xx) as f32;
+            if dx + dy >= cut
+                && from_right + dy >= cut
+                && shapes::in_round_rect(xx, yy, lab, wf * 0.008)
+            {
+                d.canvas.set(xx, yy, label.paper);
+            }
+        }
+    }
 
-    // The opening in the label, and the clear window in it.
-    let opening = Rect::new(px(0.2), py(0.31), (wf * 0.6) as u32, (hf * 0.26) as u32);
-    let window = opening.grow(-(hf * 0.025) as i32);
-    let hub_y = (opening.y as f32 + opening.h as f32 / 2.0) as i32;
-    let hubs = [(px(0.29), hub_y), (px(0.71), hub_y)];
-    // The tape packs: the left is fuller, as at the start of a side.
-    let packs = [wf * 0.15, wf * 0.085];
-    for yy in opening.y..opening.bottom() {
-        for xx in opening.x..opening.right() {
-            if !in_stadium(xx, yy, opening) {
+    // The opening in the label.
+    let opening = Rect::new(
+        px(0.208),
+        py(0.316),
+        (wf * 0.584) as u32,
+        (hf * 0.25) as u32,
+    );
+    shapes::round_rect(&mut d.canvas, opening, wf * 0.019, INK);
+    let hub_y = fy(0.441);
+    let hubs = [fx(0.29), fx(0.71)];
+    // The clear window in the middle: the two tape packs, dark, with the
+    // light between them and at its sides.
+    let win = Rect::new(
+        px(0.382),
+        py(0.345),
+        (wf * 0.238) as u32,
+        (hf * 0.192) as u32,
+    );
+    let packs = [wf * 0.221, wf * 0.166];
+    let half = win.h as f32 / 2.0;
+    for yy in win.y..win.bottom() {
+        for xx in win.x..win.right() {
+            if !shapes::in_round_rect(xx, yy, win, wf * 0.008) {
                 continue;
             }
-            if !in_stadium(xx, yy, window) {
-                c.set(xx, yy, INK);
-                continue;
-            }
-            let on_pack = hubs.iter().zip(packs).any(|(&(hx, hy), pr)| {
-                let (dx, dy) = ((xx - hx) as f32, (yy - hy) as f32);
+            let (cx, cy) = (xx as f32 + 0.5, yy as f32 + 0.5);
+            let on_pack = hubs.iter().zip(packs).any(|(&hx, pr)| {
+                let (dx, dy) = (cx - hx, cy - hub_y);
                 dx * dx + dy * dy <= pr * pr
             });
-            c.set(xx, yy, if on_pack { INK } else { moulding(xx, yy) });
+            // The light at each side of the window is widest at mid height.
+            let t = (cy - (win.y as f32 + half)) / half;
+            let side = wf * 0.013 * (1.0 - t * t);
+            let lit = cx - (win.x as f32) < side || (win.right() as f32) - cx < side;
+            d.canvas
+                .set(xx, yy, if on_pack && !lit { INK } else { PAPER });
         }
     }
-    // The hubs: white rings with six teeth.
-    for (hx, hy) in hubs {
-        let (hx, hy) = (hx as f32, hy as f32);
-        c.disc(hx, hy, wf * 0.042, PAPER);
-        c.disc(hx, hy, wf * 0.03, INK);
-        for k in 0..6 {
-            let a = k as f32 * TAU / 6.0;
-            c.disc(
-                hx + a.cos() * wf * 0.026,
-                hy + a.sin() * wf * 0.026,
-                wf * 0.0075,
-                PAPER,
-            );
+    shapes::moulded_edge(&mut d.canvas, win, wf * 0.008, 3);
+    // The hubs: a white ring with eight teeth around what shows through.
+    for hx in hubs {
+        d.canvas.disc(hx, hub_y, wf * 0.058, PAPER);
+        d.canvas.disc(hx, hub_y, wf * 0.049, label.through);
+        for k in 0..8 {
+            let a = k as f32 * TAU / 8.0;
+            let (ca, sa) = (a.cos(), a.sin());
+            let (r0, r1, hw) = (wf * 0.037, wf * 0.05, wf * 0.008);
+            let p = |rad: f32, side: f32| (hx + ca * rad - sa * side, hub_y + sa * rad + ca * side);
+            let q = [p(r0, -hw), p(r1, -hw), p(r1, hw), p(r0, hw)];
+            shapes::triangle(&mut d.canvas, [q[0], q[1], q[2]], PAPER);
+            shapes::triangle(&mut d.canvas, [q[0], q[2], q[3]], PAPER);
         }
     }
 
-    // The bottom of the shell: a raised trapezoid with the holes for the
-    // capstans and the guides.
-    let (ty0, ty1) = (hf * 0.8, hf - 6.0);
+    // The foot of the shell: a raised trapezoid with the holes for the
+    // capstans and the guides. The ground shows through the holes.
+    let (ty0, ty1) = (hf * 0.76, hf - 6.0);
     let in_trap = |xx: i32, yy: i32, inset: f32| {
-        let (fx, fy) = (xx as f32 - x as f32 + 0.5, yy as f32 - y as f32 + 0.5);
-        if fy < ty0 + inset || fy > ty1 {
+        let (ux, uy) = (xx as f32 - x as f32 + 0.5, yy as f32 - y as f32 + 0.5);
+        if uy < ty0 + inset || uy > ty1 {
             return false;
         }
-        let t = (fy - ty0) / (ty1 - ty0);
-        let half = wf * (0.27 + 0.07 * t) - inset;
-        (fx - wf / 2.0).abs() <= half
+        let t = (uy - ty0) / (ty1 - ty0);
+        let half = wf * (0.308 + 0.041 * t) - inset;
+        (ux - wf / 2.0).abs() <= half
     };
-    for yy in py(0.79)..(y + h) {
-        for xx in px(0.15)..px(0.85) {
+    for yy in py(0.75)..(y + h) {
+        for xx in px(0.14)..px(0.86) {
             if in_trap(xx, yy, 0.0) && !in_trap(xx, yy, 5.0) {
-                c.set(xx, yy, moulding(xx, yy));
+                d.canvas.set(xx, yy, moulding(xx, yy));
             }
         }
     }
-    let hole_y = hf * 0.905 + y as f32;
     for s in [-1.0, 1.0] {
-        c.disc(x as f32 + wf * (0.5 + s * 0.2), hole_y, wf * 0.02, PAPER);
-        let sq = (wf * 0.026) as i32;
-        c.fill(
-            Rect::new(
-                (x as f32 + wf * (0.5 + s * 0.09)) as i32 - sq / 2,
-                hole_y as i32 - sq / 2,
-                sq as u32,
-                sq as u32,
-            ),
-            PAPER,
+        d.canvas
+            .disc(fx(0.5 + s * 0.24), fy(0.934), wf * 0.021, label.through);
+        let sq = (wf * 0.036) as i32;
+        let hole = Rect::new(
+            fx(0.5 + s * 0.142) as i32 - sq / 2,
+            fy(0.916) as i32 - sq / 2,
+            sq as u32,
+            sq as u32,
         );
+        shapes::round_rect(&mut d.canvas, hole, wf * 0.008, label.through);
     }
-    // Three screws.
-    for (sx, sy) in [(0.05, 0.9), (0.95, 0.9), (0.5, 0.76)] {
-        let (cx, cy) = (x as f32 + wf * sx, y as f32 + hf * sy);
-        let rad = wf * 0.016;
-        c.disc(cx, cy, rad, PAPER);
-        let t = (rad * 0.3).max(3.0) as u32;
-        c.fill(
-            Rect::new(
-                (cx - rad * 0.7) as i32,
-                cy as i32 - t as i32 / 2,
-                (rad * 1.4) as u32,
-                t,
-            ),
-            INK,
-        );
+    // The screws: one in each corner and one at the centre of the foot.
+    for (sx, sy) in [
+        (0.033, 0.05),
+        (0.967, 0.05),
+        (0.033, 0.937),
+        (0.967, 0.937),
+        (0.5, 0.833),
+    ] {
+        let (cx, cy) = (fx(sx), fy(sy));
+        disc_with(d, cx, cy, wf * 0.017, moulding);
+        d.canvas.disc(cx, cy, wf * 0.012, INK);
+        disc_with(d, cx, cy, wf * 0.005, moulding);
     }
 
-    // The text on the label.
-    let inset = (wf * 0.045) as i32;
-    let top = Rect::new(
-        lab.x + inset,
-        py(0.085),
-        lab.w - 2 * inset as u32,
-        (hf * 0.2) as u32,
-    );
+    // The text on the label, centred as in the mockup. The title is over
+    // the window.
+    let inset = (wf * 0.05) as i32;
+    let zone_h = (opening.y - lab.y) as f32;
     let f = fit_box(
-        display((hf * 0.2).min(110.0)),
+        display((hf * 0.15).min(110.0)),
         &caps(&label.top),
-        top.w as f32,
-        top.h as f32,
+        (lab.w as i32 - 2 * inset) as f32,
+        zone_h * 0.78,
         2,
         0.9,
         30.0,
     );
+    let block = text::block_height(&f, 0.9);
     d.lines(
         &f,
-        top.x,
-        top.w as i32,
-        top.y as f32,
+        lab.x + inset,
+        lab.w as i32 - 2 * inset,
+        lab.y as f32 + (zone_h - block) / 2.0 + hf * 0.01,
         0.9,
-        Align::Left,
-        label.pen,
-    );
-    // The side, at the left of the window, and the length at the right.
-    let side = display((hf * 0.17).clamp(40.0, 120.0));
-    let side_base = hub_y as f32 + side.cap_height() / 2.0;
-    let left = Rect::new(lab.x, 0, (opening.x - lab.x) as u32, 0);
-    d.line(
-        side,
-        "A",
-        left.x,
-        left.w as i32,
-        side_base,
         Align::Centre,
         label.pen,
     );
-    let len = Style::new(Font::Bold, (hf * 0.075).max(28.0));
-    let right_x = opening.right();
+    // The side at the left of the window, and the length at the right.
+    let (side, side_text) = fit_line(
+        display((hf * 0.09).max(30.0)),
+        "SIDE A",
+        (opening.x - lab.x) as f32 - 26.0,
+        28.0,
+    );
+    d.line(
+        side,
+        &side_text,
+        lab.x,
+        opening.x - lab.x,
+        hub_y + side.cap_height() / 2.0,
+        Align::Centre,
+        label.pen,
+    );
+    let len = display((hf * 0.12).max(30.0));
     d.line(
         len,
         "C90",
-        right_x,
-        lab.right() - right_x,
-        hub_y as f32 + len.cap_height() / 2.0,
+        opening.right(),
+        lab.right() - opening.right(),
+        hub_y + len.cap_height() / 2.0,
         Align::Centre,
         label.pen,
     );
@@ -231,7 +274,7 @@ pub(crate) fn cassette(d: &mut Draw, x: i32, y: i32, w: i32, label: &TapeLabel) 
         let zone_top = opening.bottom() as f32;
         let zone = lab.bottom() as f32 - zone_top;
         let (s, t) = fit_line(
-            Style::new(Font::Bold, (zone * 0.55).clamp(28.0, 48.0)),
+            Style::new(Font::Bold, (hf * 0.1).clamp(28.0, 56.0)),
             foot,
             (lab.w as i32 - 2 * inset) as f32,
             28.0,
@@ -242,7 +285,7 @@ pub(crate) fn cassette(d: &mut Draw, x: i32, y: i32, w: i32, label: &TapeLabel) 
             lab.x + inset,
             lab.w as i32 - 2 * inset,
             zone_top + (zone + s.cap_height()) / 2.0,
-            Align::Left,
+            Align::Centre,
             label.pen,
         );
     }
@@ -742,10 +785,15 @@ pub(crate) fn cassette_case(d: &mut Draw, scene: &Scene) {
     // The tape, out of its case.
     let tape_y = h - m - (tape_w as f32 * TAPE_SHAPE) as i32;
     let label = TapeLabel {
-        top: clean(&scene.now.album).unwrap_or_else(|| scene.now.title.clone()),
-        foot: None,
+        top: scene.now.title.clone(),
+        foot: clean(&scene.now.artist),
         paper: PAPER,
         pen: INK,
+        through: if matches!(ground, Colour::Black | Colour::White) {
+            Colour::Red
+        } else {
+            ground
+        },
     };
     cassette(d, tape_x, tape_y, tape_w, &label);
 }
@@ -859,6 +907,7 @@ pub(crate) fn mixtape(d: &mut Draw, scene: &Scene) {
         foot: None,
         paper: Colour::Yellow,
         pen,
+        through: Colour::Red,
     };
     cassette(d, tape.x, tape.y, tape.w as i32, &label);
 
@@ -1083,6 +1132,7 @@ fn deck(d: &mut Draw, scene: &Scene, r: Rect) {
         foot: clean(&scene.now.artist),
         paper: PAPER,
         pen: INK,
+        through: Colour::Red,
     };
     cassette(
         d,
