@@ -323,6 +323,50 @@ fn sticker(
     r
 }
 
+/// Condensed capitals on a postage stamp, as in the mockup: a perforated
+/// edge, a fill, and a frame line inside. `x` is the left edge, or the right
+/// edge for `Align::Right`. `ground` is the ink behind the stamp. Returns
+/// the rect of the stamp.
+fn stamp(d: &mut Draw, text: &str, x: i32, y: i32, a: Align, fill: Colour, ground: Colour) -> Rect {
+    let s = display(40.0).tracked(0.2);
+    let run = shape(s, text);
+    let cap = s.cap_height();
+    let (border, frame, pad_x, pad_y) = (13, 4, 22, 15);
+    // The tracking leaves a space after the last letter: take it off.
+    let text_w = run.width - s.px * s.tracking;
+    let w = text_w as i32 + 2 * (border + frame + pad_x);
+    let h = cap as i32 + 2 * (border + frame + pad_y);
+    let left = if a == Align::Right { x - w } else { x };
+    let r = Rect::new(left, y, w as u32, h as u32);
+    d.canvas.fill(r, fill);
+    // The perforations: half holes along each edge, at an even pitch.
+    let hole = 5.5;
+    let along = |len: i32| {
+        let n = (len as f32 / 17.0).round().max(1.0);
+        (n as i32, len as f32 / n)
+    };
+    let (nx, pitch_x) = along(w);
+    for i in 0..nx {
+        let cx = left as f32 + (i as f32 + 0.5) * pitch_x;
+        d.canvas.disc(cx, y as f32, hole, ground);
+        d.canvas.disc(cx, (y + h) as f32, hole, ground);
+    }
+    let (ny, pitch_y) = along(h);
+    for i in 0..ny {
+        let cy = y as f32 + (i as f32 + 0.5) * pitch_y;
+        d.canvas.disc(left as f32, cy, hole, ground);
+        d.canvas.disc((left + w) as f32, cy, hole, ground);
+    }
+    d.canvas.outline(r.grow(-border), frame as u32, INK);
+    run.draw(
+        &mut d.canvas,
+        (left + border + frame + pad_x) as f32,
+        y as f32 + (h as f32 + cap) / 2.0,
+        INK,
+    );
+    r
+}
+
 /// The title, the artist and the next track, from `top`, in a column.
 /// Returns the bottom of the text.
 fn title_block(d: &mut Draw, scene: &Scene, col: Rect, max_px: f32, fg: Colour) -> f32 {
@@ -743,15 +787,27 @@ pub(crate) fn cassette_case(d: &mut Draw, scene: &Scene) {
     };
     let case = case_view(d, scene, ground, space);
     let service = caps(&scene.service);
-    let (_, service) = fit_line(small(), &service, case.w as f32, 30.0);
-    sticker(
+    let (_, service) = fit_line(
+        display(40.0).tracked(0.2),
+        &service,
+        case.w as f32 - 80.0,
+        40.0,
+    );
+    // White for the service and yellow for the state. On a ground of the
+    // same ink, the two change places.
+    let stamp_fill = |c: Colour| match (c, ground) {
+        (Colour::White, Colour::White) => Colour::Yellow,
+        (Colour::Yellow, Colour::Yellow) => Colour::White,
+        _ => c,
+    };
+    stamp(
         d,
         &service,
         m,
-        case.bottom() + 36,
+        case.bottom() + 14,
         Align::Left,
-        INK,
-        Some(PAPER),
+        stamp_fill(PAPER),
+        ground,
     );
     let (col, tape_x, tape_w) = if d.portrait {
         let col_x = case.right() + 40;
@@ -772,12 +828,20 @@ pub(crate) fn cassette_case(d: &mut Draw, scene: &Scene) {
     };
 
     // The column: the state, then the title, the artist and the next track.
-    let st = sticker(d, state(scene), col.x, col.y, Align::Left, INK, Some(PAPER));
+    let st = stamp(
+        d,
+        state(scene),
+        col.right(),
+        col.y - 14,
+        Align::Right,
+        stamp_fill(Colour::Yellow),
+        ground,
+    );
     let text = Rect::new(
         col.x,
-        st.bottom() + 40,
+        st.bottom() + 34,
         col.w,
-        (col.bottom() - st.bottom() - 40) as u32,
+        (col.bottom() - st.bottom() - 34) as u32,
     );
     let max_px = if d.portrait { 120.0 } else { 160.0 };
     title_block(d, scene, text, max_px, fg);
