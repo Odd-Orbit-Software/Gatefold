@@ -6,8 +6,14 @@ Audiobooks have three new layouts that show the book as an object.
 Library book shows a library hardback with its card and a due date stamp.
 Paperback shows a paperback with stickers, and the title and the credits
 large beside it. Open book shows the book open at its title page. A square
-cover keeps its shape in all three. Select them in **Settings → Audiobook
-and podcast layout**.
+cover keeps its shape in all three.
+
+Podcasts have two new layouts. On air shows a studio light box, a
+microphone and the show art in a frame. The light is on while the episode
+plays. Archive tape shows an open-reel tape and its box, with a typed
+label for the episode.
+
+Select the layouts in **Settings → Audiobook and podcast layout**.
 
 ### For developers
 
@@ -21,6 +27,15 @@ and podcast layout**.
     binding with gilt rules for a cover that is not a book shape.
   - `paperback_book()` draws the paperback on traced corners.
   - `open_spread()` draws the open book.
+- `crates/gatefold-render/src/broadcast.rs`: the podcast layouts `on-air`
+  and `archive-tape`, each in both orientations.
+  - `sign()` draws the light box. `microphone()` draws the microphone in
+    its yoke. `framed()` draws the show art in a frame.
+  - `reel()` draws the open reel. `tape_box()` draws the box with its
+    label.
+- `PodcastLayout` in `store.rs` and `Layout` in `spoken.rs` have `OnAir`
+  and `ArchiveTape`. The button action goes through all four podcast
+  layouts.
 - `Face::at()` and `Face::part()` in `cassette.rs`: a point and a rect of a
   flat drawing on the panel. The layouts use them to put the cover on a
   part of a face.
@@ -30,12 +45,13 @@ and podcast layout**.
   `Library`, `Paperback` and `OpenBook`. The button action **Next
   now-playing layout** goes through all five audiobook layouts.
 - `web/src/settings.ts` and `web/src/api.ts`: a card for each new layout.
-- `docs/usage/now-playing.md`, `docs/design/api.md` and three images in
+- `docs/usage/now-playing.md`, `docs/design/api.md` and five images in
   `docs/images/`.
+- Two podcast mockups in `docs/planning/mockups/themes/`.
 
 #### Changed
 
-- `docs/planning/new-themes.md` shows the six layouts as built.
+- `docs/planning/new-themes.md` shows the eight layouts as built.
 
 #### Checks
 
@@ -46,7 +62,7 @@ Desktop:
 - Renders of each layout in both orientations, compared with the
   mockups. The covers: a book shape, a square, black and white, and no
   cover. The text: a long title with long names and a pause, and no
-  credits.
+  credits. The podcast renders use the same cases, with square show art.
 
 Not done:
 

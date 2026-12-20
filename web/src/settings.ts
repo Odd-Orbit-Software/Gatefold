@@ -109,6 +109,18 @@ const PODCAST_LAYOUTS: { value: PodcastLayout; name: string; desc: string; art: 
     desc: 'The same listing as for audiobooks: the show and the episode number, a large title, the publisher and the date.',
     art: LISTING_ART('#2747b3'),
   },
+  {
+    value: 'on-air',
+    name: 'On air',
+    desc: 'A studio light box, a microphone and the show art in a frame. The light is on when the episode plays.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><path d="M5 6 H25 V16 H5 Z" fill="#c3312d" stroke="#141414" stroke-width="1"/><rect x="7.500" y="8.500" width="15" height="5" fill="#e6c02a"/><rect x="33" y="5" width="6" height="15" rx="3" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="32" y="13" width="8" height="2.500" fill="#c3312d"/><path d="M36 20 V25 M31 25.500 H41" stroke="#141414" stroke-width="1.500"/><rect x="47" y="4" width="28" height="28" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="50" y="7" width="22" height="22" fill="#2c7a41"/><rect x="5" y="34" width="24" height="2" fill="#fff"/><rect x="5" y="39" width="62" height="8" fill="#fff"/><rect x="5" y="51" width="34" height="2.500" fill="#fff"/></svg>`,
+  },
+  {
+    value: 'archive-tape',
+    name: 'Archive tape',
+    desc: 'An open-reel tape and its box. A typed label on the box shows the show, the title, the number, the date and the publisher.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="4" y="3" width="72" height="8" fill="#141414"/><rect x="2" y="14" width="76" height="44" fill="#2747b3" stroke="#141414" stroke-width="1"/><circle cx="24" cy="37" r="18" fill="#fff" stroke="#c3312d" stroke-width="1.500"/><circle cx="24" cy="37" r="12" fill="none" stroke="#141414" stroke-width="5" stroke-dasharray="17 8.130"/><circle cx="24" cy="37" r="5" fill="#fff" stroke="#141414" stroke-width="1.500"/><circle cx="24" cy="37" r="1.500" fill="#141414"/><rect x="38" y="19" width="36" height="36" fill="#e6c02a" stroke="#141414" stroke-width="1"/><rect x="48" y="22" width="16" height="16" fill="#2c7a41" stroke="#141414" stroke-width="0.600"/><rect x="42" y="41" width="28" height="11" fill="#fff" stroke="#141414" stroke-width="0.600"/><path d="M44 44.500 H68 M44 48 H68" stroke="#2747b3" stroke-width="0.800"/></svg>`,
+  },
 ];
 
 const VIDEO_LAYOUTS: { value: VideoLayout; name: string; desc: string; art: string }[] = [

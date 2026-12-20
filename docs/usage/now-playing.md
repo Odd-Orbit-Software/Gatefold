@@ -91,6 +91,8 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 | **Paperback** | Audiobooks | A paperback with its spine at the left. A sticker on the cover shows NOW LISTENING or PAUSED. A round sticker shows the number in the series. The title, READ BY, WRITTEN BY and the series are large at the right. |
 | **Open book** | Audiobooks | The book is open at its title page, with a ribbon. The left page shows the cover. The right page shows the series, the title, the author and the reader. A label at the bottom right shows the state and the service. |
 | **Admit One** | Podcasts | An admission ticket. The stub shows the episode number. If the show has no numbers, the stub shows the date. |
+| **On air** | Podcasts | A studio light box with the words ON AIR, a microphone and the show art in a frame. Under them are the show, the title in very large capitals, and the episode number and the date. The light is on while the episode plays. |
+| **Archive tape** | Podcasts | An open-reel tape and its box. The title is in very large capitals across the top. A typed label on the box shows the show, the title, the episode number, the date and the publisher. The show art is on the box. |
 
 ![An audiobook in the Listing layout](../images/panel-audiobook-listing.jpg)
 
@@ -104,6 +106,10 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 
 ![A podcast episode in the Admit One layout](../images/panel-podcast-ticket.jpg)
 
+![A podcast episode in the On air layout](../images/panel-podcast-on-air.jpg)
+
+![A podcast episode in the Archive tape layout](../images/panel-podcast-archive-tape.jpg)
+
 - The default for audiobooks is Listing. The default for podcasts is
   Admit One.
 - The frame shows only the credits that the service gives. Audiobookshelf
@@ -113,6 +119,8 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
   A cover with the shape of a book fills the front of the book. A square
   cover keeps its shape. Library book shows it as a plate on a cloth
   binding. Paperback shows it above a band with the title.
+- In On air, a pause puts the light out. In Archive tape, a row of the
+  label is empty if the service does not give its data.
 - The due date on the library card is decoration. It is one week after
   the day when the frame draws the scene.
 - If an item has no cover art, the frame prints its title on a field of

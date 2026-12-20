@@ -539,7 +539,7 @@ pub(crate) fn archive_tape(d: &mut Draw, s: &Spoken) {
         Colour::Red
     };
     if d.portrait {
-        reel(d, (560.0, 740.0), 372.0);
+        reel(d, (600.0, 740.0), 372.0);
         tape_box(d, s, Rect::new(135, 810, 930, 720), card);
     } else {
         reel(d, (473.0, 703.0), 400.0);

@@ -179,7 +179,7 @@ Read [Updates from the web UI](updates.md) for the install steps.
 | `dither` | `auto`, `pimoroni`, `gatefold` | `auto` |
 | `now_playing.anticipate` | `true`, `false`: start the refresh of the next track before the current track ends | `true` |
 | `now_playing.audiobook` | `listing`, `shelf`, `library`, `paperback`, `open-book`: the layout for audiobooks | `listing` |
-| `now_playing.podcast` | `ticket`, `listing`: the layout for podcast episodes | `ticket` |
+| `now_playing.podcast` | `ticket`, `listing`, `on-air`, `archive-tape`: the layout for podcast episodes | `ticket` |
 | `now_playing.album_mode` | `true`, `false`: show the album, not each track, while an album plays | `false` |
 | `now_playing.series_mode` | `true`, `false`: show the series and the season, not each TV episode | `false` |
 | `now_playing.video` | `pick`, `one-sheet`, `rental`: the layout for films and TV episodes | `pick` |

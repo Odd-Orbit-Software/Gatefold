@@ -2,7 +2,8 @@
 
 Status: the three music layouts are in version 1.3.0. The three audiobook
 layouts are in version 1.4.0. The owner approved each of these layouts
-from its renders. The two podcast layouts are not started.
+from its renders. The two podcast layouts are built, also in version
+1.4.0. The owner approved On air from its renders.
 
 The design references are the eight mockups in
 [mockups/themes](mockups/themes/README.md). Keep them unchanged.
@@ -122,6 +123,19 @@ The owner selected these two from six mockups on 2026-12-20.
 
 A row or a line has no text when the service does not give its data.
 
+## The podcast layouts as built
+
+The code is in `crates/gatefold-render/src/broadcast.rs`.
+
+- **On air.** The ground is one ink from the show art. It is blue if
+  that ink is white, black or red, because the light box is red. The
+  light box has a black side at the left and below. The microphone hangs
+  in its yoke on two pins. The state and the service are on two labels.
+- **Archive tape.** The title is in a white band. The scene below it is
+  in a frame on one ink from the show art. The box is yellow card, or
+  white card on a yellow ground. The reel has three windows that show
+  the tape. In portrait, the reel is behind the box, on its centre line.
+
 ## Shared drawings
 
 - A compact cassette, label side up (`cassette()` in `cassette.rs`): the
@@ -143,8 +157,8 @@ A row or a line has no text when the service does not give its data.
    the audiobook layouts.
 5. Done: the handbook, `docs/usage/now-playing.md`, and its images.
 
-6. On air, then Archive tape. Show each render to the owner. Then the
-   settings, the web UI cards, the API and the handbook for these two.
+6. Done: On air, then Archive tape, with the settings, the web UI cards,
+   the API and the handbook for these two.
 
 The owner worked on each layout in detail and does not want an impeccable
 finish review of them. The test on the panel is not done.
