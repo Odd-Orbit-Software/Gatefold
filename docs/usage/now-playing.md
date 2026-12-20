@@ -105,7 +105,7 @@ full poster. For a TV episode, the poster is the poster of the series.
 |---|---|
 | **Pick of the day** | A TV-guide page. The show or the film is the headline. A box in one ink from the poster shows the series and the episode, with the episode title. A ruled row shows the year, the runtime and the rating. This is the default. |
 | **Lobby one-sheet** | The poster in a black frame, on a ground of one ink from the poster. NOW SHOWING, the title and a billing block with the year, the runtime and the rating are beside it. |
-| **Rental tape** | The poster is the box of a rental tape. The VHS tape sits behind the box. The label on the tape shows the episode or the film. The line under the headline shows the year, the rating and the runtime. In portrait, a rental card under the tape lists the title, the episode, the year, the rating and the runtime. A stamp shows NOW WATCHING or PAUSED. |
+| **Rental tape** | The poster is the sleeve of a VHS tape, with the VHS and Hi-Fi marks, a BE KIND REWIND sticker and the thumb notch. The tape comes out of the sleeve, label side up, with its reels in the windows. The label on the tape shows the episode and its title, or the film with its year and runtime. The line under the headline shows the series and the episode, the year, the rating and the runtime. The bar at the bottom shows NOW WATCHING or PAUSED. |
 
 ![A TV episode in the Pick of the day layout](../images/panel-tv-pick.jpg)
 
