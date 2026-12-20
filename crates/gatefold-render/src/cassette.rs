@@ -1322,7 +1322,7 @@ fn deck(d: &mut Draw, scene: &Scene, r: Rect, ground: Colour) {
     }
 
     // The keys, with their names over them. A key that is down is green
-    // (yellow for PAUSE) and sits lower.
+    // (yellow for PAUSE).
     let keys = [Key::Rewind, Key::Play, Key::Pause, Key::Forward, Key::Stop];
     let down = if scene.paused { Key::Pause } else { Key::Play };
     let lamp = if scene.paused {
@@ -1346,7 +1346,6 @@ fn deck(d: &mut Draw, scene: &Scene, r: Rect, ground: Colour) {
         );
         let key = rect(kx, 346.0, kw, kh);
         if k == down {
-            let key = Rect::new(key.x - 4, key.y + 6, key.w + 8, key.h + 4);
             shapes::round_rect(&mut d.canvas, key, 12.0 * u, INK);
             shapes::round_rect(&mut d.canvas, key.grow(-5), 9.0 * u, lamp);
             shapes::round_ring(&mut d.canvas, key.grow(-12), 6.0 * u, 3, INK);
