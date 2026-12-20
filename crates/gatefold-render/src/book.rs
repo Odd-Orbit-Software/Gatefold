@@ -9,6 +9,9 @@
 //!   and stickers on its cover. The title and the credits are large at the
 //!   right.
 //!
+//! - **Open book**: the book open at its title page, with a ribbon. The
+//!   cover is a plate on the left page, at its own shape.
+//!
 //! A cover that is not the shape of a book is not cut and not stretched.
 //! It sits at the top of the front of the book at its own shape. The cloth
 //! of the binding shows under it.
@@ -791,4 +794,255 @@ pub(crate) fn paperback(d: &mut Draw, s: &Spoken) {
             y = credit_block(d, label, name, x, cw, y, px);
         }
     }
+}
+
+// ---------------------------------------------------------------- Open book
+
+/// The open book of the mockup. `k` is the size of one mockup pixel and
+/// (`ox`, `oy`) is where the mockup's corner goes.
+fn open_spread(d: &mut Draw, s: &Spoken, ground: Colour, k: f32, ox: f32, oy: f32) {
+    let px = |v: f32| (v * k).round() as i32;
+    let rect = |x: f32, y: f32, w: f32, h: f32| {
+        Rect::new(
+            (ox + x * k).round() as i32,
+            (oy + y * k).round() as i32,
+            px(w).max(1) as u32,
+            px(h).max(1) as u32,
+        )
+    };
+    // The boards, then the pages with the edges of the leaves.
+    shapes::round_rect(
+        &mut d.canvas,
+        rect(82.0, 95.0, 1035.0, 675.0),
+        10.0 * k,
+        INK,
+    );
+    let pages = rect(95.0, 105.0, 1010.0, 647.0);
+    d.canvas.fill(pages, PAPER);
+    for i in 0..3 {
+        let off = px(4.0 + 6.0 * i as f32);
+        for x in [pages.x + off, pages.right() - off - 2] {
+            d.canvas.fill(Rect::new(x, pages.y, 2, pages.h), INK);
+        }
+    }
+    // The gutter: shade at each side of the fold, and the fold.
+    let stipple = |d: &mut Draw, r: Rect| {
+        for y in r.y..r.bottom() {
+            for x in r.x..r.right() {
+                if (x + y) % 2 == 0 {
+                    d.canvas.set(x, y, INK);
+                }
+            }
+        }
+    };
+    stipple(d, rect(585.0, 105.0, 13.0, 647.0));
+    stipple(d, rect(666.0, 105.0, 13.0, 647.0));
+    d.canvas.fill(rect(598.0, 105.0, 3.0, 647.0), INK);
+
+    // The left page: the cover as a plate, at its own shape.
+    let max = rect(146.0, 137.0, 419.0, 585.0);
+    match s.art.as_ref() {
+        Some(art) => {
+            let shape = art.width() as f32 / art.height().max(1) as f32;
+            let (pw, ph) = if max.w as f32 / shape <= max.h as f32 {
+                (max.w, (max.w as f32 / shape) as u32)
+            } else {
+                ((max.h as f32 * shape) as u32, max.h)
+            };
+            let plate = Rect::new(
+                max.x + (max.w - pw) as i32 / 2,
+                max.y + (max.h - ph) as i32 / 2,
+                pw.max(1),
+                ph.max(1),
+            );
+            d.art(Some(art), plate, INK);
+            d.canvas.outline(plate, 3, INK);
+        }
+        None => d.art_or_title(None, max, INK, &cover_title(s)),
+    }
+
+    // The right page: the title page, centred.
+    let page = rect(680.0, 105.0, 410.0, 647.0);
+    let m = px(22.0);
+    let (x, w) = (page.x + m, page.w as i32 - 2 * m);
+    let series = clean(&s.series).map(|series| match number(&s.part) {
+        Some(n) => format!("{} · BOOK {n}", caps(&series)),
+        None => caps(&series),
+    });
+    let series = series.map(|t| {
+        fit_line(
+            Style::new(Font::Bold, (26.0 * k).max(28.0)).tracked(0.16),
+            &t,
+            w as f32,
+            28.0,
+        )
+    });
+    let credit = display((36.0 * k).max(34.0));
+    let credits: Vec<(Style, String)> = [
+        clean(&s.by).map(|a| format!("WRITTEN BY {a}")),
+        clean(&s.narrator).map(|n| format!("READ BY {n}")),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|t| fit_line(credit, &t, w as f32, 28.0))
+    .collect();
+    let step = credit.cap_height() + 22.0 * k;
+    let series_h = series
+        .as_ref()
+        .map_or(0.0, |(st, _)| st.cap_height() + 46.0 * k);
+    let credits_h = if credits.is_empty() {
+        0.0
+    } else {
+        40.0 * k + step * credits.len() as f32
+    };
+    let ornament_h = 70.0 * k;
+    let f = fit_box(
+        display(96.0 * k),
+        &caps(&s.title),
+        w as f32,
+        page.h as f32 * 0.86 - series_h - credits_h - ornament_h - 40.0 * k,
+        4,
+        0.9,
+        44.0,
+    );
+    let title_h = crate::text::block_height(&f, 0.9);
+    let total = series_h + title_h + 40.0 * k + credits_h + ornament_h;
+    let mut y = page.y as f32 + (page.h as f32 - total) / 2.0;
+    if let Some((st, t)) = &series {
+        d.line(*st, t, x, w, y + st.cap_height(), Align::Centre, INK);
+        y += series_h;
+    }
+    y = d.lines(&f, x, w, y, 0.9, Align::Centre, INK) + 36.0 * k;
+    let cx = page.x + page.w as i32 / 2;
+    d.canvas.fill(
+        Rect::new(
+            cx - px(55.0),
+            y as i32,
+            px(110.0) as u32,
+            px(3.0).max(3) as u32,
+        ),
+        INK,
+    );
+    y += 40.0 * k;
+    for (st, t) in &credits {
+        d.line(*st, t, x, w, y + st.cap_height(), Align::Centre, INK);
+        y += step;
+    }
+    // A printer's ornament: three diamonds.
+    let oy2 = y + ornament_h * 0.55;
+    for (dx, r) in [(-34.0, 7.0), (0.0, 11.0), (34.0, 7.0)] {
+        let (c, r) = (cx as f32 + dx * k, r * k);
+        shapes::polygon(
+            &mut d.canvas,
+            &[(c, oy2 - r), (c + r, oy2), (c, oy2 + r), (c - r, oy2)],
+            |_, _| INK,
+        );
+    }
+
+    // The ribbon: over the top of the boards, and out at the foot.
+    let ribbon = if ground == Colour::Red {
+        Colour::Yellow
+    } else {
+        Colour::Red
+    };
+    let r = rect(623.0, 90.0, 42.0, 738.0);
+    shapes::round_rect(&mut d.canvas, r, 7.0 * k, INK);
+    let inner = r.grow(-px(3.0).max(3));
+    shapes::round_rect(&mut d.canvas, inner, 5.0 * k, ribbon);
+    // The cut at its end.
+    let (mid, foot) = ((r.x + r.right()) as f32 / 2.0, r.bottom() as f32);
+    let notch = 24.0 * k;
+    shapes::triangle(
+        &mut d.canvas,
+        [
+            (r.x as f32, foot + 1.0),
+            (r.right() as f32, foot + 1.0),
+            (mid, foot - notch),
+        ],
+        ground,
+    );
+    let t = 3.0 * k;
+    shapes::line(
+        &mut d.canvas,
+        (r.x as f32 + t / 2.0, foot),
+        (mid, foot - notch),
+        t,
+        INK,
+    );
+    shapes::line(
+        &mut d.canvas,
+        (r.right() as f32 - t / 2.0, foot),
+        (mid, foot - notch),
+        t,
+        INK,
+    );
+}
+
+/// The state over the service on a white label. (`right`, `bottom`) is its
+/// bottom right corner.
+fn state_label(d: &mut Draw, s: &Spoken, right: i32, bottom: i32) {
+    let st = Style::new(Font::Bold, 30.0).tracked(0.16);
+    let lines = [state(s).to_string(), caps(&s.service)];
+    let width = |t: &str| shape(st, t).width - st.px * st.tracking;
+    let w = lines.iter().map(|t| width(t)).fold(0.0, f32::max) as i32 + 52;
+    let row = 46;
+    let r = Rect::new(
+        right - w,
+        bottom - 2 * row - 8,
+        w as u32,
+        (2 * row + 8) as u32,
+    );
+    d.canvas.fill(r, INK);
+    d.canvas.fill(r.grow(-4), PAPER);
+    d.canvas
+        .fill(Rect::new(r.x + 14, r.y + 4 + row - 1, r.w - 28, 2), INK);
+    for (i, t) in lines.iter().enumerate() {
+        let base = (r.y + 4 + row * i as i32) as f32 + (row as f32 + st.cap_height()) / 2.0;
+        d.line(st, t, r.x, w, base, Align::Centre, INK);
+    }
+}
+
+/// An open book with a ribbon: the scene of the approved mockup.
+pub(crate) fn open_book(d: &mut Draw, s: &Spoken) {
+    let ground = match ink_of(s, Colour::Green) {
+        c if c == PAPER || c == INK => Colour::Green,
+        c => c,
+    };
+    let (w, h) = (d.w(), d.h());
+    d.canvas.fill(Rect::new(0, 0, w as u32, h as u32), ground);
+    if d.portrait {
+        // The book across the width, then the title and the credits.
+        let k = 1.08;
+        open_spread(d, s, ground, k, 600.0 - 599.5 * k, 90.0);
+        let fg = text_on(ground);
+        let (x, cw) = (60, w - 120);
+        let f = fit_box(
+            display(150.0),
+            &caps(&s.title),
+            cw as f32,
+            260.0,
+            2,
+            0.9,
+            56.0,
+        );
+        let mut base = d.lines(&f, x, cw, 1090.0, 0.9, Align::Left, fg);
+        let series = clean(&s.series).map(|series| match number(&s.part) {
+            Some(n) => format!("{} · BOOK {n}", caps(&series)),
+            None => caps(&series),
+        });
+        let rows = [
+            clean(&s.by).map(|a| format!("WRITTEN BY {a}")),
+            clean(&s.narrator).map(|n| format!("READ BY {n}")),
+            series,
+        ];
+        for row in rows.into_iter().flatten() {
+            let (st, t) = fit_line(display(58.0), &row, cw as f32 - 330.0, 34.0);
+            base += 30.0 + st.cap_height();
+            d.line(st, &t, x, cw, base, Align::Left, fg);
+        }
+    } else {
+        let k = 4.0 / 3.0;
+        open_spread(d, s, ground, k, 0.0, 0.0);
+    }
+    state_label(d, s, w - if d.portrait { 60 } else { 110 }, h - 42);
 }

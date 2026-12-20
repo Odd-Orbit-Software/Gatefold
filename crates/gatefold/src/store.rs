@@ -424,6 +424,7 @@ pub enum AudiobookLayout {
     Shelf,
     Library,
     Paperback,
+    OpenBook,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -462,6 +463,7 @@ impl Settings {
                         AudiobookLayout::Shelf,
                         AudiobookLayout::Library,
                         AudiobookLayout::Paperback,
+                        AudiobookLayout::OpenBook,
                     ],
                     np.audiobook,
                 )
@@ -884,6 +886,7 @@ mod tests {
         s.next_layout(K::Audiobook);
         s.next_layout(K::Audiobook);
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Library);
+        s.next_layout(K::Audiobook);
         s.next_layout(K::Audiobook);
         s.next_layout(K::Audiobook);
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);
