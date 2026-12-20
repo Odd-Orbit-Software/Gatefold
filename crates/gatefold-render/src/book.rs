@@ -230,7 +230,6 @@ fn library_book(
     // The top of the back board, and the thickness of the spine.
     fill(d, &[leaves[3], leaves[2], PAGES[2], PAGES[3]]);
     shapes::triangle(&mut d.canvas, [leaves[2], hidden, PAGES[2]].map(&t), cloth);
-    fill(d, &[PAGES[0], leaves[0], leaves[3], PAGES[3]]);
     let (pw, ph) = ((430.0 * k) as u32, (42.0 * k) as u32);
     let mut pages = flat(d, pw, ph);
     for y in 0..(ph as i32 / 4) {
@@ -253,12 +252,23 @@ fn library_book(
     }
     Face::new(leaves.map(&t), pw as f32, ph as f32).paint(d, &pages.canvas);
     line(d, PAGES[2], hidden, 2.0);
-    line(d, PAGES[3], PAGES[2], 2.0);
     line(d, leaves[3], leaves[2], 2.0);
-    line(d, leaves[0], leaves[3], 2.0);
+    // The end of the spine is level with the edges of the boards, so it
+    // hides the start of the pages.
+    let spine_face = [
+        PAGES[0],
+        along(PAGES[0], PAGES[1], spine_end),
+        along(PAGES[3], PAGES[2], spine_end),
+        PAGES[3],
+    ];
+    fill(d, &spine_face);
+    line(d, spine_face[1], spine_face[2], 2.0);
+    // The cloth of the spine and of the boards is one piece: the lines
+    // of the boards start at the end of the spine.
+    line(d, spine_face[2], PAGES[2], 2.0);
     line(d, leaves[1], leaves[2], 2.0);
     fill(d, &[COVER[3], COVER[2], PAGES[1], PAGES[0]]);
-    line(d, PAGES[0], PAGES[1], 2.0);
+    line(d, spine_face[1], PAGES[1], 2.0);
     line(d, BACK[3], BACK[2], 3.0);
     line(d, COVER[2], PAGES[1], 3.0);
     line(d, PAGES[2], BACK[2], 3.0);
