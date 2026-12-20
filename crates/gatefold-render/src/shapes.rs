@@ -104,3 +104,32 @@ pub fn line(canvas: &mut Canvas, a: (f32, f32), b: (f32, f32), t: f32, c: Colour
     triangle(canvas, [p[0], p[1], p[2]], c);
     triangle(canvas, [p[0], p[2], p[3]], c);
 }
+
+/// A convex polygon. `paint` gives the colour of each pixel. Pixel centres
+/// decide.
+pub fn polygon(canvas: &mut Canvas, pts: &[(f32, f32)], paint: impl Fn(i32, i32) -> Colour) {
+    let x0 = pts.iter().map(|q| q.0).fold(f32::MAX, f32::min).floor() as i32;
+    let x1 = pts.iter().map(|q| q.0).fold(f32::MIN, f32::max).ceil() as i32;
+    let y0 = pts.iter().map(|q| q.1).fold(f32::MAX, f32::min).floor() as i32;
+    let y1 = pts.iter().map(|q| q.1).fold(f32::MIN, f32::max).ceil() as i32;
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let mut sign = 0.0f32;
+            let inside = (0..pts.len()).all(|i| {
+                let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+                let e = (b.0 - a.0) * (py - a.1) - (b.1 - a.1) * (px - a.0);
+                if e == 0.0 {
+                    return true;
+                }
+                if sign == 0.0 {
+                    sign = e.signum();
+                }
+                e.signum() == sign
+            });
+            if inside {
+                canvas.set(x, y, paint(x, y));
+            }
+        }
+    }
+}

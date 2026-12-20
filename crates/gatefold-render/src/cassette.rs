@@ -320,87 +320,67 @@ fn title_block(d: &mut Draw, scene: &Scene, col: Rect, max_px: f32, fg: Colour) 
 
 // ----------------------------------------------------------- Cassette and case
 
-/// The view of the case, traced from the approved mockup: the front keeps
-/// its shape with a small tilt (its top edge rises 0.08 to the right), and
-/// the depth goes back up to the right at 45°. In case units: x is along
-/// the front, y is up and z goes back.
-struct View {
-    ox: f32,
-    oy: f32,
-    s: f32,
-}
-
-impl View {
-    /// One unit along x, and along z, on the panel (y is straight up).
-    const EX: (f32, f32) = (1.0, -0.08);
-    const EZ: (f32, f32) = (0.707, -0.707);
-
-    fn new() -> Self {
-        Self {
-            ox: 0.0,
-            oy: 0.0,
-            s: 1.0,
-        }
-    }
-
-    /// The point on the panel.
-    fn p(&self, x: f32, y: f32, z: f32) -> (f32, f32) {
-        let sx = x * Self::EX.0 + z * Self::EZ.0;
-        let sy = x * Self::EX.1 - y + z * Self::EZ.1;
-        (self.ox + self.s * sx, self.oy + self.s * sy)
-    }
-}
-
-/// A flat picture laid on a face: pixel (u, v) of the picture is at
-/// `o + u·a + v·b` on the panel.
+/// A flat picture laid on four corners of the panel, in perspective. The
+/// corners are top left, top right, bottom right and bottom left.
 struct Face {
-    o: (f32, f32),
-    a: (f32, f32),
-    b: (f32, f32),
+    pts: [(f32, f32); 4],
+    /// From a panel point to the unit square of the picture.
+    inv: [f32; 9],
     w: f32,
     h: f32,
 }
 
 impl Face {
-    /// A face whose picture starts at `corner` and runs along `du` (one
-    /// pixel of the picture) and `dv`, in case units.
-    fn new(v: &View, corner: [f32; 3], du: [f32; 3], dv: [f32; 3], w: f32, h: f32) -> Self {
-        let o = v.p(corner[0], corner[1], corner[2]);
-        let pa = v.p(corner[0] + du[0], corner[1] + du[1], corner[2] + du[2]);
-        let pb = v.p(corner[0] + dv[0], corner[1] + dv[1], corner[2] + dv[2]);
-        Self {
-            o,
-            a: (pa.0 - o.0, pa.1 - o.1),
-            b: (pb.0 - o.0, pb.1 - o.1),
-            w,
-            h,
-        }
+    fn new(pts: [(f32, f32); 4], w: f32, h: f32) -> Self {
+        let [(x0, y0), (x1, y1), (x2, y2), (x3, y3)] = pts;
+        let (dx1, dx2, sx) = (x1 - x2, x3 - x2, x0 - x1 + x2 - x3);
+        let (dy1, dy2, sy) = (y1 - y2, y3 - y2, y0 - y1 + y2 - y3);
+        let den = dx1 * dy2 - dx2 * dy1;
+        let g = (sx * dy2 - dx2 * sy) / den;
+        let hh = (dx1 * sy - sx * dy1) / den;
+        let (a, b, c) = (x1 - x0 + g * x1, x3 - x0 + hh * x3, x0);
+        let (d, e, f) = (y1 - y0 + g * y1, y3 - y0 + hh * y3, y0);
+        // The adjugate is the inverse up to a factor, which divides out.
+        let inv = [
+            e - f * hh,
+            c * hh - b,
+            b * f - c * e,
+            f * g - d,
+            a - c * g,
+            c * d - a * f,
+            d * hh - e * g,
+            b * g - a * hh,
+            a * e - b * d,
+        ];
+        Self { pts, inv, w, h }
     }
 
     /// The picture pixel under the centre of panel pixel (x, y), if any.
     fn uv(&self, x: i32, y: i32) -> Option<(f32, f32)> {
-        let (px, py) = (x as f32 + 0.5 - self.o.0, y as f32 + 0.5 - self.o.1);
-        let det = self.a.0 * self.b.1 - self.a.1 * self.b.0;
-        let u = (px * self.b.1 - py * self.b.0) / det;
-        let v = (self.a.0 * py - self.a.1 * px) / det;
+        let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+        let m = &self.inv;
+        let k = m[6] * px + m[7] * py + m[8];
+        let u = (m[0] * px + m[1] * py + m[2]) / k * self.w;
+        let v = (m[3] * px + m[4] * py + m[5]) / k * self.h;
         (u >= 0.0 && v >= 0.0 && u < self.w && v < self.h).then_some((u, v))
     }
 
     /// The panel pixels that can be on the face.
     fn bounds(&self) -> Rect {
-        let pts = [
-            self.o,
-            (self.o.0 + self.a.0 * self.w, self.o.1 + self.a.1 * self.w),
-            (self.o.0 + self.b.0 * self.h, self.o.1 + self.b.1 * self.h),
-            (
-                self.o.0 + self.a.0 * self.w + self.b.0 * self.h,
-                self.o.1 + self.a.1 * self.w + self.b.1 * self.h,
-            ),
-        ];
-        let x0 = pts.iter().map(|p| p.0).fold(f32::MAX, f32::min).floor() as i32;
-        let x1 = pts.iter().map(|p| p.0).fold(f32::MIN, f32::max).ceil() as i32;
-        let y0 = pts.iter().map(|p| p.1).fold(f32::MAX, f32::min).floor() as i32;
-        let y1 = pts.iter().map(|p| p.1).fold(f32::MIN, f32::max).ceil() as i32;
+        let x0 = self
+            .pts
+            .iter()
+            .map(|p| p.0)
+            .fold(f32::MAX, f32::min)
+            .floor() as i32;
+        let x1 = self.pts.iter().map(|p| p.0).fold(f32::MIN, f32::max).ceil() as i32;
+        let y0 = self
+            .pts
+            .iter()
+            .map(|p| p.1)
+            .fold(f32::MAX, f32::min)
+            .floor() as i32;
+        let y1 = self.pts.iter().map(|p| p.1).fold(f32::MIN, f32::max).ceil() as i32;
         Rect::new(x0, y0, (x1 - x0).max(0) as u32, (y1 - y0).max(0) as u32)
     }
 
@@ -418,80 +398,49 @@ impl Face {
         }
     }
 
-    /// Lay a photo on the part of the face from (`left`, `top`) (in picture pixels)
-    /// with the photo's own height, then dither it there. The photo is
-    /// turned before the dither, so that the dither pattern stays even.
-    fn paint_photo(&self, d: &mut Draw, photo: &RgbImage, left: f32, top: f32) {
+    /// Lay a photo on the top of the face, at the photo's own height in
+    /// picture pixels, then dither it there. The photo is turned before the
+    /// dither, so that the dither pattern stays even.
+    fn paint_photo(&self, d: &mut Draw, photo: &RgbImage) {
         let r = self.bounds();
         let mut img = RgbImage::new(r.w.max(1), r.h.max(1));
-        let ph = photo.height() as f32;
+        let (pw, ph) = (photo.width(), photo.height());
         for y in 0..r.h as i32 {
             for x in 0..r.w as i32 {
-                if let Some((u, v)) = self.uv(r.x + x, r.y + y) {
-                    let (sx, sy) = ((u - left).max(0.0) as u32, (v - top).max(0.0) as u32);
-                    if u >= left && (v - top) < ph && sx < photo.width() {
-                        img.put_pixel(
-                            x as u32,
-                            y as u32,
-                            *photo.get_pixel(sx, sy.min(photo.height() - 1)),
-                        );
-                    }
+                if let Some((u, v)) = self.uv(r.x + x, r.y + y)
+                    && (v as u32) < ph
+                {
+                    let px = *photo.get_pixel((u as u32).min(pw - 1), v as u32);
+                    img.put_pixel(x as u32, y as u32, px);
                 }
             }
         }
-        let inside = |x: i32, y: i32| {
-            self.uv(x, y)
-                .is_some_and(|(u, v)| u >= left && v >= top && v - top < ph)
-        };
+        let inside = |x: i32, y: i32| self.uv(x, y).is_some_and(|(_, v)| (v as u32) < ph);
         d.canvas
             .image(&img, r.x, r.y, d.profile, d.tone.method, Some(&inside));
     }
 }
 
-/// Clear plastic over `c`: one white pixel in four lightens the ink, as
-/// a clear case lightens what is behind it.
+/// Clear plastic over `c`: one white pixel in two lightens the ink, as
+/// a clear case lightens what is behind it (pink over red in the mockup).
 fn clear_over(x: i32, y: i32, c: Colour) -> Colour {
-    if x % 2 == 0 && y % 2 == 0 { PAPER } else { c }
+    if (x + y) % 2 == 0 { PAPER } else { c }
 }
 
-/// The front of the insert, flat: the spine at the left, as in the mockup,
-/// then the square cover at the top and the band with the artist and the
-/// album under it. With art, the cover area stays
-/// blank here: the photo goes on after. Returns the left of the cover.
-fn insert_front(d: &mut Draw, scene: &Scene, ground: Colour) -> i32 {
-    let (iw, ih) = (d.w(), d.h());
-    let sw = (iw as f32 * 0.15) as i32;
-    let mut spine = Draw {
-        canvas: Canvas::new(sw as u32, ih as u32, PAPER),
-        profile: d.profile,
-        tone: d.tone,
-        portrait: d.portrait,
-    };
-    insert_spine(&mut spine, scene);
-    for y in 0..ih {
-        for x in 0..sw {
-            if let Some(c) = spine.canvas.get(x, y).and_then(Colour::from_code) {
-                d.canvas.set(x, y, c);
-            }
-        }
-    }
-    d.canvas.fill(Rect::new(sw, 0, 4, ih as u32), INK);
-    let left = sw + 4;
-    let fw = iw - left;
-    let cover = Rect::new(left, 0, fw as u32, fw as u32);
+/// The front panel of the insert, flat: the square cover at the top and
+/// the band with the artist and the album under it. With art, the cover
+/// area stays blank here: the photo goes on after.
+fn insert_front(d: &mut Draw, scene: &Scene, ground: Colour) {
+    let (fw, fh) = (d.w(), d.h());
+    let cover = Rect::new(0, 0, fw as u32, fw as u32);
     if scene.art.is_none() {
         let typeset = clean(&scene.now.album).unwrap_or_else(|| scene.now.title.clone());
         let plain = if ground == INK { Colour::Red } else { INK };
         d.art_or_title(None, cover, plain, &typeset);
     }
-    let band = Rect::new(
-        left,
-        cover.bottom(),
-        fw as u32,
-        (ih - cover.bottom()) as u32,
-    );
+    let band = Rect::new(0, cover.bottom(), fw as u32, (fh - cover.bottom()) as u32);
     d.canvas.fill(band, PAPER);
-    d.canvas.fill(Rect::new(left, band.y, band.w, 4), INK);
+    d.canvas.fill(Rect::new(0, band.y, band.w, 4), INK);
     // The artist and the album, as on a real insert. With no artist, the
     // band stays blank.
     let bi = (fw as f32 * 0.07) as i32;
@@ -517,12 +466,12 @@ fn insert_front(d: &mut Draw, scene: &Scene, ground: Colour) -> i32 {
         let head_h = text::block_height(&hf, 0.9);
         let total = head_h + album.as_ref().map_or(0.0, |(s, _)| 24.0 + s.cap_height());
         let top = band.y as f32 + (band.h as f32 - total) / 2.0;
-        let base = d.lines(&hf, left + bi, bw, top, 0.9, Align::Left, INK);
+        let base = d.lines(&hf, bi, bw, top, 0.9, Align::Left, INK);
         if let Some((s, t)) = album {
             d.line(
                 s,
                 &t,
-                left + bi,
+                bi,
                 bw,
                 base + 24.0 + s.cap_height(),
                 Align::Left,
@@ -530,10 +479,9 @@ fn insert_front(d: &mut Draw, scene: &Scene, ground: Colour) -> i32 {
             );
         }
     }
-    left
 }
 
-/// The spine of the insert, flat: the artist and the album, top to
+/// The spine panel of the insert, flat: the artist and the album, top to
 /// bottom.
 fn insert_spine(d: &mut Draw, scene: &Scene) {
     let (sw, sh) = (d.w(), d.h());
@@ -543,8 +491,8 @@ fn insert_spine(d: &mut Draw, scene: &Scene) {
         .flatten()
         .map(|s| caps(&s))
         .collect();
-    let spine_style = Style::new(Font::Bold, (thick as f32 * 0.72).clamp(28.0, 60.0)).tracked(0.04);
-    let spine_len = sh - 60;
+    let spine_style = Style::new(Font::Bold, (thick as f32 * 0.78).clamp(28.0, 64.0)).tracked(0.04);
+    let spine_len = sh - 70;
     // Both names if they fit at the smallest size, else the artist only.
     let spine_line = match spine_words.as_slice() {
         [] => caps(&scene.now.title),
@@ -558,186 +506,138 @@ fn insert_spine(d: &mut Draw, scene: &Scene) {
             }
         }
     };
-    d.spine_text(spine_style, &spine_line, 10, 30, spine_len, thick, INK);
+    d.spine_text(spine_style, &spine_line, 10, 35, spine_len, thick, INK);
 }
 
-/// The case in `space`, in the view of the mockup. Returns the panel rect
-/// that it covers.
+/// The case in `space`, traced from the approved mockup. First the insert:
+/// one folded sheet with a front panel, a spine panel and a back flap. Then
+/// the lines of the clear case around it. Returns the panel rect that the
+/// case covers.
 fn case_view(d: &mut Draw, scene: &Scene, ground: Colour, space: Rect) -> Rect {
-    // The sizes of the approved mockup, in units of the case width. The
-    // insert is one folded sheet: the front, the spine on the left side and
-    // a flap at the back. It stops short of the edges of the case.
-    // The insert stops short of the edges: clear plastic shows at its
-    // left, more at its right, and above it. The insert with its spine is
-    // 0.59 as wide as it is high.
-    let (side, ins_wu) = (0.03, 0.9);
-    let (top_gap, foot_gap) = (0.07, 0.03);
-    let height = ins_wu / 0.59 + top_gap + foot_gap;
-    let depth = 0.16;
-    let mut v = View::new();
-    let corners: Vec<(f32, f32)> = [0.0, 1.0]
-        .iter()
-        .flat_map(|&x| [0.0, height].map(move |y| (x, y)))
-        .flat_map(|(x, y)| [0.0, depth].map(move |z| (x, y, z)))
-        .map(|(x, y, z)| v.p(x, y, z))
-        .collect();
-    let x0 = corners.iter().map(|p| p.0).fold(f32::MAX, f32::min);
-    let x1 = corners.iter().map(|p| p.0).fold(f32::MIN, f32::max);
-    let y0 = corners.iter().map(|p| p.1).fold(f32::MAX, f32::min);
-    let y1 = corners.iter().map(|p| p.1).fold(f32::MIN, f32::max);
-    v.s = (space.w as f32 / (x1 - x0)).min(space.h as f32 / (y1 - y0));
-    v.ox = space.x as f32 - x0 * v.s;
-    v.oy = space.y as f32 + (space.h as f32 - (y1 - y0) * v.s) / 2.0 - y0 * v.s;
-    let p = |x: f32, y: f32, z: f32| v.p(x, y, z);
-    let edge = if ground == INK { PAPER } else { INK };
-    let px = 1.0 / v.s;
-
-    // The plastic: front, right side and top, lighter than the ground.
-    let faces = [
-        Face::new(
-            &v,
-            [0.0, height, 0.0],
-            [px, 0.0, 0.0],
-            [0.0, -px, 0.0],
-            v.s,
-            height * v.s,
-        ),
-        Face::new(
-            &v,
-            [1.0, height, 0.0],
-            [0.0, 0.0, px],
-            [0.0, -px, 0.0],
-            depth * v.s,
-            height * v.s,
-        ),
-        Face::new(
-            &v,
-            [0.0, height, 0.0],
-            [px, 0.0, 0.0],
-            [0.0, 0.0, px],
-            v.s,
-            depth * v.s,
-        ),
+    // The corners in the pixels of the mockup (1200 × 896). The case is
+    // seen from above, at its front-left corner.
+    const BOX: (f32, f32, f32, f32) = (70.0, 67.0, 452.0, 690.0);
+    // The case: front (a b c dd), back left (e f), back right (g h).
+    const A: (f32, f32) = (132.0, 165.0);
+    const B: (f32, f32) = (521.0, 94.0);
+    const C: (f32, f32) = (521.0, 673.0);
+    const DD: (f32, f32) = (130.0, 757.0);
+    const E: (f32, f32) = (72.0, 137.0);
+    const F: (f32, f32) = (72.0, 722.0);
+    const G: (f32, f32) = (470.0, 67.0);
+    const H: (f32, f32) = (470.0, 645.0);
+    // The insert: the front panel, the spine panel and the top of the flap.
+    const FRONT: [(f32, f32); 4] = [
+        (140.0, 180.0),
+        (457.0, 123.0),
+        (457.0, 663.0),
+        (140.0, 732.0),
     ];
-    for f in &faces {
-        let r = f.bounds();
-        for y in r.y..r.bottom() {
-            for x in r.x..r.right() {
-                if f.uv(x, y).is_some() {
-                    d.canvas.set(x, y, clear_over(x, y, ground));
-                }
-            }
-        }
+    const SPINE: [(f32, f32); 4] = [(82.0, 160.0), (128.0, 180.0), (128.0, 732.0), (82.0, 705.0)];
+    const FLAP: [(f32, f32); 2] = [(427.0, 108.0), (427.0, 128.0)];
+
+    let k = (space.w as f32 / BOX.2).min(space.h as f32 / BOX.3);
+    let ox = space.x as f32;
+    let oy = space.y as f32 + (space.h as f32 - BOX.3 * k) / 2.0;
+    let t = |p: (f32, f32)| (ox + (p.0 - BOX.0) * k, oy + (p.1 - BOX.1) * k);
+    let edge = if ground == INK { PAPER } else { INK };
+
+    // The clear plastic: the top, the left side and the front.
+    for face in [[E, G, B, A], [E, A, DD, F], [A, B, C, DD]] {
+        shapes::polygon(&mut d.canvas, &face.map(t), |x, y| clear_over(x, y, ground));
     }
     // The back edges show through the plastic.
-    for (a, b) in [
-        (p(0.0, 0.0, depth), p(0.0, height, depth)),
-        (p(0.0, 0.0, depth), p(1.0, 0.0, depth)),
-        (p(0.0, 0.0, 0.0), p(0.0, 0.0, depth)),
-    ] {
-        shapes::line(&mut d.canvas, a, b, 2.0, edge);
+    for (a, b) in [(G, H), (F, H), (H, C)] {
+        shapes::line(&mut d.canvas, t(a), t(b), (1.5 * k).max(2.0), edge);
     }
 
-    // The insert. The sheet is a little inside the plastic.
-    let skin = 0.012;
-    let ins_top = height - top_gap;
-    let ins_w = (ins_wu * v.s) as i32;
-    let ins_h = ((height - top_gap - foot_gap) * v.s) as i32;
-    // The sheet is folded at its left and goes on along the back: its top
-    // edge shows through the top of the case.
-    let back_z = depth - skin;
-    for (a, b) in [
-        (p(side, ins_top, skin), p(side, ins_top, back_z)),
-        (
-            p(side, ins_top, back_z),
-            p(side + ins_wu * 0.7, ins_top, back_z),
-        ),
-        (p(side, ins_top, back_z), p(side, foot_gap, back_z)),
-    ] {
-        shapes::line(&mut d.canvas, a, b, 4.0, PAPER);
-    }
+    // The insert is one sheet. The flap at the back shows above the front
+    // panel, through the top of the case. The fold joins the spine panel
+    // to the front panel.
+    let sheet = |d: &mut Draw, pts: &[(f32, f32)]| {
+        let pts: Vec<(f32, f32)> = pts.iter().map(|p| t(*p)).collect();
+        shapes::polygon(&mut d.canvas, &pts, |_, _| PAPER);
+    };
+    sheet(d, &[SPINE[0], FLAP[0], FLAP[1], FRONT[0]]);
+    sheet(d, &[SPINE[0], FRONT[0], SPINE[1]]);
+    sheet(d, &[SPINE[1], FRONT[0], FRONT[3], SPINE[2]]);
+    // The edge of the flap, and the crease of the fold.
+    shapes::line(
+        &mut d.canvas,
+        t(SPINE[0]),
+        t(FLAP[0]),
+        (1.2 * k).max(2.0),
+        INK,
+    );
+    shapes::line(
+        &mut d.canvas,
+        t(FLAP[0]),
+        t(FLAP[1]),
+        (1.2 * k).max(2.0),
+        INK,
+    );
+
+    let front_h = (FRONT[3].1 - FRONT[0].1) * k;
+    let (fw, fh) = ((front_h * 0.64) as u32, front_h as u32);
     let mut flat = Draw {
-        canvas: Canvas::new(ins_w as u32, ins_h as u32, PAPER),
+        canvas: Canvas::new(fw, fh, PAPER),
         profile: d.profile,
         tone: d.tone,
         portrait: d.portrait,
     };
-    let left = insert_front(&mut flat, scene, ground);
-    let front = Face::new(
-        &v,
-        [side, ins_top, skin],
-        [px, 0.0, 0.0],
-        [0.0, -px, 0.0],
-        ins_w as f32,
-        ins_h as f32,
-    );
+    insert_front(&mut flat, scene, ground);
+    let front = Face::new(FRONT.map(t), fw as f32, fh as f32);
     front.paint(d, &flat.canvas);
     if let Some(art) = scene.art.as_ref() {
-        let side_px = (ins_w - left) as u32;
-        let mut img = fit_image(art, side_px, side_px, Fit::COVER_CENTRE);
+        let mut img = fit_image(art, fw, fw, Fit::COVER_CENTRE);
         tone::lift_shadows(&mut img, d.tone.lift);
-        front.paint_photo(d, &img, left as f32, 0.0);
+        front.paint_photo(d, &img);
     }
-
-    // Light on the plastic: two bands across the front.
-    let glare = &faces[0];
-    let r = glare.bounds();
-    for y in r.y..r.bottom() {
-        for x in r.x..r.right() {
-            if let Some((u, vv)) = glare.uv(x, y) {
-                let t = (u + vv * 0.55) / v.s;
-                let lit = (0.42..0.5).contains(&t) || (0.56..0.59).contains(&t);
-                if lit && x % 2 == 0 && y % 2 == 0 {
-                    d.canvas.set(x, y, PAPER);
-                }
-            }
+    let (sw, sh) = ((front_h * 0.12) as u32, front_h as u32);
+    let mut flat = Draw {
+        canvas: Canvas::new(sw, sh, PAPER),
+        profile: d.profile,
+        tone: d.tone,
+        portrait: d.portrait,
+    };
+    insert_spine(&mut flat, scene);
+    Face::new(SPINE.map(t), sw as f32, sh as f32).paint(d, &flat.canvas);
+    // The outline of the sheet.
+    let thin = (1.2 * k).max(2.0);
+    for q in [FRONT, SPINE] {
+        for i in 0..4 {
+            shapes::line(&mut d.canvas, t(q[i]), t(q[(i + 1) % 4]), thin, INK);
         }
     }
 
-    // The edges of the case, and the line of the lid near the top.
-    let lid = height - 0.035;
-    for (a, b) in [
-        (p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0)),
-        (p(1.0, 0.0, 0.0), p(1.0, height, 0.0)),
-        (p(0.0, height, 0.0), p(1.0, height, 0.0)),
-        (p(0.0, 0.0, 0.0), p(0.0, height, 0.0)),
-        (p(1.0, 0.0, 0.0), p(1.0, 0.0, depth)),
-        (p(1.0, 0.0, depth), p(1.0, height, depth)),
-        (p(0.0, height, depth), p(1.0, height, depth)),
-        (p(0.0, height, 0.0), p(0.0, height, depth)),
-        (p(1.0, height, 0.0), p(1.0, height, depth)),
-    ] {
-        shapes::line(&mut d.canvas, a, b, 4.0, edge);
+    // The case lines around the insert: the outline, the three edges at
+    // the near corner, and the lines of the lid and of the foot.
+    let thick = 3.5 * k;
+    for (a, b) in [(E, G), (G, B), (B, C), (C, DD), (DD, F), (F, E)] {
+        shapes::line(&mut d.canvas, t(a), t(b), thick, edge);
     }
-    for (a, b) in [
-        (p(0.0, lid, 0.0), p(1.0, lid, 0.0)),
-        (p(1.0, lid, 0.0), p(1.0, lid, depth)),
-    ] {
-        shapes::line(&mut d.canvas, a, b, 2.0, edge);
+    for (a, b) in [(A, B), (A, DD), (A, E)] {
+        shapes::line(&mut d.canvas, t(a), t(b), 2.2 * k, edge);
     }
-    // The front edges catch the light.
-    let (a, b) = (p(0.0, 0.03, 0.0), p(0.0, height - 0.03, 0.0));
+    let down = |p: (f32, f32), by: f32| (p.0, p.1 + by);
+    for (a, b, by) in [(A, B, 9.0), (E, A, 9.0), (DD, C, -10.0), (F, DD, -10.0)] {
+        shapes::line(
+            &mut d.canvas,
+            t(down(a, by)),
+            t(down(b, by)),
+            (1.5 * k).max(2.0),
+            edge,
+        );
+    }
+    // The light on the lid.
     shapes::line(
         &mut d.canvas,
-        (a.0 + 6.0, a.1),
-        (b.0 + 6.0, b.1),
-        2.0,
+        t((A.0 + 12.0, A.1 + 3.0)),
+        t((B.0 - 30.0, B.1 + 5.5)),
+        (1.2 * k).max(2.0),
         PAPER,
     );
-    let (a, b) = (p(1.0, 0.03, 0.0), p(1.0, height - 0.03, 0.0));
-    shapes::line(
-        &mut d.canvas,
-        (a.0 + 6.0, a.1),
-        (b.0 + 6.0, b.1),
-        2.0,
-        PAPER,
-    );
-    Rect::new(
-        x0.mul_add(v.s, v.ox) as i32,
-        y0.mul_add(v.s, v.oy) as i32,
-        ((x1 - x0) * v.s) as u32,
-        ((y1 - y0) * v.s) as u32,
-    )
+    Rect::new(ox as i32, oy as i32, (BOX.2 * k) as u32, (BOX.3 * k) as u32)
 }
 
 /// The case stands with its insert to the front, seen from a corner. The
@@ -753,7 +653,7 @@ pub(crate) fn cassette_case(d: &mut Draw, scene: &Scene) {
     let space = if d.portrait {
         Rect::new(m, m, (w as f32 * 0.46) as u32, (840 - stamp_h) as u32)
     } else {
-        Rect::new(m, m, (w as f32 * 0.36) as u32, (h - 2 * m - stamp_h) as u32)
+        Rect::new(m, m, (w as f32 * 0.38) as u32, (h - 2 * m - stamp_h) as u32)
     };
     let case = case_view(d, scene, ground, space);
     let service = caps(&scene.service);
