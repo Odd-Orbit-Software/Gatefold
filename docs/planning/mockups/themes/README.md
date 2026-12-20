@@ -28,6 +28,7 @@ Gatefold fonts. Read [the plan](../../new-themes.md).
 | `music-cassette-case.png` | Cassette and case |
 | `music-mixtape.png` | Mixtape |
 | `music-tape-deck.png` | Tape deck |
+| `music-record-and-sleeve.png` | Centre Label (the new drawing) |
 | `podcast-on-air.png` | On air |
 | `podcast-archive-tape.png` | Archive tape |
 
@@ -71,6 +72,12 @@ Audiobook theme "Open book". The book: THE LIGHTHOUSE KEEPER by Ada Marsh, read 
 
 ```text
 Audiobook theme "Off the shelf". The book: THE LIGHTHOUSE KEEPER by Ada Marsh, read by Tom Reilly, HARBOUR TALES book 2. Its cover art is a misty autumn forest path with orange leaves. Show one library shelf seen straight on as a flat graphic. Behind everything, the words OFF THE SHELF are very large in heavy black condensed capitals across the top of the ground, and the tops of the books overlap the lower part of the letters. A row of six hardback spines of other books stands on a thick black shelf board between two black bookends. The spines touch each other with no gaps, and each spine has a thick black outline with slightly rounded top corners. The spines differ in width, height and ink (yellow, red, white, green, black, blue), and each has its own title reading down it in large condensed capitals, one or two plain bands, and the author small in a box at the foot: SALT ROAD, N. Okoro; THE GLASS ORCHARD, J. Vance; NORTH OF NOWHERE, P. Lindqvist; A SHORT WINTER, M. Abara; THE CLOCKMAKERS, R. Tanaka; QUIET WATER, E. Duarte. There is no empty or blank book and no gap in the row. At the right, the book THE LIGHTHOUSE KEEPER stands in front of the row and the shelf, face-out and large, taller than the row, with a thick black outline: a white hardback seen from the front with a narrow strip of spine at its left edge, the title THE LIGHTHOUSE KEEPER very large in condensed capitals at the top, the cover art as a square picture under it, then WRITTEN BY ADA MARSH and READ BY TOM REILLY under black rules, and HARBOUR TALES · No 2 small. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, at the top corners. The ground is blue.
+```
+
+### Centre Label
+
+```text
+Music theme "Record and sleeve". The track: NEON AFTER RAIN by The Night Trams, from the album CITY LIGHTS. Next track: Last Bus Home. The album cover art is a rainy city street at night with neon signs and umbrellas. Show a vinyl LP half pulled out of its square cardboard sleeve, seen straight on as a flat graphic. The sleeve is at the left with the album cover art on its front and a thick black outline. The black record comes out of the right side of the sleeve, with fine concentric grooves drawn as thin lines, a highlight wedge, and a round paper centre label in one ink that reads NEON AFTER RAIN in condensed capitals, The Night Trams, CITY LIGHTS, SIDE A and 33 RPM around a small spindle hole. Above or beside it the track title NEON AFTER RAIN is very large in condensed capitals, with THE NIGHT TRAMS and NEXT: LAST BUS HOME under black rules. The ground is yellow. Show the state NOW PLAYING and the service SPOTIFY small, where they suit the design.
 ```
 
 ### Cassette and case

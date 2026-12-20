@@ -12,7 +12,7 @@ Select a layout in **Settings → Now-playing layout**.
 | Layout | What it shows |
 |---|---|
 | **Tour Bill** | A gig poster. The ground is one ink from the cover. The title is in very large capitals, and the artist is in a second ink. FROM, NEXT and THEN are in a list under the title. A black band at the foot shows the service. This is the default. |
-| **Centre Label** | A record half out of its sleeve. The cover is the sleeve. The title and the artist are on the centre label. The rim shows the service and the next track. |
+| **Centre Label** | A record half out of its sleeve. The ground is one ink from the cover. The cover is on the sleeve. The record has grooves, a shine and a centre label with the title, the artist and the album. The title is very large at the right. The artist and the next track are under two rules. |
 | **Riso Print** | Two inks on white. A frame in the second ink is a small distance out of register with the cover. The lines of the title change between the two inks. |
 | **Standard** | The cover in the centre, on a dark blur of the cover. |
 | **Cassette and case** | The cover is the card in a clear cassette case. The artist and the album are on the card and on its spine. The tape is out of the case, with the title on its label. A yellow stamp shows NOW PLAYING or PAUSED. A white stamp shows the service. |

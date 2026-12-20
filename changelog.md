@@ -9,6 +9,11 @@ the books. The ground has the main colour of the cover. Audiobookshelf
 and Jellyfin give the other titles. For a different service, the spines
 show bands only.
 
+Centre Label, the music layout with the record, also has a new drawing.
+The record is half out of its sleeve, with grooves, a shine and a plain
+band around the label. The title is very large beside it. The artist and
+the next track are under two rules.
+
 ### For developers
 
 #### Added
@@ -23,15 +28,23 @@ show bands only.
 - `Spoken::shelf` and `Neighbour` in `spoken.rs`.
 - `Draw::tall_line()`: one line of capitals made taller. `Draw::spine_run()`:
   text down a spine at a given size.
-- The mockup `docs/planning/mockups/themes/audiobook-off-the-shelf.png`.
+- `vinyl()` in `nowplaying.rs`: a record with a rim, grooves, two track
+  gaps, dead wax, a shine, a label and a spindle hole.
+- `Draw::tall_block()`: lines of capitals made taller.
+- The mockups `audiobook-off-the-shelf.png` and
+  `music-record-and-sleeve.png` in `docs/planning/mockups/themes/`.
 
 #### Changed
 
 - `shelf()` in `spoken.rs` is new. `spine()` draws one spine of the row
   and `front()` draws the book that plays. The old drawing, with the
   plain spines and the number at the foot of the spine, is removed.
-- The card for Off the shelf in `web/src/settings.ts`.
-- `docs/usage/now-playing.md` and its image, `docs/usage/services.md` and
+- `centre_label()` in `nowplaying.rs` is new. The state and the service
+  are on two labels at the top. The text on the rim of the record is
+  removed.
+- `tag()` in `broadcast.rs` is `pub(crate)`.
+- The cards for Off the shelf and Centre Label in `web/src/settings.ts`.
+- `docs/usage/now-playing.md` and two images, `docs/usage/services.md` and
   `docs/planning/new-themes.md`.
 
 #### Checks
@@ -45,6 +58,9 @@ Desktop:
   pause.
 - The other cases: no list and no cover, a cover with the shape of a
   book, and a black and white cover.
+- Centre Label: renders in both orientations, compared with the mockup.
+  The cases: a long title and a long artist with a pause, no cover and no
+  credits, and a black and white cover.
 
 Not done:
 

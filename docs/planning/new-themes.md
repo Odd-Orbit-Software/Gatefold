@@ -128,6 +128,27 @@ code is `shelf()` in `crates/gatefold-render/src/spoken.rs`.
 - The book that plays is in front of the row and the board. It has the
   title, the cover at its shape, WRITTEN BY, READ BY and the series.
 
+## Centre Label, drawn again
+
+The owner selected a new drawing for the layout `centre-label` on
+2026-12-20. It is in version 1.5.0. The mockup is
+`music-record-and-sleeve.png`. The code is `centre_label()` and `vinyl()`
+in `crates/gatefold-render/src/nowplaying.rs`.
+
+- The ground is the main ink of the cover, or yellow. The label of the
+  record is the second ink of the cover, or red.
+- The record has a plain rim, fine grooves, two gaps between tracks and
+  a plain band of dead wax around the label. A white wedge is the shine.
+  In the wedge, only each third groove shows.
+- The text on the label stays on the label. Each line has the width of
+  the label at its height.
+- The title is at the right, in capitals that `tall_block()` makes
+  taller. A long title has a maximum of six lines.
+- Two rules go behind the record. The artist is under the first rule and
+  the next track is under the second rule. The rules stay if there is no
+  text.
+- In portrait, the record comes out to the right, and the text is below.
+
 ## The podcast layouts
 
 The owner selected these two from six mockups on 2026-12-20.
