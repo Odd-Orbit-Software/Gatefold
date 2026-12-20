@@ -233,6 +233,19 @@ fn library_book(
         );
     }
     Face::new(leaves.map(&t), pw as f32, ph as f32).paint(d, &pages.canvas);
+    // Past the pages, the top of the back board shows. Its edge goes back
+    // along the open edge of the book, until the pages hide it.
+    let back_dir = (COVER[1].0 - COVER[2].0, COVER[1].1 - COVER[2].1);
+    let edge = (leaves[1].0 - leaves[2].0, leaves[1].1 - leaves[2].1);
+    let from = (leaves[2].0 - PAGES[2].0, leaves[2].1 - PAGES[2].1);
+    let den = back_dir.0 * edge.1 - back_dir.1 * edge.0;
+    let reach = ((from.0 * edge.1 - from.1 * edge.0) / den).max(0.0);
+    let hidden = (
+        PAGES[2].0 + back_dir.0 * reach,
+        PAGES[2].1 + back_dir.1 * reach,
+    );
+    shapes::triangle(&mut d.canvas, [leaves[2], PAGES[2], hidden].map(&t), cloth);
+    line(d, PAGES[2], hidden, 2.0);
     line(d, PAGES[0], PAGES[1], 2.0);
     line(d, PAGES[3], PAGES[2], 2.0);
     line(d, leaves[0], leaves[3], 2.0);
