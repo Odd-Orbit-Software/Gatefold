@@ -31,6 +31,7 @@ Gatefold fonts. Read [the plan](../../new-themes.md).
 | `music-record-and-sleeve.png` | Centre Label (the new drawing) |
 | `podcast-on-air.png` | On air |
 | `podcast-archive-tape.png` | Archive tape |
+| `film-rental-tape.png` | Rental tape (the new drawing) |
 
 ## Prompts
 
@@ -108,4 +109,10 @@ Podcast theme "On air". The episode: MARKETS AT DAWN, episode 48 of the podcast 
 
 ```text
 Podcast theme "Archive tape". The episode: MARKETS AT DAWN, episode 48 of the podcast THE SATURDAY STALL, from CORNER RADIO, released 12 December 2026. The show's square cover art is a market stall with crates of fruit under a striped awning at sunrise. Show a reel-to-reel tape archive as a flat graphic, seen straight on: at the left, an open-reel tape spool with three round holes and tape wound on it; at the right, its square cardboard tape box with a typed archive label of ruled lines reading PROGRAMME: THE SATURDAY STALL, TITLE: MARKETS AT DAWN, No: 48, DATE: 12 DECEMBER 2026, PRODUCER: CORNER RADIO. The show's cover art is glued to the box as a square picture. The episode title MARKETS AT DAWN is very large in condensed capitals across the top. Show the state NOW LISTENING and the service AUDIOBOOKSHELF small, where they suit the design. The ground is blue.
+```
+
+### Rental tape
+
+```text
+Film theme "Rental tape". The film: THE LONG HARBOUR, 2023, rated 12A, 1 h 45 min. Its poster art is a lighthouse on a dark headland with a yellow beam of light across a blue night sky. Show a VHS video cassette and its cardboard rental sleeve as solid three-dimensional objects drawn in flat inks with hard-edged shading. The sleeve stands upright at the left, turned slightly so its front with the poster art and its narrow spine (reading THE LONG HARBOUR down it) are both visible, with a round BE KIND REWIND sticker and a rental price label. The black cassette lies flat in front of it at the right, seen in perspective from above and slightly from the front: the top face has two reel windows with white spools, ridges, and a white paper label reading THE LONG HARBOUR, 2023 · 1 h 45 min, T-120, SP; the front face is the hinged tape door, and one side face is visible with a spine label reading THE LONG HARBOUR. The film title THE LONG HARBOUR is very large in condensed capitals at the top right, with 2023 · RATED 12A · 1 H 45 MIN under it. Show the state NOW WATCHING and the service PLEX small, where they suit the design. The ground is blue.
 ```

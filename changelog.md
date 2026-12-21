@@ -14,6 +14,12 @@ The record is half out of its sleeve, with grooves, a shine and a plain
 band around the label. The title is very large beside it. The artist and
 the next track are under two rules.
 
+Rental tape, the film and TV layout with the VHS tape, also has a new
+drawing. The sleeve and the tape are solid objects now. The sleeve
+stands at the left, with the poster on its front and the title on its
+spine. The tape lies in front of it. The service is on a tag at the top,
+and NOW WATCHING or PAUSED is on a sticker at the bottom.
+
 ### For developers
 
 #### Added
@@ -33,6 +39,11 @@ the next track are under two rules.
 - `Draw::tall_block()`: lines of capitals made taller.
 - The mockups `audiobook-off-the-shelf.png` and
   `music-record-and-sleeve.png` in `docs/planning/mockups/themes/`.
+- `case()` and `tape()` in `video.rs`: the sleeve and the cassette of
+  Rental tape, each as flat faces on corners traced from the mockup.
+- `Face::paint_with()` in `cassette.rs`: paints a face and lets the
+  caller set the ink of each panel pixel.
+- The mockup `film-rental-tape.png`.
 
 #### Changed
 
@@ -42,8 +53,12 @@ the next track are under two rules.
 - `centre_label()` in `nowplaying.rs` is new. The state and the service
   are on two labels at the top. The text on the rim of the record is
   removed.
+- `rental()` in `video.rs` is new. It does not use `tape_face()` and
+  `sleeve()`, the flat drawings, and they are gone. The bar at the
+  bottom is gone too.
 - `tag()` in `broadcast.rs` is `pub(crate)`.
-- The cards for Off the shelf and Centre Label in `web/src/settings.ts`.
+- The cards for Off the shelf, Centre Label and Rental tape in
+  `web/src/settings.ts`.
 - `docs/usage/now-playing.md` and two images, `docs/usage/services.md` and
   `docs/planning/new-themes.md`.
 
@@ -61,6 +76,9 @@ Desktop:
 - Centre Label: renders in both orientations, compared with the mockup.
   The cases: a long title and a long artist with a pause, no cover and no
   credits, and a black and white cover.
+- Rental tape: renders in both orientations, compared with the mockup
+  part by part. The cases: a film, an episode, a long title with a
+  pause, no poster, and a yellow poster.
 
 Not done:
 

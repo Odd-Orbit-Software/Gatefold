@@ -9,9 +9,10 @@
 //! - **OneSheet**: a lobby one-sheet. The ground is one ink from the
 //!   poster. The poster is in a black frame. NOW SHOWING, the title and a
 //!   billing block are beside it.
-//! - **Rental**: a video-rental tape. The poster is the sleeve, a VHS
-//!   slipcase with its marks, a sticker and the thumb notch. The cassette
-//!   comes out of the case, label face up, with its reels and its label.
+//! - **Rental**: a video-rental tape, in perspective. The slipcase stands
+//!   at the left: the poster is its front, and the spine has the title and
+//!   a price sticker. The cassette lies in front of it, with its reels, its
+//!   labels and its door.
 //!
 //! The rules of the music layouts apply: no account names, no grey text, constant
 //! slots, states in words, text as solid pixels at 28 px or more. There is no
@@ -23,10 +24,12 @@ use image::RgbImage;
 
 use crate::Orientation;
 use crate::canvas::{Canvas, Rect};
+use crate::cassette::{Face, flat, turned};
 use crate::ink::{self, text_on};
 use crate::nowplaying::{Align, ArtTone, Draw};
 use crate::shapes;
 use crate::text::{Fitted, Font, Style, caps, fit_box, fit_line, shape};
+use crate::{Fit, fit as fit_image, tone};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -518,254 +521,530 @@ fn rating_box(d: &mut Draw, r: &str, x: i32, y: i32, side: i32, fg: Colour, grou
 
 // -------------------------------------------------------------------- Rental
 
-// ------------------------------------------------------------ rental
+/// Inks of a flat drawing that stand for something else on the panel.
+const CLEAR: Colour = Colour::Green;
+const DOTS: Colour = Colour::Red;
+const TONE: Colour = Colour::Yellow;
+const GREY: Colour = Colour::Blue;
 
-/// The marks of the tape: yellow on most grounds.
-fn mark_ink(ground: Colour) -> Colour {
-    if ground == Colour::Yellow {
+/// The moulded black plastic of the cassette: white dots on black.
+fn stipple(x: i32, y: i32) -> Colour {
+    let (a, b) = (x.rem_euclid(8), y.rem_euclid(8));
+    if (a < 3 && b < 3) || ((4..7).contains(&a) && (4..7).contains(&b)) {
         PAPER
     } else {
-        Colour::Yellow
+        INK
     }
 }
 
-/// A VHS cassette, label face up, 1.82 : 1: a black shell with the arrow
-/// and the VHS mark along the top, two windows with the reels (a full pack
-/// at the left, a near-empty one at the right), and the paper label in the
-/// middle. The moulded details are dark grey (see [`shapes::moulding`]), the arrow
-/// and the screws white.
-fn tape_face(d: &mut Draw, r: Rect, ground: Colour, big: &str, small: Option<&str>) {
-    let (x0, y0) = (r.x as f32, r.y as f32);
-    let (w, h) = (r.w as f32, r.h as f32);
-    let px = |f: f32| (x0 + w * f) as i32;
-    let py = |f: f32| (y0 + h * f) as i32;
-
-    // The shell.
-    shapes::round_rect(&mut d.canvas, r, w * 0.022, INK);
-    // The ribbed grip along the top edge, with a smooth band for the arrow.
-    let (rib_top, rib_bot) = (py(0.05), py(0.24));
-    let mut y = rib_top;
-    while y < rib_bot {
-        for yy in y..y + 4 {
-            for x in px(0.04)..px(0.96) {
-                if x < px(0.44) || x >= px(0.56) {
-                    d.canvas.set(x, yy, shapes::moulding(x, yy));
-                }
-            }
-        }
-        y += 11;
-    }
-    // The recess around the windows and the label.
-    shapes::moulded_edge(
-        &mut d.canvas,
-        Rect::new(px(0.04), py(0.29), (w * 0.92) as u32, (h * 0.6) as u32),
-        w * 0.03,
-        5,
-    );
-    // The arrow: the side that goes into the player.
-    let (ax, ay, ah) = (x0 + w * 0.5, y0 + h * 0.1, h * 0.065);
-    for i in 0..ah as i32 {
-        let half = (i as f32 * 0.75) as i32;
-        d.canvas.fill(
-            Rect::new(ax as i32 - half, ay as i32 + i, (2 * half + 1) as u32, 1),
-            PAPER,
-        );
-    }
-    // The VHS mark at the top right.
-    let mark = Style::new(Font::Display, (h * 0.075).max(28.0));
-    let mw = shape(mark, "VHS").width;
-    let mi = mark_ink(ground);
-    let mbox = Rect::new(
-        px(0.955) - mw as i32 - 20,
-        py(0.075),
-        (mw + 20.0) as u32,
-        (mark.cap_height() + 16.0) as u32,
-    );
-    d.canvas.outline(mbox, 3, mi);
-    d.line(
-        mark,
-        "VHS",
-        mbox.x,
-        mbox.w as i32,
-        mbox.y as f32 + 8.0 + mark.cap_height(),
-        Align::Centre,
-        mi,
-    );
-
-    // The windows, with the reels seen through clear plastic.
-    let win_y = py(0.36);
-    let win_h = (h * 0.46) as u32;
-    for (wx, pack) in [(0.075_f32, 0.118_f32), (0.705, 0.075)] {
-        let win = Rect::new(px(wx), win_y, (w * 0.22) as u32, win_h);
-        shapes::moulded_edge(&mut d.canvas, win.grow(6), w * 0.036, 6);
-        shapes::round_rect(&mut d.canvas, win, w * 0.03, PAPER);
-        let cx = win.x as f32 + win.w as f32 * if wx < 0.5 { 0.56 } else { 0.44 };
-        let cy = win.y as f32 + win.h as f32 / 2.0;
-        let hub = w * 0.048;
-        let rad = w * pack;
-        for yy in win.y..win.bottom() {
-            for xx in win.x..win.right() {
-                // Only inside the window.
-                if d.canvas.get(xx, yy) != Some(PAPER.code()) {
-                    continue;
-                }
-                let dx = xx as f32 + 0.5 - cx;
-                let dy = yy as f32 + 0.5 - cy;
-                let dist = (dx * dx + dy * dy).sqrt();
-                let black = if dist < hub * 0.3 {
-                    true
-                } else if dist < hub {
-                    // Six teeth on the inside of the hub ring.
-                    let a = dy.atan2(dx).rem_euclid(std::f32::consts::TAU / 6.0);
-                    dist > hub - 6.0 || (dist < hub * 0.55 && a < 0.35)
-                } else {
-                    dist < rad
-                };
-                if black {
-                    d.canvas.set(xx, yy, INK);
-                }
-            }
-        }
-        // The tape runs from the outside of the pack to the guide at the
-        // outer top corner of the window, toward the door.
-        let left = wx < 0.5;
-        let guide = (
-            if left {
-                win.x as f32 + 10.0
-            } else {
-                win.right() as f32 - 10.0
-            },
-            win.y as f32 + 10.0,
-        );
-        let (gx, gy) = (guide.0 - cx, guide.1 - cy);
-        let dist = (gx * gx + gy * gy).sqrt();
-        if dist > rad {
-            let base = gy.atan2(gx);
-            let turn = (rad / dist).acos();
-            // The tangent on the outer side of the reel.
-            let a = if left { base - turn } else { base + turn };
-            let (tx0, ty0) = (cx + rad * a.cos(), cy + rad * a.sin());
-            let steps = dist as i32;
-            for i in 0..=steps {
-                let f = i as f32 / steps as f32;
-                let (lx, ly) = (tx0 + (guide.0 - tx0) * f, ty0 + (guide.1 - ty0) * f);
-                for yy in (ly - 2.0) as i32..=(ly + 2.0) as i32 {
-                    for xx in (lx - 2.0) as i32..=(lx + 2.0) as i32 {
-                        if d.canvas.get(xx, yy) == Some(PAPER.code()) {
-                            d.canvas.set(xx, yy, INK);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // The label.
-    let lab = Rect::new(px(0.315), py(0.33), (w * 0.37) as u32, (h * 0.52) as u32);
-    shapes::moulded_edge(&mut d.canvas, lab.grow(7), 12.0, 6);
-    shapes::round_rect(&mut d.canvas, lab, 6.0, PAPER);
-    let tx = lab.x + 22;
-    let tw = lab.w as i32 - 44;
-    let pen = if ground == Colour::Blue {
-        Colour::Red
+/// The shaded side of the tape pack: a coarse half tone.
+fn half_tone(x: i32, y: i32) -> Colour {
+    if (x.rem_euclid(4) < 2) ^ (y.rem_euclid(4) < 2) {
+        PAPER
     } else {
-        Colour::Blue
-    };
-    let lh = lab.h as f32;
-    let head_base = lab.y as f32 + lh * 0.3;
-    let (bs, bigt) = fit_line(display(lh * 0.26), big, tw as f32, 32.0);
-    d.line(bs, &bigt, tx, tw, head_base, Align::Left, INK);
-    d.canvas.fill(
-        Rect::new(tx, (head_base + lh * 0.06) as i32, tw as u32, 4),
-        Colour::Red,
-    );
-    // Pen lines, with the episode title on the first one.
-    let foot_top = lab.bottom() as f32 - lh * 0.2;
-    let first = head_base + lh * 0.27;
-    let pitch = lh * 0.17;
-    let mut ry = first;
-    while ry < foot_top - 4.0 {
-        d.canvas.fill(Rect::new(tx, ry as i32, tw as u32, 2), pen);
-        ry += pitch;
-    }
-    if let Some(sm) = small {
-        let px_size = (pitch * 0.72).clamp(28.0, 46.0);
-        let f = fit_box(
-            Style::new(Font::Bold, px_size),
-            sm,
-            tw as f32,
-            pitch * 2.0,
-            2,
-            pitch / px_size,
-            28.0,
-        );
-        d.lines(
-            &f,
-            tx,
-            tw,
-            first - 8.0 - f.style.cap_height(),
-            pitch / f.style.px,
-            Align::Left,
-            pen,
-        );
-    }
-    // The foot of the label: the tape length and the speed.
-    d.canvas
-        .fill(Rect::new(tx, foot_top as i32, tw as u32, 2), INK);
-    let small_l = Style::new(Font::Bold, (lh * 0.1).clamp(28.0, 34.0)).tracked(0.06);
-    let fb = foot_top + (lab.bottom() as f32 - foot_top + small_l.cap_height()) / 2.0;
-    d.line(small_l, "T-120", tx, tw, fb, Align::Left, INK);
-    d.line(small_l, "SP", tx, tw, fb, Align::Right, INK);
-
-    // Two screws along the near edge.
-    for f in [0.06_f32, 0.94] {
-        d.canvas.ring(x0 + w * f, y0 + h * 0.94, 5.0, 9.0, PAPER);
+        INK
     }
 }
 
-/// The sleeve: the poster in a slipcase, with the VHS and Hi-Fi marks
-/// and a round BE KIND REWIND sticker.
-fn sleeve(d: &mut Draw, v: &Video, r: Rect) {
-    // The thumb notch in the open (right) edge of the case: a cut-out with
-    // round corners, half-way down. What is behind the sleeve shows through
-    // it, so keep those pixels and put them back at the end.
-    let depth = (r.w as f32 * 0.055).round() as i32;
-    let tall = (r.h as f32 * 0.2).round() as i32;
-    let notch = Rect::new(
-        r.right() - depth,
-        r.y + (r.h as i32 - tall) / 2,
-        depth as u32 * 2,
-        tall as u32,
+/// Copy a flat drawing of a cassette part onto a face. The key inks become
+/// the patterns of the plastic, in panel pixels, so that the patterns stay
+/// even on a turned face.
+fn lay(d: &mut Draw, face: &Face, part: &Canvas) {
+    face.paint_with(d, part, |x, y, c| match c {
+        CLEAR => None,
+        DOTS => Some(stipple(x, y)),
+        TONE => Some(half_tone(x, y)),
+        GREY => Some(shapes::moulding(x, y)),
+        c => Some(c),
+    });
+}
+
+/// Copy a flat drawing onto a face, but not its green pixels.
+fn lay_over(d: &mut Draw, face: &Face, part: &Canvas) {
+    face.paint_with(d, part, |_, _, c| (c != CLEAR).then_some(c));
+}
+
+/// A line through points of a face, drawn on the panel with a constant
+/// width.
+fn trace(d: &mut Draw, face: &Face, pts: &[(f32, f32)], t: f32, c: Colour) {
+    for w in pts.windows(2) {
+        shapes::line(
+            &mut d.canvas,
+            face.at(w[0].0, w[0].1),
+            face.at(w[1].0, w[1].1),
+            t,
+            c,
+        );
+    }
+}
+
+/// A style of `font` with capitals `cap` px tall.
+fn with_cap(font: Font, cap: f32) -> Style {
+    let s = Style::new(font, 100.0);
+    Style::new(font, (100.0 * cap / s.cap_height()).max(8.0))
+}
+
+/// How much taller the capitals of the layout are than the capitals of the
+/// display font: the lettering of a video sleeve is tall and narrow.
+const TALL: f32 = 1.75;
+
+/// One line of tall capitals, `cap` px tall on the baseline `base`. The
+/// line becomes smaller to fit `w`.
+#[allow(clippy::too_many_arguments)]
+fn tall_text(d: &mut Draw, text: &str, x: i32, w: i32, base: f32, cap: f32, a: Align, c: Colour) {
+    let (style, text) = fit_line(with_cap(Font::Display, cap / TALL), text, w as f32, 20.0);
+    let top = base - (style.cap_height().ceil() * TALL).floor();
+    let f = Fitted {
+        style,
+        lines: vec![text],
+    };
+    d.tall_block(&f, x, w, top as i32, TALL, 0, a, c);
+}
+
+/// Is (x, y) in the round rect from (x0, y0) to (x1, y1)?
+fn rr(x: f32, y: f32, x0: f32, y0: f32, x1: f32, y1: f32, rad: f32) -> bool {
+    if x < x0 || x > x1 || y < y0 || y > y1 {
+        return false;
+    }
+    let cx = x.clamp(x0 + rad, x1 - rad);
+    let cy = y.clamp(y0 + rad, y1 - rad);
+    (x - cx).powi(2) + (y - cy).powi(2) <= rad * rad
+}
+
+/// Give each pixel of a flat drawing the ink that `ink` gives for its
+/// point. The points are in the units of the traced drawing: `g` panel
+/// pixels to one unit.
+fn fill_with(c: &mut Canvas, g: f32, ink: impl Fn(f32, f32) -> Option<Colour>) {
+    for y in 0..c.height() as i32 {
+        for x in 0..c.width() as i32 {
+            if let Some(k) = ink((x as f32 + 0.5) / g, (y as f32 + 0.5) / g) {
+                c.set(x, y, k);
+            }
+        }
+    }
+}
+
+/// The hub of a reel around (cx, cy): the spindle hole, the white hub, its
+/// teeth and the ring of the flange. `s` is the size (1.0 is 98 units).
+fn hub(x: f32, y: f32, cx: f32, cy: f32, s: f32) -> Option<Colour> {
+    let (dx, dy) = (x - cx, y - cy);
+    let r = (dx * dx + dy * dy).sqrt() / s;
+    Some(if r < 20.0 {
+        INK
+    } else if r < 72.0 {
+        PAPER
+    } else if r < 83.0 {
+        let turn = dy.atan2(dx) / std::f32::consts::TAU * 12.0;
+        if turn.rem_euclid(1.0) < 0.5 {
+            INK
+        } else {
+            PAPER
+        }
+    } else if r < 93.0 {
+        INK
+    } else if r < 98.0 {
+        PAPER
+    } else {
+        return None;
+    })
+}
+
+fn near(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> bool {
+    (x - cx).powi(2) + (y - cy).powi(2) < r * r
+}
+
+fn in_left(x: f32, y: f32) -> bool {
+    // The corner at the door is cut more than the other.
+    let bow = if y < 338.0 { 55.0 } else { 10.0 };
+    rr(x, y, 37.0, 192.0, 293.0, 485.0, 14.0) && x >= 37.0 + bow * ((y - 338.0) / 146.0).powi(2)
+}
+
+fn in_right(x: f32, y: f32) -> bool {
+    rr(x, y, 858.0, 192.0, 1105.0, 482.0, 12.0)
+        && x <= 1105.0 - 55.0 * ((y - 337.0) / 145.0).powi(2)
+}
+
+/// Is (x, y) in the shape, or less than `t` from it?
+fn about(inside: fn(f32, f32) -> bool, x: f32, y: f32, t: f32) -> bool {
+    let k = t * 0.7;
+    [
+        (0.0, 0.0),
+        (t, 0.0),
+        (-t, 0.0),
+        (0.0, t),
+        (0.0, -t),
+        (k, k),
+        (k, -k),
+        (-k, k),
+        (-k, -k),
+    ]
+    .iter()
+    .any(|(dx, dy)| inside(x + dx, y + dy))
+}
+
+/// Is (x, y) on the white line around the inside of the shape?
+fn on_edge(inside: fn(f32, f32) -> bool, x: f32, y: f32) -> bool {
+    let t = 5.0;
+    !(inside(x - t, y) && inside(x + t, y) && inside(x, y - t) && inside(x, y + t))
+}
+
+/// The left window of the cassette: the full reel. The pack of tape has a
+/// shaded side, so that it has depth.
+fn left_window(x: f32, y: f32) -> Option<Colour> {
+    if !in_left(x, y) {
+        return None;
+    }
+    if on_edge(in_left, x, y) {
+        return Some(PAPER);
+    }
+    if let Some(c) = hub(x, y, 287.0, 342.0, 1.0) {
+        return Some(c);
+    }
+    // The pack, and its straight edge to the door.
+    if near(x, y, 287.0, 342.0, 208.0) || (y < 257.0 && x > 100.0 + (257.0 - y) * 1.117) {
+        let dot = [100.0, 133.0, 165.0]
+            .iter()
+            .any(|dx| near(x, y, *dx, 343.0, 4.5));
+        return Some(if dot { PAPER } else { INK });
+    }
+    // The side of the pack, in shade: the pack again, lower on the panel.
+    let (sx, sy) = (x + 43.0, y - 42.0);
+    if near(sx, sy, 287.0, 342.0, 208.0) || (sy < 257.0 && sx > 100.0 + (257.0 - sy) * 1.117) {
+        return Some(TONE);
+    }
+    // The tape that goes from the pack to the door.
+    let k = (y - 197.0) / 63.0;
+    if x > 88.0 - 21.0 * k && x < 113.0 - 13.0 * k {
+        return Some(INK);
+    }
+    Some(PAPER)
+}
+
+/// The right window: the near-empty reel, and the dark of the shell behind
+/// it.
+fn right_window(x: f32, y: f32) -> Option<Colour> {
+    if !in_right(x, y) {
+        return None;
+    }
+    if on_edge(in_right, x, y) {
+        return Some(PAPER);
+    }
+    if let Some(c) = hub(x, y, 862.0, 347.0, 0.78) {
+        return Some(c);
+    }
+    if near(x, y, 862.0, 347.0, 112.0) {
+        return Some(INK);
+    }
+    // The tape up from the pack, and down to the corner.
+    if (947.0..973.0).contains(&x) && y < 347.0 {
+        return Some(INK);
+    }
+    if y > 390.0 && x < 970.0 - (y - 390.0) * (80.0 / 83.0) {
+        return Some(INK);
+    }
+    // The dark at the right, behind a curve.
+    let curve = [
+        (192.0, 985.0),
+        (203.0, 996.0),
+        (293.0, 1045.0),
+        (367.0, 1066.0),
+        (420.0, 1062.0),
+        (482.0, 1040.0),
+    ];
+    let edge = curve
+        .windows(2)
+        .find(|w| y >= w[0].0 && y <= w[1].0)
+        .map(|w| w[0].1 + (w[1].1 - w[0].1) * (y - w[0].0) / (w[1].0 - w[0].0))
+        .unwrap_or(1030.0);
+    if x > edge {
+        let dot = near(x, y, 1076.0, 337.0, 4.0) || near(x, y, 1090.0, 337.0, 4.0);
+        return Some(if dot { PAPER } else { INK });
+    }
+    Some(if near(x, y, 988.0, 337.0, 4.5) {
+        INK
+    } else {
+        PAPER
+    })
+}
+
+/// The top of the cassette, flat, in the units of the traced drawing
+/// (1140 × 600).
+fn shell_top(x: f32, y: f32) -> Option<Colour> {
+    if let Some(c) = left_window(x, y).or_else(|| right_window(x, y)) {
+        return Some(c);
+    }
+    if rr(x, y, 340.0, 192.0, 810.0, 482.0, 10.0) {
+        return Some(PAPER);
+    }
+    if rr(x, y, 290.0, 178.0, 860.0, 492.0, 0.0)
+        || about(in_left, x, y, 10.0)
+        || about(in_right, x, y, 10.0)
+    {
+        return Some(INK);
+    }
+    if x > 1126.0 && (136.0..162.0).contains(&y) {
+        return Some(CLEAR);
+    }
+    let moulded = rr(x, y, 20.0, 60.0, 1160.0, 640.0, 14.0) || (y >= 155.0 && x < 40.0);
+    Some(if moulded { DOTS } else { INK })
+}
+
+/// Where the scene of the mockup (1200 × 896) is on the panel.
+#[derive(Clone, Copy)]
+struct Place {
+    k: f32,
+    ox: f32,
+    oy: f32,
+}
+
+impl Place {
+    fn p(&self, x: f32, y: f32) -> (f32, f32) {
+        (self.ox + x * self.k, self.oy + y * self.k)
+    }
+    fn quad(&self, q: [(f32, f32); 4]) -> [(f32, f32); 4] {
+        q.map(|(x, y)| self.p(x, y))
+    }
+}
+
+/// The VHS cassette, in perspective: the top with the two windows and the
+/// label, the long side with its label, and the end with the door. The
+/// corners are traced from the mockup.
+fn tape(d: &mut Draw, pl: Place, big: &str, small: Option<&str>, name: &str) {
+    // The silhouette.
+    let hull = [
+        (407.0, 610.0),
+        (897.0, 317.0),
+        (1157.0, 474.0),
+        (1157.0, 563.0),
+        (1146.0, 577.0),
+        (712.0, 834.6),
+        (700.0, 841.0),
+        (690.0, 845.5),
+        (680.0, 847.5),
+        (670.0, 847.0),
+        (658.0, 844.0),
+        (646.0, 839.8),
+        (407.0, 700.0),
+    ]
+    .map(|(x, y)| pl.p(x, y));
+    shapes::polygon(&mut d.canvas, &hull, |_, _| INK);
+
+    let g = pl.k * 0.5;
+    let u = |v: f32| (v * g).round() as i32;
+
+    // The top.
+    let top = Face::new(
+        pl.quad([
+            (407.0, 610.0),
+            (897.0, 317.0),
+            (1157.0, 474.0),
+            (670.0, 766.0),
+        ]),
+        1140.0 * g,
+        600.0 * g,
     );
-    let behind: Vec<(i32, i32, u8)> = (notch.y..notch.bottom())
-        .flat_map(|y| (notch.x..r.right()).map(move |x| (x, y)))
-        .filter_map(|(x, y)| d.canvas.get(x, y).map(|c| (x, y, c)))
-        .collect();
-    d.canvas.fill(r, INK);
-    let poster = Rect::new(r.x + 10, r.y + 10, r.w - 20, r.h - 20);
-    d.art_or_title(v.art.as_ref(), poster, PAPER, &headline(v));
-    // The worn edge of the card: a white line inside the black edge.
-    d.canvas
-        .outline(Rect::new(r.x + 10, r.y + 10, r.w - 20, r.h - 20), 3, PAPER);
-    let s = (r.w as f32 / 560.0).clamp(0.7, 1.2);
-    // VHS, in a box on a black chip at the top left.
+    let mut f = flat(d, u(1140.0) as u32, u(600.0) as u32);
+    fill_with(&mut f.canvas, g, shell_top);
+    // The label: the title, a second line, a rule, the tape length.
+    tall_text(
+        &mut f,
+        big,
+        u(365.0),
+        u(420.0),
+        306.0 * g,
+        64.0 * g,
+        Align::Centre,
+        INK,
+    );
+    if let Some(small) = small {
+        let (ss, st) = fit_line(with_cap(Font::Text, 27.0 * g), small, 420.0 * g, 14.0);
+        f.line(ss, &st, u(365.0), u(420.0), 362.0 * g, Align::Centre, INK);
+    }
+    f.canvas.fill(
+        Rect::new(u(362.0), u(405.0), u(426.0) as u32, u(5.0).max(2) as u32),
+        INK,
+    );
+    let ls = with_cap(Font::Bold, 26.0 * g);
+    f.line(ls, "T-120", u(368.0), u(414.0), 456.0 * g, Align::Left, INK);
+    f.line(ls, "SP", u(368.0), u(414.0), 456.0 * g, Align::Right, INK);
+    lay(d, &top, &f.canvas);
+    // The white line around the moulded top.
+    let (tw, th) = (1140.0 * g, 600.0 * g);
+    let at = |x: f32, y: f32| (x * g, y * g);
+    let mut line: Vec<(f32, f32)> = vec![
+        at(1136.0, 164.0),
+        at(1136.0, 594.0),
+        at(22.0, 596.0),
+        at(8.0, 590.0),
+        at(4.0, 576.0),
+        at(4.0, 160.0),
+        at(20.0, 152.0),
+        at(20.0, 74.0),
+        at(24.0, 64.0),
+        at(34.0, 60.0),
+        at(1124.0, 60.0),
+    ];
+    for q in &mut line {
+        q.0 = q.0.min(tw - 1.0);
+        q.1 = q.1.min(th - 1.0);
+    }
+    trace(d, &top, &line, 4.2, PAPER);
+
+    // The long side: the label with the name, and the moulded lines.
+    let side = Face::new(
+        pl.quad([
+            (670.0, 766.0),
+            (1157.0, 474.0),
+            (1157.0, 558.0),
+            (670.0, 850.0),
+        ]),
+        1140.0 * g,
+        170.0 * g,
+    );
+    let mut f = flat(d, u(1140.0) as u32, u(170.0) as u32);
+    fill_with(&mut f.canvas, g, |x, y| {
+        Some(if rr(x, y, 978.0, 62.0, 1018.0, 150.0, 2.0) {
+            GREY
+        } else if rr(x, y, 240.0, 48.0, 1085.0, 160.0, 12.0) {
+            PAPER
+        } else {
+            CLEAR
+        })
+    });
+    tall_text(
+        &mut f,
+        name,
+        u(262.0),
+        u(696.0),
+        142.0 * g,
+        76.0 * g,
+        Align::Centre,
+        INK,
+    );
+    lay(d, &side, &f.canvas);
+    let s = |pts: &[(f32, f32)]| pts.iter().map(|q| at(q.0, q.1)).collect::<Vec<_>>();
+    trace(
+        d,
+        &side,
+        &s(&[(0.0, 85.0), (22.0, 97.0), (50.0, 105.0), (240.0, 105.0)]),
+        4.2,
+        PAPER,
+    );
+    trace(
+        d,
+        &side,
+        &s(&[(1085.0, 103.0), (1139.0, 103.0)]),
+        4.2,
+        PAPER,
+    );
+    trace(
+        d,
+        &side,
+        &s(&[
+            (147.0, 105.0),
+            (147.0, 168.0),
+            (218.0, 168.0),
+            (218.0, 105.0),
+        ]),
+        4.2,
+        PAPER,
+    );
+
+    // The end with the door: the step of the hinge, and the line of the door.
+    let end = Face::new(
+        pl.quad([
+            (407.0, 610.0),
+            (670.0, 766.0),
+            (670.0, 850.0),
+            (407.0, 694.0),
+        ]),
+        600.0 * g,
+        170.0 * g,
+    );
+    trace(
+        d,
+        &end,
+        &s(&[
+            (0.0, 1.0),
+            (150.0, 1.0),
+            (160.0, 6.0),
+            (163.0, 20.0),
+            (160.0, 36.0),
+            (150.0, 56.0),
+            (130.0, 85.0),
+            (45.0, 160.0),
+        ]),
+        4.2,
+        PAPER,
+    );
+    trace(
+        d,
+        &end,
+        &s(&[(130.0, 85.0), (580.0, 85.0), (599.0, 85.0)]),
+        4.2,
+        PAPER,
+    );
+}
+
+/// The slipcase, in perspective: the front with the poster, the spine with
+/// the title and the price sticker, and the black top. The corners are
+/// traced from the mockup.
+fn case(d: &mut Draw, v: &Video, pl: Place) {
+    let g = pl.k * 0.5625;
+    let u = |x: f32| (x * g).round() as i32;
+    let lid = pl.quad([(107.0, 168.0), (433.0, 43.0), (503.0, 88.0), (180.0, 210.0)]);
+    let spine_q = pl.quad([
+        (107.0, 168.0),
+        (180.0, 210.0),
+        (179.0, 803.0),
+        (105.0, 762.0),
+    ]);
+    let front_q = pl.quad([
+        (180.0, 210.0),
+        (503.0, 88.0),
+        (503.0, 601.0),
+        (179.0, 803.0),
+    ]);
+    shapes::polygon(&mut d.canvas, &lid, |_, _| INK);
+
+    // The front: the poster on a white card.
+    let (fw, fh) = (u(646.0), u(1040.0));
+    let front = Face::new(front_q, fw as f32, fh as f32);
+    let mut f = flat(d, fw as u32, fh as u32);
+    let poster = Rect::new(u(28.0), u(28.0), u(580.0) as u32, u(980.0) as u32);
+    if v.art.is_none() {
+        // The title, above the sticker and the tape.
+        let card = Rect::new(
+            poster.x,
+            poster.y + (poster.h as f32 * 0.16) as i32,
+            poster.w,
+            (poster.h as f32 * 0.44) as u32,
+        );
+        f.art_or_title(None, card, PAPER, &headline(v));
+        f.canvas.outline(poster, 3, INK);
+    }
+    front.paint(d, &f.canvas);
+    if let Some(art) = v.art.as_ref() {
+        let mut img = fit_image(art, poster.w, poster.h, Fit::COVER_CENTRE);
+        tone::lift_shadows(&mut img, d.tone.lift);
+        front.part(poster).paint_photo(d, &img);
+    }
+    // On the poster: the VHS mark, HI-FI STEREO, and the sticker.
+    let mut o = flat(d, fw as u32, fh as u32);
+    o.canvas.fill(Rect::new(0, 0, fw as u32, fh as u32), CLEAR);
+    let s = (poster.w as f32 / 560.0).clamp(0.6, 1.2);
     let mark = Style::new(Font::Display, 44.0 * s);
     let mw = shape(mark, "VHS").width;
     let chip = Rect::new(
-        r.x + (34.0 * s) as i32,
-        r.y + (34.0 * s) as i32,
+        poster.x + (24.0 * s) as i32,
+        poster.y + (24.0 * s) as i32,
         (mw + 40.0 * s) as u32,
         (mark.cap_height() + 36.0 * s) as u32,
     );
-    d.canvas.fill(chip, INK);
-    let inner = Rect::new(
-        chip.x + (8.0 * s) as i32,
-        chip.y + (8.0 * s) as i32,
-        chip.w - (16.0 * s) as u32,
-        chip.h - (16.0 * s) as u32,
-    );
-    d.canvas.outline(inner, 3, PAPER);
-    d.line(
+    o.canvas.fill(chip, INK);
+    let inner = chip.grow(-(8.0 * s) as i32);
+    o.canvas.outline(inner, 3, PAPER);
+    o.line(
         mark,
         "VHS",
         inner.x,
@@ -774,19 +1053,18 @@ fn sleeve(d: &mut Draw, v: &Video, r: Rect) {
         Align::Centre,
         PAPER,
     );
-    // HI-FI STEREO at the top right.
     let hi = Style::new(Font::Display, 40.0 * s);
-    let st = Style::new(Font::Bold, 28.0).tracked(0.12);
+    let st = Style::new(Font::Bold, 26.0 * s).tracked(0.12);
     let hw = shape(hi, "HI-FI").width.max(shape(st, "STEREO").width);
     let hchip = Rect::new(
-        r.right() - (34.0 * s) as i32 - (hw + 28.0 * s) as i32,
+        poster.right() - (24.0 * s) as i32 - (hw + 28.0 * s) as i32,
         chip.y,
         (hw + 28.0 * s) as u32,
         (hi.cap_height() + st.cap_height() + 46.0 * s) as u32,
     );
-    d.canvas.fill(hchip, INK);
+    o.canvas.fill(hchip, INK);
     let hb = hchip.y as f32 + 12.0 * s + hi.cap_height();
-    d.line(
+    o.line(
         hi,
         "HI-FI",
         hchip.x,
@@ -795,7 +1073,7 @@ fn sleeve(d: &mut Draw, v: &Video, r: Rect) {
         Align::Centre,
         PAPER,
     );
-    d.line(
+    o.line(
         st,
         "STEREO",
         hchip.x,
@@ -804,77 +1082,123 @@ fn sleeve(d: &mut Draw, v: &Video, r: Rect) {
         Align::Centre,
         PAPER,
     );
-    // The sticker, at the left, a third of the way down.
-    let rad = 74.0 * s;
-    let (cx, cy) = (r.x as f32 + 40.0 * s + rad, r.y as f32 + r.h as f32 * 0.42);
-    d.canvas.disc(cx, cy, rad + 5.0, INK);
-    d.canvas.disc(cx, cy, rad, Colour::Yellow);
-    d.canvas.ring(cx, cy, rad - 12.0 * s, rad - 8.0 * s, INK);
-    let sl = Style::new(Font::Display, 34.0 * s);
-    d.line(
-        sl,
-        "BE KIND",
-        (cx - rad) as i32,
-        (2.0 * rad) as i32,
-        cy - 6.0 * s,
-        Align::Centre,
+    lay_over(d, &front, &o.canvas);
+    // BE KIND REWIND: a round white sticker with a red ring, the words on
+    // the ring and two rewind arrows.
+    let (cx, cy, rx, ry) = (143.0 * g, 881.0 * g, 88.0 * g, 100.0 * g);
+    let side = (2.0 * ry).round();
+    let disc = Face::new(
+        [
+            front.at(cx - rx, cy - ry),
+            front.at(cx + rx, cy - ry),
+            front.at(cx + rx, cy + ry),
+            front.at(cx - rx, cy + ry),
+        ],
+        side,
+        side,
+    );
+    let mut k = flat(d, side as u32, side as u32);
+    k.canvas
+        .fill(Rect::new(0, 0, side as u32, side as u32), CLEAR);
+    let (m, r) = (side / 2.0, side / 2.0 - 1.0);
+    k.canvas.disc(m, m, r, PAPER);
+    k.canvas.ring(m, m, r * 0.88, r * 0.88 + 3.4, Colour::Red);
+    let ws = with_cap(Font::Bold, r * 0.25).tracked(0.03);
+    let tilt = -0.3f32;
+    shape(ws, "BE KIND").draw_arc(
+        &mut k.canvas,
+        m,
+        m,
+        r * 0.53,
+        -std::f32::consts::FRAC_PI_2 + tilt,
+        true,
         INK,
     );
-    d.line(
-        sl,
-        "REWIND",
-        (cx - rad) as i32,
-        (2.0 * rad) as i32,
-        cy + 6.0 * s + sl.cap_height(),
-        Align::Centre,
+    shape(ws, "REWIND").draw_arc(
+        &mut k.canvas,
+        m,
+        m,
+        r * 0.53 + ws.cap_height(),
+        std::f32::consts::FRAC_PI_2 + tilt,
+        false,
         INK,
     );
+    // Two rewind arrows, turned with the words.
+    let (sn, cs) = tilt.sin_cos();
+    let turn = |x: f32, y: f32| (m + x * cs - y * sn, m + x * sn + y * cs);
+    for i in 0..2 {
+        let x0 = -r * 0.44 + i as f32 * r * 0.34;
+        shapes::triangle(
+            &mut k.canvas,
+            [
+                turn(x0, 0.0),
+                turn(x0 + r * 0.42, -r * 0.27),
+                turn(x0 + r * 0.42, r * 0.27),
+            ],
+            Colour::Red,
+        );
+    }
+    lay_over(d, &disc, &k.canvas);
 
-    // The notch: the black edge of the card follows the cut, then the
-    // pixels from behind fill the cut.
-    let edge = 10;
-    let lip = Rect::new(
-        notch.x - edge,
-        notch.y - edge,
-        notch.w + edge as u32,
-        notch.h + 2 * edge as u32,
+    // The spine: the price sticker, the title, the thumb notch.
+    let (sw, sh) = (u(150.0), u(1190.0));
+    let spine = Face::new(spine_q, sw as f32, sh as f32);
+    let mut f = flat(d, sw as u32, sh as u32);
+    let tag = Rect::new(u(14.0), u(37.0), u(119.0) as u32, u(165.0) as u32);
+    shapes::round_rect(&mut f.canvas, tag, 10.0 * g, INK);
+    shapes::round_rect(&mut f.canvas, tag.grow(-3), 8.0 * g, Colour::Yellow);
+    let small = with_cap(Font::Bold, 23.0 * g);
+    let large = with_cap(Font::Bold, 30.0 * g);
+    for (st, word, base) in [
+        (small, "RENTAL", 92.0),
+        (small, "PRICE", 126.0),
+        (large, "£1.99", 172.0),
+    ] {
+        let (st, _) = fit_line(st, word, 97.0 * g, 10.0);
+        f.line(st, word, tag.x, tag.w as i32, base * g, Align::Centre, INK);
+    }
+    // The title reads down the spine.
+    let (len, thick) = (u(790.0), u(110.0));
+    let mut strip = flat(d, len as u32, thick as u32);
+    let cap = 90.0 * g;
+    tall_text(
+        &mut strip,
+        &caps(&headline(v)),
+        0,
+        len,
+        (thick as f32 + cap) / 2.0,
+        cap,
+        Align::Left,
+        INK,
     );
-    for y in lip.y..lip.bottom() {
-        for x in lip.x..r.right() {
-            if shapes::in_round_rect(x, y, lip, (depth + edge) as f32) {
-                d.canvas.set(x, y, INK);
+    let (x0, y0) = ((sw - thick) / 2, u(320.0));
+    for a in 0..len {
+        for b in 0..thick {
+            if strip.canvas.get(a, b) == Some(INK.code()) {
+                f.canvas.set(x0 + thick - 1 - b, y0 + a, INK);
             }
         }
     }
-    // The worn white edge of the card follows the cut too, so the cut reads
-    // on a dark poster in front of the black tape.
-    let worn = Rect::new(lip.x - 3, lip.y - 3, lip.w + 3, lip.h + 6);
-    for y in worn.y..worn.bottom() {
-        for x in worn.x..poster.right() {
-            if shapes::in_round_rect(x, y, worn, (depth + edge + 3) as f32)
-                && !shapes::in_round_rect(x, y, lip, (depth + edge) as f32)
-            {
-                d.canvas.set(x, y, PAPER);
-            }
-        }
-    }
-    for (x, y, code) in behind {
-        if shapes::in_round_rect(x, y, notch, depth as f32)
-            && let Some(c) = Colour::from_code(code)
-        {
-            d.canvas.set(x, y, c);
+    let (nx, ny) = (sw as f32 / 2.0, sh as f32);
+    f.canvas.disc(nx, ny, 50.0 * g, INK);
+    spine.paint(d, &f.canvas);
+
+    // The edges of the card.
+    for q in [front_q, spine_q] {
+        for i in 0..4 {
+            shapes::line(&mut d.canvas, q[i], q[(i + 1) % 4], 4.0, INK);
         }
     }
 }
 
-/// A video-rental tape: the poster is the sleeve, a VHS slipcase. The tape
-/// comes out from behind the open edge of the case, label face up.
+/// A video-rental tape: the slipcase stands at the left, turned so that the
+/// front and the spine show. The poster is its front. The tape lies in front
+/// of it. The title is large at the top.
 fn rental(d: &mut Draw, v: &Video) {
     let ground = ink_of(v, Colour::Blue);
     let fg = text_on(ground);
     d.canvas
         .fill(Rect::new(0, 0, d.w() as u32, d.h() as u32), ground);
-    let l = label();
     let (big, small) = match v.kind {
         Kind::Episode => (
             match (clean(&v.season), clean(&v.episode)) {
@@ -893,100 +1217,128 @@ fn rental(d: &mut Draw, v: &Video) {
             (!parts.is_empty()).then(|| parts.join(" · "))
         }),
     };
-    let meta = {
+    let meta: Vec<String> = {
         let rated = clean(&v.rating).map(|r| format!("RATED {}", caps(&r)));
-        let parts: Vec<String> = [season_episode(v), clean(&v.year), rated, runtime(v)]
+        [season_episode(v), clean(&v.year), rated, runtime(v)]
             .into_iter()
             .flatten()
-            .collect();
-        parts
+            .collect()
     };
-    let m = 60;
-    let foot_y = d.h() - 100;
-    // The floor: the state and the service.
-    d.canvas.fill(Rect::new(0, foot_y, d.w() as u32, 100), INK);
-    let fb = foot_y as f32 + (100.0 + l.cap_height()) / 2.0;
-    d.line(
-        l,
-        state(v, "NOW WATCHING"),
-        m,
-        d.w() - 2 * m,
-        fb,
-        Align::Left,
-        PAPER,
-    );
-    let (ss, st) = fit_line(l, &caps(&v.service), (d.w() - 2 * m) as f32 * 0.45, 28.0);
-    d.line(ss, &st, m, d.w() - 2 * m, fb, Align::Right, PAPER);
-
-    let head =
-        |d: &mut Draw, x: i32, w: i32, top: f32, hmax: f32, lines: usize, a: Align, px: f32| {
-            let hf = fit_box(
-                display(px),
-                &caps(&headline(v)),
-                w as f32,
-                hmax,
-                lines,
-                0.9,
-                56.0,
-            );
-            let hb = d.lines(&hf, x, w, top, 0.9, a, fg);
-            if !meta.is_empty() {
-                // Break the line only between the items, never inside
-                // "1 H 45 MIN".
-                // One line if it fits at 28 px or more. Else break between
-                // the items at 34 px.
-                let joined = meta.join(" · ");
-                let base = Style::new(Font::Bold, 34.0).tracked(0.08);
-                let st = (28..=34)
-                    .rev()
-                    .map(|px| base.with_px(px as f32))
-                    .find(|st| shape(*st, &joined).width <= w as f32)
-                    .unwrap_or(base);
-                let mut lines: Vec<String> = Vec::new();
-                for part in &meta {
-                    match lines.last_mut() {
-                        Some(last) if shape(st, &format!("{last} · {part}")).width <= w as f32 => {
-                            *last = format!("{last} · {part}");
-                        }
-                        Some(last) => {
-                            last.push_str(" ·");
-                            lines.push(part.clone());
-                        }
-                        None => lines.push(part.clone()),
-                    }
-                }
-                let f = Fitted { style: st, lines };
-                d.lines(&f, x, w, hb + 36.0, 1.25, a, fg);
-            }
-        };
-    let tape_h = |w: u32| (w as f32 / 1.82) as u32;
-    let (vw, portrait) = (d.w(), d.portrait);
-    if portrait {
-        // The case at the top left with the headline beside it. The tape
-        // comes out under it, to the right.
-        let sl = Rect::new(m, m, 600, 900);
-        let tw = 1000;
-        let tape = Rect::new(
-            vw - m - tw as i32,
-            foot_y - 50 - tape_h(tw) as i32,
-            tw,
-            tape_h(tw),
-        );
-        tape_face(d, tape, ground, &big, small.as_deref());
-        sleeve(d, v, sl);
-        let hx = sl.right() + 44;
-        head(d, hx, vw - m - hx, 90.0, 560.0, 5, Align::Left, 130.0);
+    let portrait = d.portrait;
+    let pl = if portrait {
+        Place {
+            k: 1.08,
+            ox: -81.0,
+            oy: 610.0,
+        }
     } else {
-        // The case at the left. The tape comes out of it to the right, under
-        // the headline.
-        let sl = Rect::new(m, m, 620, 930);
-        let tw = 980;
-        let tape = Rect::new(vw - m - tw as i32, 440, tw, tape_h(tw));
-        tape_face(d, tape, ground, &big, small.as_deref());
-        sleeve(d, v, sl);
-        let hx = sl.right() + 50;
-        head(d, hx, vw - m - hx, 90.0, 220.0, 2, Align::Left, 120.0);
+        Place {
+            k: 4.0 / 3.0,
+            ox: 0.0,
+            oy: 0.0,
+        }
+    };
+
+    // The service, on a tag at the top left.
+    let ts = Style::new(Font::Bold, 34.0).tracked(0.08);
+    let (ts, tt) = fit_line(ts, &caps(&v.service), 420.0, 28.0);
+    let tw = shape(ts, &tt).width - ts.px * ts.tracking;
+    let chip = Rect::new(40, 47, tw as u32 + 52, 70);
+    shapes::round_rect(&mut d.canvas, chip, 10.0, PAPER);
+    let tag_ink = if ground == Colour::Yellow {
+        INK
+    } else {
+        ground
+    };
+    shape(ts, &tt).draw(
+        &mut d.canvas,
+        chip.x as f32 + 26.0,
+        chip.y as f32 + (70.0 + ts.cap_height()) / 2.0,
+        tag_ink,
+    );
+
+    // The title and the line of facts.
+    let stretch = TALL;
+    let (hx, hw, top, hmax, lines) = if portrait {
+        (60, 1080, 150, 330.0, 3)
+    } else {
+        (731, 813, 64, 215.0, 2)
+    };
+    let hf = fit_box(
+        display(200.0),
+        &caps(&headline(v)),
+        hw as f32,
+        hmax / stretch,
+        lines,
+        0.9,
+        56.0,
+    );
+    let cap = (hf.style.cap_height().ceil() * stretch) as i32;
+    let gap = (hf.style.cap_height() * 0.3) as i32;
+    let n = hf.lines.len() as i32;
+    let facts = (!meta.is_empty()).then(|| {
+        let cap = if portrait { 58.0 } else { 52.0 };
+        let (ms, mt) = fit_line(
+            with_cap(Font::Display, cap),
+            &meta.join(" · "),
+            hw as f32,
+            24.0,
+        );
+        Fitted {
+            style: ms,
+            lines: vec![mt],
+        }
+    });
+    let facts_h = facts
+        .as_ref()
+        .map_or(0, |f| 56 + (f.style.cap_height() * 1.3) as i32);
+    // In portrait, the block is in the middle of the space above the case.
+    let top = if portrait {
+        let block = n * cap + (n - 1) * gap + facts_h;
+        top.max(150 + (490 - block) / 2)
+    } else {
+        top
+    };
+    let hb = d.tall_block(&hf, hx, hw, top, stretch, gap, Align::Left, fg);
+    if let Some(mf) = facts {
+        d.tall_block(&mf, hx, hw, hb + 56, 1.3, 0, Align::Left, fg);
     }
+
+    case(d, v, pl);
+    tape(d, pl, &big, small.as_deref(), &caps(&headline(v)));
+
+    // The state, on a sticker at the bottom right.
+    let words: Vec<&str> = state(v, "NOW WATCHING").split(' ').collect();
+    let ss = Style::new(Font::Bold, 30.0).tracked(0.22);
+    let widest = words
+        .iter()
+        .map(|w| shape(ss, w).width - ss.px * ss.tracking)
+        .fold(0.0f32, f32::max);
+    let step = ss.cap_height() + 16.0;
+    let (sw, sh) = (
+        widest as u32 + 56,
+        (step * words.len() as f32 + 34.0) as u32,
+    );
+    let mut f = flat(d, sw, sh);
+    f.canvas.fill(Rect::new(0, 0, sw, sh), CLEAR);
+    let (fill, ink) = if ground == Colour::Red {
+        (INK, PAPER)
+    } else {
+        (Colour::Red, INK)
+    };
+    shapes::round_rect(&mut f.canvas, Rect::new(0, 0, sw, sh), 12.0, fill);
+    for (i, w) in words.iter().enumerate() {
+        let base = 17.0 + ss.cap_height() + 8.0 + step * i as f32;
+        let ww = shape(ss, w).width - ss.px * ss.tracking;
+        shape(ss, w).draw(&mut f.canvas, (sw as f32 - ww) / 2.0, base, ink);
+    }
+    let c = pl.p(1076.0, 829.0);
+    let c = (
+        c.0.min(d.w() as f32 - sw as f32 / 2.0 - 30.0),
+        c.1.min(d.h() as f32 - sh as f32 / 2.0 - 30.0),
+    );
+    let sticker = Face::new(turned(c, sw as f32, sh as f32, 5.0), sw as f32, sh as f32);
+    lay_over(d, &sticker, &f.canvas);
 }
 
 #[cfg(test)]

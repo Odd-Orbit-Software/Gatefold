@@ -149,6 +149,36 @@ in `crates/gatefold-render/src/nowplaying.rs`.
   text.
 - In portrait, the record comes out to the right, and the text is below.
 
+## Rental tape, drawn again
+
+The owner selected a new drawing for the video layout `rental` on
+2026-12-20. It is in version 1.5.0. The mockup is `film-rental-tape.png`.
+The code is `rental()`, `case()` and `tape()` in
+`crates/gatefold-render/src/video.rs`.
+
+- The sleeve and the tape are solid objects in perspective. Each face is
+  a flat drawing on four corners. The corners are traced from the mockup.
+- The sleeve stands at the left. Its front is the poster on a white
+  card, with the VHS mark, HI-FI STEREO and a round BE KIND REWIND
+  sticker. Its spine has a yellow price sticker, the title and the thumb
+  notch. Its top is black.
+- The tape lies in front of the sleeve. Its top has a pattern of white
+  dots, a white line around it, two windows and a paper label.
+  - The left window shows the full reel. The side of the pack has a half
+    tone, which gives the pack depth.
+  - The right window shows the reel that is almost empty.
+  - The long side has a label with the title. The end has the step of
+    the hinge and the line of the door.
+- The dot patterns are made in panel pixels after the face is turned.
+  Thus the patterns stay even.
+- The title is at the top right, in capitals that `tall_block()` makes
+  taller. The service is on a tag at the top left. The state is on a
+  sticker at the bottom right.
+- The text is white on a blue, green or red ground. The mockup has black
+  text on blue, but black on blue is not clear on the panel.
+- In portrait, the same group is smaller and at the bottom. The title is
+  above it.
+
 ## The podcast layouts
 
 The owner selected these two from six mockups on 2026-12-20.

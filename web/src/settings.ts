@@ -139,8 +139,8 @@ const VIDEO_LAYOUTS: { value: VideoLayout; name: string; desc: string; art: stri
   {
     value: 'rental',
     name: 'Rental tape',
-    desc: 'The poster is the sleeve of a rental tape. The cassette comes out of it, with the episode or the film on its label.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect y="53" width="80" height="7" fill="#141414"/><rect x="28" y="18" width="48" height="26" fill="#141414"/><rect x="38" y="20" width="36" height="7" fill="#fff"/><rect x="45" y="32" width="22" height="9" fill="#fff"/><circle cx="50" cy="36.5" r="3" fill="#141414"/><circle cx="62" cy="36.5" r="2" fill="#141414"/><rect x="3" y="6" width="32" height="46" fill="#141414"/><rect x="4.5" y="7.5" width="29" height="43" fill="#2c7a41"/><circle cx="29" cy="12" r="4" fill="#fff"/><circle cx="28" cy="21" r="4" fill="#c3312d"/></svg>`,
+    desc: 'A rental tape and its sleeve as solid objects. The poster is the front of the sleeve. The tape lies in front of it, with the episode or the film on its label.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><polygon points="7,11 29,3 34,6 12,14" fill="#141414"/><polygon points="7,11 12,14 12,54 7,51" fill="#fff"/><polygon points="12,14 34,6 34,40 12,54" fill="#fff"/><polygon points="14,16 32,9 32,39 14,51" fill="#2c7a41"/><circle cx="18" cy="44" r="3.2" fill="#fff"/><polygon points="27,41 60,21 77,31 77,38 45,57 27,47" fill="#141414"/><polygon points="43,41 56,33 63,37 50,45" fill="#fff"/><polygon points="52,50 76,36 76,39 52,53" fill="#fff"/><rect x="38" y="5" width="38" height="6" fill="#fff"/><rect x="38" y="14" width="30" height="3" fill="#fff"/></svg>`,
   },
 ];
 
