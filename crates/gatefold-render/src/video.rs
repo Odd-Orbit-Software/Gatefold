@@ -872,9 +872,7 @@ fn tape(d: &mut Draw, pl: Place, big: &str, small: Option<&str>, name: &str) {
     let (tw, th) = (1140.0 * g, 600.0 * g);
     let at = |x: f32, y: f32| (x * g, y * g);
     let mut line: Vec<(f32, f32)> = vec![
-        at(1137.0, 572.0),
-        at(1132.0, 588.0),
-        at(1118.0, 596.0),
+        at(1139.0, 596.0),
         at(22.0, 596.0),
         at(8.0, 590.0),
         at(4.0, 576.0),
