@@ -889,6 +889,14 @@ fn tape(d: &mut Draw, pl: Place, big: &str, small: Option<&str>, name: &str) {
         q.1 = q.1.min(th - 1.0);
     }
     trace(d, &top, &line, 4.2, PAPER);
+    // The far edge, past the lid: a black line on the edge of the top.
+    trace(
+        d,
+        &top,
+        &[(tw - 1.0, 140.0 * g), (tw - 1.0, th - 1.0)],
+        5.0,
+        INK,
+    );
 
     // The long side: the label with the name, and the moulded lines.
     let side = Face::new(
