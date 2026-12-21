@@ -16,10 +16,13 @@ into a photo frame. When you play music or a film, the frame shows it.
   photo for landscape and portrait, and dithers it for the Spectra 6 panel.
 - **Now playing from your own services.** Spotify, Navidrome, Jellyfin,
   Plex, Audiobookshelf, Last.fm and ListenBrainz. Music, audiobooks,
-  podcasts, films and TV each get their own poster-style layouts.
+  podcasts, films and TV each have their own layouts. Some are flat, like
+  a print. Others are objects, such as a record sleeve, a library book or
+  a portable television.
 - **Set it up from your browser.** Put your accounts in priority order and
   set quiet hours. Give each of the four side buttons an action, such as
-  next track or a QR code for the web address.
+  next track or a QR code for the web address. Install new releases from
+  the same page.
 
 [Install on a Raspberry Pi](https://odd-orbit-software.github.io/Gatefold/usage/install-pi/)
 or [read the handbook](https://odd-orbit-software.github.io/Gatefold/). The
