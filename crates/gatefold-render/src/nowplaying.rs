@@ -39,6 +39,20 @@ pub struct Scene {
     /// The service name, for example "Spotify". Never an account name.
     pub service: String,
     pub paused: bool,
+    pub media: Media,
+}
+
+/// What plays. Music is the usual case. Standard and Riso Print also show
+/// the other kinds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Media {
+    #[default]
+    Music,
+    /// An audiobook or a podcast. With no cover, the layout shows the
+    /// title on a plain card, not a record.
+    Spoken,
+    /// A film or a TV episode. The state is NOW WATCHING.
+    Video,
 }
 
 /// How the cover goes through the ditherer: the same choice as for photos.
@@ -148,7 +162,12 @@ impl Draw<'_> {
 
     /// The cover in `r`, cropped to fill it. Without art, a plain record.
     pub(crate) fn cover(&mut self, scene: &Scene, r: Rect, empty_ink: Colour) {
-        self.art(scene.art.as_ref(), r, empty_ink);
+        if scene.media == Media::Music {
+            self.art(scene.art.as_ref(), r, empty_ink);
+        } else {
+            // A record would say "music".
+            self.art_or_title(scene.art.as_ref(), r, empty_ink, &scene.now.title);
+        }
     }
 
     /// The art in `r`, cropped to fill it. Without art, a plain record.
@@ -290,6 +309,28 @@ pub(crate) fn cover_ink(scene: &Scene, fallback: Colour) -> Colour {
         .as_ref()
         .and_then(ink::main_ink)
         .unwrap_or(fallback)
+}
+
+/// The place of the cover in a square `slot`, with the shape of the art:
+/// a poster or a book keeps the height and is narrower, and a wide picture
+/// keeps the width and is lower. `centre` puts a narrow cover in the
+/// middle of the slot. If not, it is at the left.
+fn cover_in(scene: &Scene, slot: Rect, centre: bool) -> Rect {
+    let shape = scene
+        .art
+        .as_ref()
+        .map_or(1.0, |a| a.width() as f32 / a.height() as f32)
+        .clamp(0.6, 1.78);
+    if shape < 0.95 {
+        let w = (slot.w as f32 * shape) as u32;
+        let x = slot.x + if centre { (slot.w - w) as i32 / 2 } else { 0 };
+        Rect::new(x, slot.y, w, slot.h)
+    } else if shape > 1.05 {
+        let h = (slot.h as f32 / shape) as u32;
+        Rect::new(slot.x, slot.y + (slot.h - h) as i32 / 2, slot.w, h)
+    } else {
+        slot
+    }
 }
 
 fn next_line(t: &Track) -> String {
@@ -742,6 +783,8 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
         caps(&scene.service),
         if scene.paused {
             "PAUSED"
+        } else if scene.media == Media::Video {
+            "NOW WATCHING"
         } else {
             "NOW PLAYING"
         }
@@ -753,7 +796,7 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
     let (cover, x, w, top, title_box, artist_base, album_base, next_base, artist_lines) =
         if d.portrait {
             let side = 880;
-            let cover = Rect::new(m, m, side as u32, side as u32);
+            let cover = cover_in(scene, Rect::new(m, m, side as u32, side as u32), false);
             let top = cover.bottom() + off + 64;
             let w = d.w() - 2 * m;
             (
@@ -769,15 +812,18 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
             )
         } else {
             let side = 820;
-            let cover = Rect::new(m, (d.h() - side - off) / 2, side as u32, side as u32);
+            let slot = Rect::new(m, (d.h() - side - off) / 2, side as u32, side as u32);
+            let cover = cover_in(scene, slot, false);
+            // The text keeps the top and the bottom of the square.
             let x = cover.right() + off + 60;
-            let next_base = (cover.bottom() + off) as f32;
+            let (cover_y, cover_bottom) = (slot.y, slot.bottom());
+            let next_base = (cover_bottom + off) as f32;
             (
                 cover,
                 x,
                 d.w() - m - x,
-                cover.y,
-                (cover.y + 68, cover.bottom() - 230),
+                cover_y,
+                (cover_y + 68, cover_bottom - 230),
                 next_base - 148.0,
                 next_base - 78.0,
                 next_base,
@@ -892,6 +938,7 @@ fn standard(d: &mut Draw, scene: &Scene) {
             96,
         )
     };
+    let cover = cover_in(scene, cover, true);
     d.cover(scene, cover, Colour::Black);
     let tw = d.w() - 2 * mx;
     let title = fit_box(
@@ -988,6 +1035,7 @@ mod tests {
             art,
             service: "Navidrome".into(),
             paused: false,
+            media: Media::Music,
         }
     }
 

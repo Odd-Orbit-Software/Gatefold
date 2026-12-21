@@ -92,6 +92,8 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 | **Open book** | Audiobooks | The book is open at its title page, with a ribbon. The left page shows the cover. The right page shows the series, the title, the author and the reader. A label at the bottom right shows the state and the service. |
 | **Admit One** | Podcasts | An admission ticket. The stub shows the episode number. If the show has no numbers, the stub shows the date. |
 | **On air** | Podcasts | A studio light box with the words ON AIR, a microphone and the show art in a frame. Under them are the show, the title in very large capitals, and the episode number and the date. The light is on while the episode plays. |
+| **Riso Print** | Audiobooks and podcasts | The music layout of this name. Two inks on white, with the cover in a frame that is a small distance out of register. The cover keeps its shape. The title is large. For a book, the author is below it, then the series and the reader. For an episode, the show is below it, then the number and the date. |
+| **Standard** | Audiobooks and podcasts | The music layout of this name. The cover is in the centre on a dark blur of the cover, and it keeps its shape. The title and the author, or the show, are below it. |
 | **Archive tape** | Podcasts | An open-reel tape and its box. The title is in very large capitals across the top. A typed label on the box shows the show, the title, the episode number, the date and the publisher. The show art is on the box. |
 
 ![An audiobook in the Listing layout](../images/panel-audiobook-listing.jpg)
@@ -136,7 +138,9 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 
 Select the layouts in **Settings → Film and TV layout**. Films have one
 layout and TV episodes have a different one, so you can have a poster
-for films and the television for TV. Lobby one-sheet and
+for films and the television for TV. Three layouts show an object in
+perspective. Riso Print and Standard are flat, and they are the same as
+the music layouts with those names. Lobby one-sheet and
 Rental tape show the full poster. For a TV episode, the poster is the
 poster of the series. Tube shows a wide picture when Jellyfin
 or Plex has one.
@@ -145,6 +149,8 @@ or Plex has one.
 |---|---|
 | **Tube** | A portable television on a red floor, drawn as a solid object. Its screen shows a wide picture: a frame of the episode, or the backdrop of the film. The television becomes wider to fit that picture. If the server has no wide picture, the screen shows the middle of the poster. The title is very large beside the television. For an episode, a yellow box shows the series and the episode, and the episode title is below it. The last line shows the year and the runtime, with the rating in a red box. Two labels in the top corner show NOW WATCHING or PAUSED and the service. This is the default. |
 | **Lobby one-sheet** | The poster in a cinema lightbox with a row of yellow bulbs, drawn as a solid object. The wall behind it has one ink from the poster, and the floor is a band of a second ink. A plate under the lightbox shows NOW SHOWING or PAUSED. The title is very large on a white panel beside it. For an episode, the series, the episode and its title are under the headline. The line below shows the year and the runtime, with the rating in a box. A chip in the top corner shows the service. |
+| **Riso Print** | The music layout of this name. Two inks on white, with the poster in a frame that is a small distance out of register. The film or the show is large. For a film, the year and the runtime are below it, then the rating. For an episode, the episode title is below it, then the series, the episode, the year and the runtime. |
+| **Standard** | The music layout of this name. The poster is in the centre on a dark blur of the poster. The film or the show is below it, then the year and the runtime, or the episode title. |
 | **Rental tape** | A VHS tape and its sleeve, drawn as solid objects. The sleeve stands at the left. The poster is its front, with the VHS and Hi-Fi marks and a BE KIND REWIND sticker. The spine shows the title and a price sticker. The tape lies in front of the sleeve, with its reels in the windows. The label on the tape shows the episode and its title, or the film with its year and runtime. The title is large at the top. The line under it shows the series and the episode, the year, the rating and the runtime. A tag at the top shows the service. A sticker at the bottom shows NOW WATCHING or PAUSED. |
 
 ![A TV episode in the Tube layout](../images/panel-tv-tube.jpg)

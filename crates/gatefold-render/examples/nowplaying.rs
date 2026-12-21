@@ -66,6 +66,7 @@ fn main() {
         art,
         service: "Navidrome".into(),
         paused: flags.iter().any(|f| *f == "--paused"),
+        media: Default::default(),
     };
     for layout in Layout::ALL {
         for (o, name) in [(Orientation::Landscape, "l"), (Orientation::Portrait, "p")] {

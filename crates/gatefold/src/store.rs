@@ -483,6 +483,9 @@ pub enum AudiobookLayout {
     Library,
     Paperback,
     OpenBook,
+    /// The music layout of this name, with the words of this kind.
+    Standard,
+    RisoPrint,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -493,6 +496,9 @@ pub enum PodcastLayout {
     Listing,
     OnAir,
     ArchiveTape,
+    /// The music layout of this name, with the words of this kind.
+    Standard,
+    RisoPrint,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -503,6 +509,9 @@ pub enum VideoLayout {
     Tube,
     OneSheet,
     Rental,
+    /// The music layout of this name, with the words of this kind.
+    Standard,
+    RisoPrint,
 }
 
 /// The value after `v` in `all`, from the start after the end.
@@ -525,6 +534,8 @@ impl Settings {
                         AudiobookLayout::Library,
                         AudiobookLayout::Paperback,
                         AudiobookLayout::OpenBook,
+                        AudiobookLayout::Standard,
+                        AudiobookLayout::RisoPrint,
                     ],
                     np.audiobook,
                 )
@@ -536,6 +547,8 @@ impl Settings {
                         PodcastLayout::Listing,
                         PodcastLayout::OnAir,
                         PodcastLayout::ArchiveTape,
+                        PodcastLayout::Standard,
+                        PodcastLayout::RisoPrint,
                     ],
                     np.podcast,
                 )
@@ -545,6 +558,8 @@ impl Settings {
                     VideoLayout::Tube,
                     VideoLayout::OneSheet,
                     VideoLayout::Rental,
+                    VideoLayout::Standard,
+                    VideoLayout::RisoPrint,
                 ];
                 if kind == K::TvEpisode {
                     np.tv = after(&all, np.tv);
@@ -984,9 +999,9 @@ mod tests {
         s.next_layout(K::Audiobook);
         s.next_layout(K::Audiobook);
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Library);
-        s.next_layout(K::Audiobook);
-        s.next_layout(K::Audiobook);
-        s.next_layout(K::Audiobook);
+        for _ in 0..5 {
+            s.next_layout(K::Audiobook);
+        }
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);
         assert_eq!(
             s.buttons.action(gatefold_panel::buttons::Button::C),

@@ -187,9 +187,9 @@ export interface Settings {
 export type ButtonLetter = 'a' | 'b' | 'c' | 'd';
 export type ButtonAction = 'none' | 'play_pause' | 'next' | 'previous' | 'refresh' | 'quiet_start' | 'quiet_stop' | 'show_photos' | 'next_layout' | 'orientation' | 'show_address';
 
-export type AudiobookLayout = 'listing' | 'shelf' | 'library' | 'paperback' | 'open-book';
-export type PodcastLayout = 'ticket' | 'listing' | 'on-air' | 'archive-tape';
-export type VideoLayout = 'tube' | 'one-sheet' | 'rental';
+export type AudiobookLayout = 'listing' | 'shelf' | 'library' | 'paperback' | 'open-book' | 'standard' | 'riso-print';
+export type PodcastLayout = 'ticket' | 'listing' | 'on-air' | 'archive-tape' | 'standard' | 'riso-print';
+export type VideoLayout = 'tube' | 'one-sheet' | 'rental' | 'standard' | 'riso-print';
 
 export class ApiError extends Error {
   constructor(

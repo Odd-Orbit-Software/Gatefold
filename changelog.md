@@ -36,6 +36,11 @@ Films and TV episodes each have their own layout now. Select the two
 layouts in Settings, in Film and TV layout. After the update, the two
 have the layout that you had before.
 
+Riso Print and Standard, two music layouts, are also layouts for films,
+TV episodes, audiobooks and podcasts now. They are flat, for an owner
+who does not want an object in perspective. A poster or a book cover
+keeps its shape in them.
+
 ### For developers
 
 #### Added
@@ -94,6 +99,16 @@ have the layout that you had before.
   value `pick` still loads. The TV-guide page is gone, and
   `poster_rect()` and `label()` with it. `tall_title()` is the title
   code of `one_sheet()`, as a function for the two layouts.
+- `Standard` and `RisoPrint` in `VideoLayout`, `AudiobookLayout` and
+  `PodcastLayout`: the values `standard` and `riso-print`.
+  `flat_layout()` and `flat_track()` in `scene.rs` make a music `Scene`
+  from the item, and `nowplaying::render()` draws it.
+- `Scene::media` and `Media` in `nowplaying.rs`: music, spoken or video.
+  A video shows NOW WATCHING. An item that is not music, with no art,
+  shows its title on a card and not a record.
+- `cover_in()` in `nowplaying.rs`: Standard and Riso Print give the
+  cover the shape of the art. Music with a cover that is not square
+  gets this also.
 - `now_playing.tv` in the settings: the layout for TV episodes.
   `now_playing.video` is for films only. Settings with no `tv` get the
   value of `video`. `NowPlayingConfig::video_for()` gives the layout
@@ -131,6 +146,9 @@ Desktop:
   - The other cases: a long title with a pause on a red poster, no
     picture, and a yellow poster.
   - A new test checks the wide picture of Jellyfin.
+- Standard and Riso Print for the other kinds: renders in both
+  orientations. The cases: a film, an episode, a book, a podcast, a
+  long title with a pause, and no art. A new test draws each kind.
 
 Not done:
 
