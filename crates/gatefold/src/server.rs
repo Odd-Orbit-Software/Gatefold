@@ -721,7 +721,12 @@ impl Loop {
         let settings = self.store.settings();
         // If the state changed after the Director asked, draw what plays.
         let np = crate::scene::for_key(&now, key, &settings).unwrap_or(now);
-        let art = match self.accounts.art_for(&np.account, &np.item).await {
+        let art = if crate::scene::wants_wide(&np, &settings) {
+            self.accounts.wide_art_for(&np.account, &np.item).await
+        } else {
+            self.accounts.art_for(&np.account, &np.item).await
+        };
+        let art = match art {
             Ok(a) => a,
             Err(e) => {
                 tracing::warn!("cannot get the cover art: {e:#}");

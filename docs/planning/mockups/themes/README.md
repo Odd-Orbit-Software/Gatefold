@@ -33,6 +33,7 @@ Gatefold fonts. Read [the plan](../../new-themes.md).
 | `podcast-archive-tape.png` | Archive tape |
 | `film-rental-tape.png` | Rental tape (the new drawing) |
 | `film-lobby-lightbox.png` | Lobby one-sheet (the new drawing) |
+| `tv-tube-television.png` | Tube |
 
 ## Prompts
 
@@ -122,4 +123,10 @@ Film theme "Rental tape". The film: THE LONG HARBOUR, 2023, rated 12A, 1 h 45 mi
 
 ```text
 Film theme "Lobby one-sheet". The film: THE LONG HARBOUR, 2023, rated 12A, 1 h 45 min. Its poster art is a lighthouse on a dark headland with a yellow beam of light across a blue night sky. Show a cinema lobby poster case as a solid three-dimensional object drawn in flat inks with hard-edged shading: a deep black lightbox frame hung on the wall, turned slightly so that its front and one side are visible, with a row of round yellow marquee bulbs around the poster and the poster art inside it. A small plate under the frame reads NOW SHOWING. Beside it, the film title THE LONG HARBOUR is very large in condensed capitals, with a billing block under it: 2023 · 1 H 45 MIN and a boxed rating 12A. Show the state NOW SHOWING and the service PLEX small, where they suit the design. The ground is red.
+```
+
+### Tube
+
+```text
+TV theme "Pick of the day". The episode: THE LONG NIGHT, series 2 episode 5 of the show MARLOW FEN, 2024, rated 15, 45 min. The show poster art is green hills under a yellow sun with dark mountains. Show a retro portable television set as a solid three-dimensional object drawn in flat inks with hard-edged shading, turned slightly so that its front and one side are visible: a rounded screen showing the poster art, two round dials and a speaker grille beside the screen, a telescopic aerial, and short feet. Beside it, the show name MARLOW FEN is very large in condensed capitals, with a yellow box under it reading PICK OF THE DAY · SERIES 2 · EPISODE 5 and the episode title The Long Night, then 2024 · 45 MIN and a boxed rating 15. Show the state NOW WATCHING and the service JELLYFIN small, where they suit the design. The ground is white with a red floor band.
 ```

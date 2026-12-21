@@ -125,10 +125,10 @@ const PODCAST_LAYOUTS: { value: PodcastLayout; name: string; desc: string; art: 
 
 const VIDEO_LAYOUTS: { value: VideoLayout; name: string; desc: string; art: string }[] = [
   {
-    value: 'pick',
-    name: 'Pick of the day',
-    desc: 'A TV-guide page. The show or film is the headline, the episode is in a box of one ink from the poster, then year, runtime and rating.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="50" y="3" width="27" height="54" fill="#2c7a41"/><rect x="3" y="3" width="44" height="1.5" fill="#141414"/><rect x="3" y="9" width="40" height="8" fill="#141414"/><rect x="3" y="19" width="24" height="8" fill="#141414"/><rect x="3" y="31" width="44" height="12" fill="#e6c02a" stroke="#141414" stroke-width="0.8"/><rect x="6" y="35" width="28" height="4" fill="#141414"/><rect x="3" y="47" width="44" height="1" fill="#141414"/><rect x="3" y="50" width="10" height="5" fill="#141414"/><rect x="18" y="50" width="12" height="5" fill="#141414"/><rect x="35" y="50" width="6" height="5" fill="#141414"/></svg>`,
+    value: 'tube',
+    name: 'Tube',
+    desc: 'A portable television with a picture of the film or the episode on its screen. The title is very large beside it, with the series and the episode in a yellow box.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect y="43" width="80" height="17" fill="#c3312d"/><path d="M27 6 L34 19 M42 11 L36 19" stroke="#141414" stroke-width="1.6"/><path d="M27 6 L34 19 M42 11 L36 19" stroke="#2747b3" stroke-width="0.7"/><rect x="5" y="23" width="4" height="19" rx="1.5" fill="#141414"/><rect x="7" y="19" width="39" height="27" rx="2" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="8" y="21" width="3" height="24" fill="#141414"/><rect x="11" y="21" width="1.6" height="24" fill="#c3312d"/><rect x="13.500" y="21" width="31" height="23.500" rx="1.500" fill="#2747b3" stroke="#141414" stroke-width="0.8"/><rect x="15.500" y="23" width="20" height="19.500" rx="3" fill="#2c7a41" stroke="#141414" stroke-width="1.6"/><circle cx="40.300" cy="26" r="2" fill="#fff" stroke="#141414" stroke-width="0.8"/><circle cx="40.300" cy="31.500" r="2" fill="#fff" stroke="#141414" stroke-width="0.8"/><path d="M38 36 H42.600 M38 38 H42.600 M38 40 H42.600" stroke="#141414" stroke-width="0.9"/><path d="M12 46 L11 49 M42 46 L43 49" stroke="#141414" stroke-width="1.6"/><rect x="50" y="20" width="26" height="9" fill="#141414"/><rect x="50" y="32" width="19" height="6" fill="#e6c02a" stroke="#141414" stroke-width="0.8"/><rect x="50" y="41" width="12" height="3" fill="#141414"/><rect x="64" y="40.500" width="5" height="4" fill="#c3312d"/><rect x="52" y="4" width="14" height="5" fill="#fff" stroke="#141414" stroke-width="0.8"/><rect x="66" y="4" width="10" height="5" fill="#141414"/></svg>`,
   },
   {
     value: 'one-sheet',

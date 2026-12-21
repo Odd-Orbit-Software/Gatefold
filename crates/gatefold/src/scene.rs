@@ -42,6 +42,15 @@ fn layout_of(item: &MediaItem, settings: &Settings) -> String {
     }
 }
 
+/// True if the layout shows a wide picture and not the poster: the
+/// television of Tube. A series view keeps the poster, because
+/// a frame is from one episode.
+pub fn wants_wide(np: &NowPlaying, settings: &Settings) -> bool {
+    np.item.kind.is_video()
+        && settings.now_playing.video == crate::store::VideoLayout::Tube
+        && current_view(np, settings) != View::Series
+}
+
 fn clean(s: &Option<String>) -> Option<String> {
     s.as_ref()
         .map(|v| v.trim().to_string())
@@ -300,7 +309,7 @@ pub fn render(
             paused: np.paused,
         };
         let layout = match settings.now_playing.video {
-            VideoLayout::Pick => video::Layout::Pick,
+            VideoLayout::Tube => video::Layout::Tube,
             VideoLayout::OneSheet => video::Layout::OneSheet,
             VideoLayout::Rental => video::Layout::Rental,
         };
@@ -411,6 +420,7 @@ mod tests {
             duration_ms: Some(ms),
             credits: Default::default(),
             art: None,
+            wide: None,
         }
     }
 

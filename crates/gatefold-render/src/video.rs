@@ -3,9 +3,10 @@
 //! Three layouts, each in landscape and portrait. All three show the full
 //! poster (the series poster for an episode):
 //!
-//! - **Pick**: a TV-guide page. The show or the film is the headline. A box
-//!   in one ink from the poster marks the day's pick, with the season and
-//!   the episode. A ruled row gives the year, the runtime and the rating.
+//! - **Tube**: a portable television in a room, traced from the mockup,
+//!   with the poster on its screen. The show or the film is the headline.
+//!   A yellow box gives the series and the episode. A row gives the
+//!   episode title, the year, the runtime and the rating.
 //! - **OneSheet**: a lobby one-sheet. The poster is in a lightbox with a
 //!   row of bulbs, in perspective, on a wall of one ink from the poster.
 //!   A plate under it shows the state. The title and a billing block are
@@ -40,7 +41,7 @@ pub enum Kind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
-    Pick,
+    Tube,
     OneSheet,
     Rental,
 }
@@ -81,7 +82,7 @@ pub fn render(
         portrait: matches!(orientation, Orientation::Portrait),
     };
     match layout {
-        Layout::Pick => pick(&mut d, v),
+        Layout::Tube => tube(&mut d, v),
         Layout::OneSheet => one_sheet(&mut d, v),
         Layout::Rental => rental(&mut d, v),
     }
@@ -90,10 +91,6 @@ pub fn render(
 
 const INK: Colour = Colour::Black;
 const PAPER: Colour = Colour::White;
-
-fn label() -> Style {
-    Style::new(Font::Bold, 32.0).tracked(0.2)
-}
 
 fn display(px: f32) -> Style {
     Style::new(Font::Display, px).tracked(0.005)
@@ -152,188 +149,365 @@ fn state(v: &Video, playing: &'static str) -> &'static str {
     if v.paused { "PAUSED" } else { playing }
 }
 
-/// The poster in a rect, with the 2 : 3 shape of a poster. The rect is the
-/// largest 2 : 3 rect in `space`, at its top left.
-fn poster_rect(space: Rect) -> Rect {
-    let w = (space.h as f32 * 2.0 / 3.0).min(space.w as f32) as u32;
-    let h = (w as f32 * 1.5) as u32;
-    Rect::new(space.x, space.y, w, h)
+// ---------------------------------------------------------------------- Tube
+
+/// The television of the layout, traced from the mockup: the rings of each
+/// colour, in the pixels of the mockup × 32. `scripts/trace-art.py` makes
+/// the file.
+static TV: &[u8] = include_bytes!("../art/tv.bin");
+
+/// What a layer of the traced television is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// All of the television: the lines are what the colours leave.
+    Body,
+    Screen,
+    White,
+    Blue,
+    Navy,
+    Red,
 }
 
-// ---------------------------------------------------------------------- Pick
+/// Closed lines of a traced drawing, in the pixels of the mockup.
+type Rings = Vec<Vec<(f32, f32)>>;
 
-/// A TV-guide page with the programme boxed as the day's pick.
-fn pick(d: &mut Draw, v: &Video) {
-    let m = 60;
-    let pick_ink = ink_of(v, Colour::Yellow);
-    let on_pick = text_on(pick_ink);
-    let l = label();
-
-    // The values of the ruled row. A missing value has no column.
-    let mut row: Vec<(&str, String)> = Vec::new();
-    let (box_label, box_main) = match v.kind {
-        Kind::Episode => {
-            if let Some(y) = clean(&v.year) {
-                row.push(("YEAR", y));
-            }
-            if let Some(r) = runtime(v) {
-                row.push(("RUNTIME", r));
-            }
-            match (clean(&v.season), clean(&v.episode), episode_title(v)) {
-                // Series mode: the season, with no episode.
-                (Some(s), None, None) => ("ALL EPISODES".into(), Some(format!("SERIES {s}"))),
-                _ => (
-                    season_episode(v).unwrap_or_else(|| "EPISODE".into()),
-                    episode_title(v),
-                ),
-            }
-        }
-        Kind::Film => {
-            if let Some(r) = runtime(v) {
-                row.push(("RUNTIME", r));
-            }
-            ("FILM".to_string(), clean(&v.year))
-        }
+/// The layers of a traced drawing, in the order to paint them. Each layer
+/// is a list of rings. A point is inside if an odd number of rings contain
+/// it.
+fn traced(data: &[u8]) -> Vec<(Part, Rings)> {
+    let at = std::cell::Cell::new(0usize);
+    let word = |n: usize| {
+        let i = at.get();
+        at.set(i + n);
+        data[i..i + n]
+            .iter()
+            .rev()
+            .fold(0u32, |a, b| (a << 8) | *b as u32)
     };
-    if let Some(r) = clean(&v.rating) {
-        row.push(("RATED", caps(&r)));
-    }
-    // Constant slots: with no values, the row says so in words.
-    if row.is_empty() {
-        row = ["YEAR", "RUNTIME", "RATED"]
-            .into_iter()
-            .map(|w| (w, "NOT LISTED".to_string()))
+    let mut layers = Vec::new();
+    while at.get() < data.len() {
+        let part = match word(1) {
+            0 => Part::Body,
+            1 => Part::Screen,
+            2 => Part::White,
+            3 => Part::Blue,
+            4 => Part::Navy,
+            _ => Part::Red,
+        };
+        let rings = (0..word(2))
+            .map(|_| {
+                (0..word(2))
+                    .map(|_| {
+                        let x = word(2) as f32 / 32.0;
+                        (x, word(2) as f32 / 32.0)
+                    })
+                    .collect()
+            })
             .collect();
+        layers.push((part, rings));
     }
-    let box_main = box_main.or_else(|| {
-        Some(match v.kind {
-            Kind::Film => "YEAR NOT LISTED".into(),
-            Kind::Episode => "NOT LISTED".into(),
-        })
-    });
+    layers
+}
 
-    let (poster, col_x, col_w, head_top, head_h, box_r, row_top) = if d.portrait {
-        let poster = poster_rect(Rect::new(m, 160, 640, 960));
-        let col_x = poster.right() + 40;
-        let col_w = d.w() - m - col_x;
-        let box_r = Rect::new(col_x, poster.bottom() - 340, col_w as u32, 340);
-        (
-            poster,
-            col_x,
-            col_w,
-            170.0,
-            460.0,
-            box_r,
-            poster.bottom() + 60,
-        )
-    } else {
-        let space = Rect::new(0, 40, 0, 1120);
-        let pw = (space.h as f32 * 2.0 / 3.0) as i32;
-        let poster = Rect::new(d.w() - m - pw, 40, pw as u32, 1120);
-        let col_w = poster.x - 40 - m;
-        let box_r = Rect::new(m, 580, col_w as u32, 300);
-        (poster, m, col_w, 160.0, 380.0, box_r, 940)
-    };
-    let full_w = if d.portrait { d.w() - 2 * m } else { col_w };
+/// The width and the height of the tube, in the pixels of the mockup.
+const TUBE: (f32, f32) = (285.0, 265.0);
+/// The straight part of the cabinet, between the corners of the tube. The
+/// set becomes wider there.
+const STRAIGHT: (f32, f32) = (250.0, 425.0);
+/// All that is above this line is the aerial. It keeps its shape.
+const AERIAL: f32 = 289.0;
 
-    d.art_or_title(v.art.as_ref(), poster, pick_ink, &headline(v));
-    d.canvas.outline(poster, 4, INK);
+/// Where the television is, and how much wider than the mockup it is.
+#[derive(Clone, Copy)]
+struct Set {
+    pl: Place,
+    /// Pixels of the mockup added to the width.
+    extra: f32,
+}
 
-    // The head of the page.
-    d.canvas.fill(Rect::new(m, 40, full_w as u32, 10), INK);
-    let hb = 104.0;
-    let (hx, hw) = if d.portrait { (m, full_w) } else { (m, col_w) };
-    d.line(l, state(v, "NOW WATCHING"), hx, hw, hb, Align::Left, INK);
-    let (ss, st) = fit_line(l, &caps(&v.service), hw as f32 * 0.45, 28.0);
-    d.line(ss, &st, hx, hw, hb, Align::Right, INK);
-    d.canvas.fill(Rect::new(m, 128, full_w as u32, 2), INK);
-
-    // The headline.
-    let hf = fit_box(
-        display(210.0),
-        &caps(&headline(v)),
-        col_w as f32,
-        head_h,
-        4,
-        0.9,
-        72.0,
-    );
-    let head_x = if d.portrait { col_x } else { m };
-    let head_top = if d.portrait {
-        poster.y as f32
-    } else {
-        head_top
-    };
-    d.lines(&hf, head_x, col_w, head_top, 0.9, Align::Left, INK);
-
-    // The pick box.
-    d.canvas.fill(box_r, pick_ink);
-    d.canvas.outline(box_r, 6, INK);
-    let bx = box_r.x + 36;
-    let bw = box_r.w as i32 - 72;
-    let (bl, blt) = fit_line(
-        Style::new(Font::Bold, 34.0).tracked(0.15),
-        &box_label,
-        bw as f32,
-        28.0,
-    );
-    let lb = box_r.y as f32 + 44.0 + bl.cap_height();
-    d.line(bl, &blt, bx, bw, lb, Align::Left, on_pick);
-    let foot = box_r.bottom() as f32 - 40.0;
-    d.line(l, "PICK OF THE DAY", bx, bw, foot, Align::Left, on_pick);
-    if let Some(main) = &box_main {
-        let mf = fit_box(
-            Style::new(Font::Display, 110.0),
-            main,
-            bw as f32,
-            foot - l.cap_height() - 30.0 - (lb + 30.0),
-            2,
-            0.95,
-            48.0,
-        );
-        d.lines(&mf, bx, bw, lb + 30.0, 0.95, Align::Left, on_pick);
+impl Set {
+    /// The set for a picture: wider for a wide picture, to 16 : 9.
+    fn extra_for(art: Option<&RgbImage>) -> f32 {
+        let shape = art.map_or(0.0, |a| a.width() as f32 / a.height() as f32);
+        (shape.min(16.0 / 9.0) * TUBE.1 - TUBE.0).max(0.0)
     }
 
-    // The ruled row.
-    let rw = full_w;
-    d.canvas.fill(Rect::new(m, row_top, rw as u32, 6), INK);
-    if !row.is_empty() {
-        let n = row.len() as i32;
-        let cw = rw / n;
-        for (i, (what, val)) in row.iter().enumerate() {
-            let x = m + i as i32 * cw + if i > 0 { 28 } else { 0 };
-            let w = cw - if i > 0 { 28 } else { 0 } - 12;
-            if i > 0 {
-                d.canvas.fill(
-                    Rect::new(
-                        m + i as i32 * cw,
-                        row_top + 20,
-                        2,
-                        if d.portrait { 200 } else { 150 },
-                    ),
-                    INK,
-                );
+    fn p(&self, x: f32, y: f32) -> (f32, f32) {
+        let (a, b) = STRAIGHT;
+        let x = if x >= b || (y < AERIAL && x > a) {
+            x + self.extra
+        } else if x > a {
+            a + (x - a) * (b - a + self.extra) / (b - a)
+        } else {
+            x
+        };
+        self.pl.p(x, y)
+    }
+}
+
+/// Fill the rings of a layer. Pixel centres decide.
+fn fill_rings(rings: &[Vec<(f32, f32)>], set: Set, mut paint: impl FnMut(i32, i32)) {
+    let rings: Vec<Vec<(f32, f32)>> = rings
+        .iter()
+        .map(|r| r.iter().map(|q| set.p(q.0, q.1)).collect())
+        .collect();
+    let ys = rings.iter().flatten().map(|q| q.1);
+    let y0 = ys.clone().fold(f32::MAX, f32::min).floor() as i32;
+    let y1 = ys.fold(f32::MIN, f32::max).ceil() as i32;
+    let mut xs: Vec<f32> = Vec::new();
+    for y in y0..=y1 {
+        let yc = y as f32 + 0.5;
+        xs.clear();
+        for r in &rings {
+            for i in 0..r.len() {
+                let (a, b) = (r[i], r[(i + 1) % r.len()]);
+                if (a.1 <= yc) != (b.1 <= yc) {
+                    xs.push(a.0 + (yc - a.1) * (b.0 - a.0) / (b.1 - a.1));
+                }
             }
-            d.line(l, what, x, w, (row_top + 70) as f32, Align::Left, INK);
-            let (vs, vt) = fit_line(
-                display(if d.portrait { 120.0 } else { 88.0 }),
-                val,
-                w as f32,
-                40.0,
+        }
+        xs.sort_by(f32::total_cmp);
+        for pair in xs.chunks_exact(2) {
+            let (xa, xb) = (
+                (pair[0] - 0.5).ceil() as i32,
+                (pair[1] - 0.5).floor() as i32,
             );
-            d.line(
-                vs,
-                &vt,
-                x,
-                w,
-                (row_top + if d.portrait { 200 } else { 150 }) as f32,
-                Align::Left,
-                INK,
-            );
+            for x in xa..=xb {
+                paint(x, y);
+            }
         }
     }
-    let end = if d.portrait { d.h() - 50 } else { 1150 };
-    d.canvas.fill(Rect::new(m, end, rw as u32, 10), INK);
+}
+
+/// The portable television, with the poster on its screen. The stripe on
+/// its side is the floor in the shine of the case, so it has the ink of
+/// the floor.
+fn television(d: &mut Draw, v: &Video, set: Set, floor: Colour) {
+    for (part, rings) in traced(TV) {
+        if part == Part::Screen {
+            // The picture, in the shape of the tube.
+            let pts = rings.iter().flatten().map(|q| set.p(q.0, q.1));
+            let x0 = pts.clone().map(|q| q.0).fold(f32::MAX, f32::min).floor() as i32;
+            let x1 = pts.clone().map(|q| q.0).fold(f32::MIN, f32::max).ceil() as i32;
+            let y0 = pts.clone().map(|q| q.1).fold(f32::MAX, f32::min).floor() as i32;
+            let y1 = pts.map(|q| q.1).fold(f32::MIN, f32::max).ceil() as i32;
+            let (w, h) = ((x1 - x0).max(1) as u32, (y1 - y0).max(1) as u32);
+            let mut f = flat(d, w, h);
+            f.art_or_title(v.art.as_ref(), Rect::new(0, 0, w, h), PAPER, &headline(v));
+            fill_rings(&rings, set, |x, y| {
+                if let Some(c) = f.canvas.get(x - x0, y - y0).and_then(Colour::from_code) {
+                    d.canvas.set(x, y, c);
+                }
+            });
+            continue;
+        }
+        fill_rings(&rings, set, |x, y| {
+            let c = match part {
+                Part::White => PAPER,
+                Part::Blue => Colour::Blue,
+                Part::Red => floor,
+                // The side of the set, in shade: dark blue.
+                Part::Navy if (x + y) % 2 == 0 => Colour::Blue,
+                _ => INK,
+            };
+            d.canvas.set(x, y, c);
+        });
+    }
+}
+
+/// A title in tall capitals that fills `hmax`: the capitals become taller,
+/// to a limit. Returns the bottom.
+fn tall_title(d: &mut Draw, text: &str, x: i32, w: i32, top: i32, hmax: f32, lines: usize) -> i32 {
+    let tf = fit_box(
+        display(260.0),
+        &caps(text),
+        w as f32,
+        hmax / TALL,
+        lines,
+        0.9,
+        56.0,
+    );
+    let n = tf.lines.len() as f32;
+    let natural = tf.style.cap_height().ceil();
+    let stretch = (hmax / (natural * (n + 0.21 * (n - 1.0)))).clamp(TALL, 2.3);
+    let gap = (natural * stretch * 0.21) as i32;
+    d.tall_block(&tf, x, w, top, stretch, gap, Align::Left, INK)
+}
+
+/// A box with a black outline and a hard shadow, with one line of tall
+/// capitals in it. Returns its box.
+fn shadow_box(d: &mut Draw, text: &str, x: i32, y: i32, h: i32, max_w: i32, fill: Colour) -> Rect {
+    let cap = h as f32 * 0.5;
+    let (st, t) = fit_line(
+        with_cap(Font::Display, cap / 1.4),
+        text,
+        (max_w - 44) as f32,
+        20.0,
+    );
+    let w = shape(st, &t).width as i32 + 44;
+    let b = Rect::new(x, y, w as u32, h as u32);
+    d.canvas.fill(b.offset(7, 7), INK);
+    d.canvas.fill(b, INK);
+    d.canvas.fill(b.grow(-5), fill);
+    let ink = if fill == Colour::Yellow { INK } else { PAPER };
+    let f = Fitted {
+        style: st,
+        lines: vec![t],
+    };
+    let tall = (st.cap_height().ceil() * 1.4) as i32;
+    d.tall_block(
+        &f,
+        x + 22,
+        w - 44,
+        y + (h - tall) / 2,
+        1.4,
+        0,
+        Align::Left,
+        ink,
+    );
+    b
+}
+
+/// A portable television in a room, with the poster on its screen. The
+/// show or the film is very large beside it. A yellow box shows the series
+/// and the episode.
+fn tube(d: &mut Draw, v: &Video) {
+    let (w, h) = (d.w(), d.h());
+    let portrait = d.portrait;
+    // A wide picture has a wide set, and the set is a little smaller.
+    let extra = Set::extra_for(v.art.as_ref());
+    let wide = extra / (16.0 / 9.0 * TUBE.1 - TUBE.0);
+    let (k, left, floor) = if portrait {
+        let k = 1.75 - 0.2 * wide;
+        (k, 600.0 - k * (515.0 + extra) / 2.0, 1013.0)
+    } else {
+        (1.44 - 0.14 * wide, 65.0, 861.0)
+    };
+    let pl = Place {
+        k,
+        ox: left - 90.0 * k,
+        oy: floor - 628.0 * k,
+    };
+    let set = Set { pl, extra };
+    d.canvas.fill(Rect::new(0, 0, w as u32, h as u32), PAPER);
+    let floor_y = pl.p(0.0, 628.0).1 as i32;
+    let floor_end = if portrait { 1150 } else { h };
+    d.canvas.fill(
+        Rect::new(0, floor_y, w as u32, (floor_end - floor_y) as u32),
+        Colour::Red,
+    );
+    d.canvas.fill(Rect::new(0, floor_y - 2, w as u32, 4), INK);
+    if portrait {
+        d.canvas.fill(Rect::new(0, floor_end - 2, w as u32, 4), INK);
+    }
+    television(d, v, set, Colour::Red);
+
+    // The state and the service, on two chips at the top right.
+    let ts = Style::new(Font::Bold, 28.0).tracked(0.18);
+    let (ss, st) = fit_line(ts, &caps(&v.service), 380.0, 28.0);
+    let sw = (shape(ss, &st).width - ss.px * ss.tracking) as i32 + 40;
+    let state = state(v, "NOW WATCHING");
+    let nw = (shape(ts, state).width - ts.px * ts.tracking) as i32 + 40;
+    let (cy, ch) = (if portrait { 40 } else { 46 }, 56);
+    let right = w - 40;
+    let service = Rect::new(right - sw, cy, sw as u32, ch as u32);
+    d.canvas.fill(service, INK);
+    let base = cy as f32 + (ch as f32 + ts.cap_height()) / 2.0;
+    shape(ss, &st).draw(&mut d.canvas, service.x as f32 + 20.0, base, PAPER);
+    let now = Rect::new(service.x - nw, cy, nw as u32 + 4, ch as u32);
+    d.canvas.fill(now, PAPER);
+    d.canvas.outline(now, 4, INK);
+    shape(ts, state).draw(&mut d.canvas, now.x as f32 + 20.0, base, INK);
+
+    // The title, the box with the series and the episode, and the facts.
+    let (x, cw, top, hmax, lines) = if portrait {
+        (60, w - 120, 1190, 180.0, 2)
+    } else {
+        let x = set.p(635.0, 310.0).0 as i32;
+        let cw = w - 60 - x;
+        let lines = if extra > 60.0 { 3 } else { 2 };
+        // An episode in a narrow column has two rows under its box, thus
+        // the text starts higher and the title has less height.
+        if cw < 700 && episode_title(v).is_some() {
+            (x, cw, 370, 209.0, lines)
+        } else {
+            (x, cw, 404, 209.0 + 60.0 * (lines - 2) as f32, lines)
+        }
+    };
+    let stacked = !portrait && cw < 700;
+    let tb = tall_title(d, &headline(v), x, cw, top, hmax, lines);
+    let mut y = tb + 30;
+    let boxed = match (clean(&v.season), clean(&v.episode)) {
+        (Some(s), Some(e)) => Some(format!("SERIES {s} · EPISODE {e}")),
+        (None, Some(e)) => Some(format!("EPISODE {e}")),
+        (Some(s), None) => Some(format!("SERIES {s}")),
+        _ => None,
+    };
+    if let Some(text) = boxed {
+        let b = shadow_box(d, &text, x - 6, y, 80, cw, Colour::Yellow);
+        y = b.bottom() + if stacked { 30 } else { 46 };
+    } else {
+        y += 10;
+    }
+    // One row: the episode title at the left, then the year, the runtime
+    // and the rating.
+    let row_h = 56;
+    let facts: Vec<String> = [clean(&v.year), runtime(v)].into_iter().flatten().collect();
+    let facts = facts.join(" · ");
+    let rating = clean(&v.rating).map(|r| caps(&r));
+    let fs = with_cap(Font::Display, 44.0 / 1.4);
+    let line = |d: &mut Draw, st: Style, t: &str, x: i32, y: i32, w: i32| {
+        let f = Fitted {
+            style: st,
+            lines: vec![t.to_string()],
+        };
+        let tall = (st.cap_height().ceil() * 1.4) as i32;
+        d.tall_block(&f, x, w, y + (row_h - tall) / 2, 1.4, 0, Align::Left, INK);
+    };
+    let facts_w = if facts.is_empty() {
+        0
+    } else {
+        shape(fs, &facts).width as i32
+    };
+    let rating_w = rating.as_ref().map_or(0, |r| {
+        shape(with_cap(Font::Bold, 26.0), r).width as i32 + 28
+    });
+    let tail = facts_w + rating_w + if facts_w > 0 && rating_w > 0 { 18 } else { 0 };
+    let mut fx = x;
+    if let Some(t) = episode_title(v) {
+        // In a narrow column, the episode title has its own row.
+        let room = if stacked {
+            cw
+        } else {
+            (cw - tail - 44).max(160)
+        };
+        let (st, t) = fit_line(fs, &caps(&t), room as f32, 22.0);
+        line(d, st, &t, x, y, room);
+        if stacked {
+            y += row_h + 6;
+        } else {
+            fx = x + shape(st, &t).width as i32 + 44;
+        }
+    }
+    if facts_w > 0 {
+        line(d, fs, &facts, fx, y, facts_w + 4);
+        fx += facts_w + 18;
+    }
+    if let Some(r) = &rating {
+        let st = with_cap(Font::Bold, 26.0);
+        let b = Rect::new(fx, y, rating_w as u32, row_h as u32);
+        d.canvas.fill(b.offset(5, 5), INK);
+        d.canvas.fill(b, Colour::Red);
+        d.line(
+            st,
+            r,
+            b.x,
+            b.w as i32,
+            y as f32 + (row_h as f32 + st.cap_height()) / 2.0,
+            Align::Centre,
+            PAPER,
+        );
+    }
 }
 
 // ----------------------------------------------------------------- One-sheet
@@ -558,21 +732,7 @@ fn one_sheet(d: &mut Draw, v: &Video) {
             803,
         )
     };
-    let tf = fit_box(
-        display(260.0),
-        &caps(&headline(v)),
-        cw as f32,
-        hmax / TALL,
-        lines,
-        0.9,
-        56.0,
-    );
-    // The lines fill the height: the capitals become taller, to a limit.
-    let n = tf.lines.len() as f32;
-    let natural = tf.style.cap_height().ceil();
-    let stretch = (hmax / (natural * (n + 0.21 * (n - 1.0)))).clamp(TALL, 2.3);
-    let gap = (natural * stretch * 0.21) as i32;
-    let tb = d.tall_block(&tf, x, cw, top, stretch, gap, Align::Left, INK);
+    let tb = tall_title(d, &headline(v), x, cw, top, hmax, lines);
     episode_lines(d, v, x, cw, tb as f32 + 34.0, INK);
     let facts: Vec<String> = [clean(&v.year), runtime(v)].into_iter().flatten().collect();
     let rating = clean(&v.rating).map(|r| caps(&r));
@@ -1502,7 +1662,7 @@ mod tests {
         for kind in [Kind::Film, Kind::Episode] {
             v.kind = kind;
             v.runtime_min = None;
-            for layout in [Layout::Pick, Layout::OneSheet, Layout::Rental] {
+            for layout in [Layout::Tube, Layout::OneSheet, Layout::Rental] {
                 for o in [Orientation::Landscape, Orientation::Portrait] {
                     render(&v, layout, &p, o, ArtTone::default());
                 }

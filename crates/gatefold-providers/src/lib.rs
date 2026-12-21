@@ -119,6 +119,10 @@ pub struct MediaItem {
     /// Where to get the art. Only the provider can read it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub art: Option<ArtRef>,
+    /// A wide picture of a film or a TV episode: the frame of the episode
+    /// or the backdrop. Only the provider can read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wide: Option<ArtRef>,
 }
 
 /// The credits of an audiobook, a podcast episode, a film or a TV episode, where the service

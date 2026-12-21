@@ -25,6 +25,13 @@ poster in a cinema lightbox now. The lightbox has a row of yellow bulbs
 and a plate that reads NOW SHOWING or PAUSED. The title and the details
 are in black on a white panel beside it.
 
+Pick of the day, the default film and TV layout, has a new drawing and a
+new name: Tube. It shows a portable television. Its screen shows a frame of the episode or the backdrop
+of the film, and the television becomes wider to fit that picture.
+Jellyfin and Plex give the picture. If there is none, the screen shows
+the middle of the poster. The title is very large beside the television,
+with the series and the episode in a yellow box.
+
 ### For developers
 
 #### Added
@@ -52,6 +59,18 @@ are in black on a white panel beside it.
 - `lightbox()` in `video.rs`: the poster case of Lobby one-sheet, as
   flat faces on corners traced from the mockup.
 - The mockup `film-lobby-lightbox.png`.
+- `television()` in `video.rs`: the television of Tube. It
+  fills the closed lines in `crates/gatefold-render/art/tv.bin`.
+  `Set` makes the straight part of the cabinet longer for a wide
+  picture.
+- `scripts/trace-art.py`: traces the television from the mockup
+  `tv-tube-television.png` and writes `tv.bin`. It needs numpy,
+  ImageMagick and potrace. The build does not run it.
+- `MediaItem::wide`: a wide picture of a film or an episode. Jellyfin
+  gives the frame of the episode, or a backdrop. Plex gives `thumb` of
+  the episode, or `art`.
+- `Accounts::wide_art_for()` and `scene::wants_wide()`: Tube
+  gets the wide picture. If there is none, it gets the poster.
 
 #### Changed
 
@@ -66,10 +85,15 @@ are in black on a white panel beside it.
   bottom is gone too.
 - `one_sheet()` in `video.rs` is new. `rating_box()` draws an outline
   and does not show the word RATED.
+- `tube()` in `video.rs` replaces `pick()`. `VideoLayout::Pick` is
+  `VideoLayout::Tube`, and the value in the settings is `tube`. The old
+  value `pick` still loads. The TV-guide page is gone, and
+  `poster_rect()` and `label()` with it. `tall_title()` is the title
+  code of `one_sheet()`, as a function for the two layouts.
 - `tag()` in `broadcast.rs` is `pub(crate)`.
-- The cards for Off the shelf, Centre Label, Rental tape and Lobby
-  one-sheet in `web/src/settings.ts`.
-- `docs/usage/now-playing.md` and two images, `docs/usage/services.md` and
+- The cards for Off the shelf, Centre Label, Rental tape, Lobby
+  one-sheet and Tube in `web/src/settings.ts`.
+- `docs/usage/now-playing.md` and three images, `docs/usage/services.md` and
   `docs/planning/new-themes.md`.
 
 #### Checks
@@ -91,12 +115,20 @@ Desktop:
   pause, no poster, and a yellow poster.
 - Lobby one-sheet: renders in both orientations, compared with the
   mockup. The cases are the same as for Rental tape.
+- Tube: renders in both orientations, compared with the
+  mockup part by part.
+  - The cases with a wide picture: a film, an episode, and a long title
+    with a pause.
+  - The other cases: a long title with a pause on a red poster, no
+    picture, and a yellow poster.
+  - A new test checks the wide picture of Jellyfin.
 
 Not done:
 
 - No check on the Pi or on the panel.
 - No check with a real Audiobookshelf or Jellyfin server. The request
   for the random list has no check on a server.
+- No check of the wide picture with a real Jellyfin or Plex server.
 - No impeccable finish review.
 
 ## 1.4.0

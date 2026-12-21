@@ -205,6 +205,40 @@ The owner selected a new drawing for the video layout `one-sheet` on
 - In portrait, the lightbox is at the top and the white panel is below
   the floor.
 
+## Tube, the new Pick of the day
+
+The owner selected a new drawing for the video layout `pick` on
+2026-12-21, and gave it the name Tube. The value in the settings is
+`tube`. The old value `pick` still loads. It is in version 1.5.0. The mockup is
+`tv-tube-television.png`. The code is `tube()` and `television()` in
+`crates/gatefold-render/src/video.rs`.
+
+- The television is not drawn by hand. `scripts/trace-art.py` traces the
+  mockup and writes `crates/gatefold-render/art/tv.bin`. The file has
+  the closed lines of each colour of the television.
+- `television()` fills the white, blue, dark blue and red areas on a
+  black shape of the full television. Thus each black line is the same
+  as the line in the mockup, and the lines join where the lines of the
+  mockup join.
+- The mockup has two blues. The panel has one. The front is blue. The
+  side is blue and black in a fine pattern.
+- The red stripe on the side is the floor in the shine of the case. It
+  has the ink of the floor.
+- The screen shows a wide picture if the service has one: the frame of
+  an episode, or the backdrop of a film. Jellyfin and Plex give it.
+- The television becomes wider to fit a wide picture, to a maximum of
+  16 : 9. Only the straight part of the cabinet becomes longer. The
+  corners, the dials, the feet and the aerial keep their shape.
+- With no wide picture, the television is the same as the mockup and
+  the screen shows the middle of the poster.
+- A series view shows the poster, because a frame is from one episode.
+- The words PICK OF THE DAY are not in the yellow box. The owner removed
+  them.
+- The mockup has a thin frame line around the picture. The layout does
+  not have it.
+- In portrait, the television is at the top and the text is below the
+  floor.
+
 ## The podcast layouts
 
 The owner selected these two from six mockups on 2026-12-20.

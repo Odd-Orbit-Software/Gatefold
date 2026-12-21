@@ -938,6 +938,24 @@ impl Accounts {
         }
     }
 
+    /// The wide picture of a film or an episode. If the item has none, or
+    /// the server does not give it, the result is the poster.
+    pub async fn wide_art_for(&self, id: &str, item: &MediaItem) -> Result<Option<Arc<Vec<u8>>>> {
+        if let Some(wide) = &item.wide {
+            let as_wide = MediaItem {
+                id: format!("{}\u{1f}wide", item.id),
+                art: Some(wide.clone()),
+                ..item.clone()
+            };
+            match self.art_for(id, &as_wide).await {
+                Ok(Some(bytes)) => return Ok(Some(bytes)),
+                Ok(None) => {}
+                Err(e) => tracing::warn!("cannot get the wide picture: {e:#}"),
+            }
+        }
+        self.art_for(id, item).await
+    }
+
     /// The art of an item of this account (the current item or a queued
     /// item). Gatefold keeps the art of the last few items.
     pub async fn art_for(&self, id: &str, item: &MediaItem) -> Result<Option<Arc<Vec<u8>>>> {

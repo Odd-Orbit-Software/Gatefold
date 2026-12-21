@@ -394,6 +394,7 @@ fn now_playing(s: &Value, now: i64) -> Playback {
                 .and_then(Value::as_str)
                 .filter(|p| !p.is_empty())
                 .map(|_| ArtRef(item_id)),
+            wide: None,
         },
         progress_ms,
         paused,

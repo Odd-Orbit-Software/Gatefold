@@ -441,7 +441,8 @@ pub enum PodcastLayout {
 #[serde(rename_all = "kebab-case")]
 pub enum VideoLayout {
     #[default]
-    Pick,
+    #[serde(alias = "pick")]
+    Tube,
     OneSheet,
     Rental,
 }
@@ -484,7 +485,7 @@ impl Settings {
             K::Movie | K::TvEpisode => {
                 np.video = after(
                     &[
-                        VideoLayout::Pick,
+                        VideoLayout::Tube,
                         VideoLayout::OneSheet,
                         VideoLayout::Rental,
                     ],
@@ -893,6 +894,15 @@ mod tests {
         assert_eq!(s.layout, Layout::TourBill);
         s.next_layout(K::TvEpisode);
         assert_eq!(s.now_playing.video, VideoLayout::OneSheet);
+        // The old name of Tube still loads.
+        assert_eq!(
+            serde_json::from_str::<VideoLayout>("\"pick\"").unwrap(),
+            VideoLayout::Tube
+        );
+        assert_eq!(
+            serde_json::to_string(&VideoLayout::Tube).unwrap(),
+            "\"tube\""
+        );
         s.next_layout(K::Audiobook);
         s.next_layout(K::Audiobook);
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Library);

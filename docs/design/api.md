@@ -182,7 +182,7 @@ Read [Updates from the web UI](updates.md) for the install steps.
 | `now_playing.podcast` | `ticket`, `listing`, `on-air`, `archive-tape`: the layout for podcast episodes | `ticket` |
 | `now_playing.album_mode` | `true`, `false`: show the album, not each track, while an album plays | `false` |
 | `now_playing.series_mode` | `true`, `false`: show the series and the season, not each TV episode | `false` |
-| `now_playing.video` | `pick`, `one-sheet`, `rental`: the layout for films and TV episodes | `pick` |
+| `now_playing.video` | `tube`, `one-sheet`, `rental`: the layout for films and TV episodes. The old value `pick` is the same as `tube` | `tube` |
 | `buttons.a` to `buttons.d` | `none`, `play_pause`, `next`, `previous`, `show_photos`, `next_layout`, `refresh`, `quiet_start`, `quiet_stop`, `orientation`, `show_address` | `none` |
 | `quiet.enabled` | `true`, `false`: use quiet hours | `false` |
 | `quiet.start` | A time as `HH:MM`, 24-hour | `23:00` |
