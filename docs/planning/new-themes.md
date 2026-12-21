@@ -107,6 +107,138 @@ The code is in `crates/gatefold-render/src/book.rs`.
   on a red ground. A label at the bottom right has the state and the
   service.
 
+## Off the shelf, drawn again
+
+The owner selected a new drawing for the layout `shelf` on 2026-12-20. It
+is in version 1.5.0. The mockup is `audiobook-off-the-shelf.png`. The
+code is `shelf()` in `crates/gatefold-render/src/spoken.rs`.
+
+- The ground is the main ink of the cover. It is blue if the cover has
+  no main ink.
+- The words OFF THE SHELF are behind the row. `tall_line()` makes the
+  capitals taller, because the headline font is wider than the letters
+  of the mockup.
+- The row has six spines in landscape and four in portrait. Each spine
+  shows the title and the family name of the author of a different book
+  from the same library. A long title has two lines.
+- The providers give the list: `Client::shelf()` in
+  `crates/gatefold-providers`. Audiobookshelf and Jellyfin have it. The
+  account task reads the list one time for each book. A spine without a
+  book has bands only.
+- The book that plays is in front of the row and the board. It has the
+  title, the cover at its shape, WRITTEN BY, READ BY and the series.
+
+## Centre Label, drawn again
+
+The owner selected a new drawing for the layout `centre-label` on
+2026-12-20. It is in version 1.5.0. The mockup is
+`music-record-and-sleeve.png`. The code is `centre_label()` and `vinyl()`
+in `crates/gatefold-render/src/nowplaying.rs`.
+
+- The ground is the main ink of the cover, or yellow. The label of the
+  record is the second ink of the cover, or red.
+- The record has a plain rim, fine grooves, two gaps between tracks and
+  a plain band of dead wax around the label. A white wedge is the shine.
+  In the wedge, only each third groove shows.
+- The text on the label stays on the label. Each line has the width of
+  the label at its height.
+- The title is at the right, in capitals that `tall_block()` makes
+  taller. A long title has a maximum of six lines.
+- Two rules go behind the record. The artist is under the first rule and
+  the next track is under the second rule. The rules stay if there is no
+  text.
+- In portrait, the record comes out to the right, and the text is below.
+
+## Rental tape, drawn again
+
+The owner selected a new drawing for the video layout `rental` on
+2026-12-20. It is in version 1.5.0. The mockup is `film-rental-tape.png`.
+The code is `rental()`, `case()` and `tape()` in
+`crates/gatefold-render/src/video.rs`.
+
+- The sleeve and the tape are solid objects in perspective. Each face is
+  a flat drawing on four corners. The corners are traced from the mockup.
+- The sleeve stands at the left. Its front is the poster on a white
+  card, with the VHS mark, HI-FI STEREO and a round BE KIND REWIND
+  sticker. Its spine has a yellow price sticker, the title and the thumb
+  notch. Its top is black.
+- The tape lies in front of the sleeve. Its top has a pattern of white
+  dots, a white line around it, two windows and a paper label.
+  - The left window shows the full reel. The side of the pack has a half
+    tone, which gives the pack depth.
+  - The right window shows the reel that is almost empty.
+  - The long side has a label with the title. The end has the step of
+    the hinge and the line of the door.
+- The dot patterns are made in panel pixels after the face is turned.
+  Thus the patterns stay even.
+- The title is at the top right, in capitals that `tall_block()` makes
+  taller. The service is on a tag at the top left. The state is on a
+  sticker at the bottom right.
+- The text is white on a blue, green or red ground. The mockup has black
+  text on blue, but black on blue is not clear on the panel.
+- In portrait, the same group is smaller and at the bottom. The title is
+  above it.
+
+## Lobby one-sheet, drawn again
+
+The owner selected a new drawing for the video layout `one-sheet` on
+2026-12-21. It is in version 1.5.0. The mockup is
+`film-lobby-lightbox.png`. The code is `one_sheet()` and `lightbox()` in
+`crates/gatefold-render/src/video.rs`.
+
+- The lightbox is a solid object in perspective. Its corners are traced
+  from the mockup. It has a black side, a dark grey top and a dark grey
+  front with a row of yellow bulbs: nine across and twelve down.
+- The poster is in a white mount in the front. A black edge at the right
+  and at the bottom of the mount gives it depth.
+- A plate under the lightbox shows the state on a black label.
+- The wall is the main ink of the poster, or blue. The floor is red. If
+  the wall is red, the floor is blue.
+- The text is black on a white panel, thus it is clear on each wall
+  colour. The title has a maximum of three lines. The capitals become
+  taller to fill the height.
+- The year and the runtime are on one line. The rating is in a box with
+  a black outline.
+- The service is on a black chip in the top right corner.
+- The mockup has a frame of a device and the labels "SERVICE:" and
+  "STATE:". The layout does not have them.
+- In portrait, the lightbox is at the top and the white panel is below
+  the floor.
+
+## Tube, the new Pick of the day
+
+The owner selected a new drawing for the video layout `pick` on
+2026-12-21, and gave it the name Tube. The value in the settings is
+`tube`. The old value `pick` still loads. It is in version 1.5.0. The mockup is
+`tv-tube-television.png`. The code is `tube()` and `television()` in
+`crates/gatefold-render/src/video.rs`.
+
+- The television is not drawn by hand. `scripts/trace-art.py` traces the
+  mockup and writes `crates/gatefold-render/art/tv.bin`. The file has
+  the closed lines of each colour of the television.
+- `television()` fills the white, blue, dark blue and red areas on a
+  black shape of the full television. Thus each black line is the same
+  as the line in the mockup, and the lines join where the lines of the
+  mockup join.
+- The mockup has two blues. The panel has one. The front is blue. The
+  side is blue and black in a fine pattern.
+- The red stripe on the side is the floor in the shine of the case. It
+  has the ink of the floor.
+- The screen shows a wide picture if the service has one: the frame of
+  an episode, or the backdrop of a film. Jellyfin and Plex give it.
+- The television becomes wider to fit a wide picture, to a maximum of
+  16 : 9. Only the straight part of the cabinet becomes longer. The
+  corners, the dials, the feet and the aerial keep their shape.
+- With no wide picture, the television is the same as the mockup and
+  the screen shows the middle of the poster.
+- A series view shows the poster, because a frame is from one episode.
+- The words PICK OF THE DAY are not in the yellow box. The owner removed
+  them.
+- The mockup has a thin frame line around the picture. The layout does
+  not have it.
+- In portrait, the television is at the top and the text is below the
+  floor.
+
 ## The podcast layouts
 
 The owner selected these two from six mockups on 2026-12-20.

@@ -116,6 +116,41 @@ impl Client {
         }
     }
 
+    /// Other audiobooks of this user, in random order.
+    pub async fn shelf(&mut self, item: &MediaItem) -> Result<Vec<crate::ShelfBook>> {
+        let limit = (crate::SHELF + 1).to_string();
+        let res = self
+            .get(&format!("/Users/{}/Items", self.settings.user_id))
+            .query(&[
+                ("IncludeItemTypes", "AudioBook"),
+                ("Recursive", "true"),
+                ("SortBy", "Random"),
+                ("Limit", limit.as_str()),
+            ])
+            .send()
+            .await?;
+        check_status(&res, SERVICE)?;
+        let list = res.json::<Value>().await?;
+        Ok(list
+            .get("Items")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|b| s(b, "Id").as_deref() != Some(item.id.as_str()))
+            .filter_map(|b| {
+                Some(crate::ShelfBook {
+                    title: s(b, "Name")?,
+                    author: s(b, "AlbumArtist").or_else(|| {
+                        b.pointer("/Artists/0")
+                            .and_then(Value::as_str)
+                            .map(str::to_string)
+                    }),
+                })
+            })
+            .take(crate::SHELF)
+            .collect())
+    }
+
     pub async fn up_next(&mut self) -> Result<Vec<MediaItem>> {
         let Playback::Playing { item, .. } = self.poll().await? else {
             return Ok(Vec::new());
@@ -178,6 +213,28 @@ fn art(i: &Value) -> Option<ArtRef> {
             _ => own.then(|| path(&id)),
         },
         _ => own.then(|| path(&id)),
+    }
+}
+
+/// A wide picture: the frame of an episode, or the backdrop of a film. An
+/// episode with no frame has the backdrop of its series.
+fn wide(i: &Value) -> Option<ArtRef> {
+    let id = s(i, "Id")?;
+    let has = |k: &str| {
+        i.get(k)
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty())
+    };
+    let backdrop = |id: &str| ArtRef(format!("/Items/{id}/Images/Backdrop"));
+    match s(i, "Type").as_deref() {
+        Some("Episode") if i.pointer("/ImageTags/Primary").is_some() => {
+            Some(ArtRef(format!("/Items/{id}/Images/Primary")))
+        }
+        Some("Episode") | Some("Movie") if has("BackdropImageTags") => Some(backdrop(&id)),
+        Some("Episode") if has("ParentBackdropImageTags") => {
+            s(i, "ParentBackdropItemId").map(|p| backdrop(&p))
+        }
+        _ => None,
     }
 }
 
@@ -246,6 +303,7 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
             Default::default()
         },
         art: art(i),
+        wide: wide(i),
     })
 }
 
@@ -500,6 +558,23 @@ mod tests {
         assert_eq!(item.subtitle.as_deref(), Some("Show"));
         assert_eq!(item.context.as_deref(), Some("S1 · E2"));
         assert_eq!(item.art, Some(ArtRef("/Items/ser/Images/Primary".into())));
+        // The item has no frame and no backdrop of its own.
+        assert_eq!(item.wide, None);
+        let with = |extra: Value| {
+            let mut v = json!({"Id": "ep", "Type": "Episode", "Name": "E", "SeriesId": "ser"});
+            v.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            media_item(&v).unwrap().wide
+        };
+        assert_eq!(
+            with(json!({"ImageTags": {"Primary": "t"}})),
+            Some(ArtRef("/Items/ep/Images/Primary".into()))
+        );
+        assert_eq!(
+            with(json!({"ParentBackdropItemId": "ser", "ParentBackdropImageTags": ["b"]})),
+            Some(ArtRef("/Items/ser/Images/Backdrop".into()))
+        );
         assert_eq!(item.duration_ms, Some(3_000_000));
         assert_eq!(item.credits.season.as_deref(), Some("1"));
         assert_eq!(item.credits.episode.as_deref(), Some("2"));

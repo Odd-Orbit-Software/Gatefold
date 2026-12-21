@@ -166,6 +166,7 @@ fn item(e: &Value) -> Option<MediaItem> {
             ..Default::default()
         },
         art: s("coverArt").map(ArtRef),
+        wide: None,
     })
 }
 

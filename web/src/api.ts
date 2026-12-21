@@ -179,7 +179,7 @@ export interface Settings {
   refresh: { photos: Speed; now_playing: Speed; spoken: Speed; video: Speed };
   layout: Layout;
   dither: DitherMode;
-  now_playing: { anticipate: boolean; audiobook: AudiobookLayout; podcast: PodcastLayout; video: VideoLayout; album_mode: boolean; series_mode: boolean };
+  now_playing: { anticipate: boolean; audiobook: AudiobookLayout; podcast: PodcastLayout; video: VideoLayout; tv: VideoLayout; album_mode: boolean; series_mode: boolean };
   quiet: { enabled: boolean; start: string; end: string; now_playing: boolean; time_zone: string };
   buttons: Record<ButtonLetter, ButtonAction>;
 }
@@ -187,9 +187,9 @@ export interface Settings {
 export type ButtonLetter = 'a' | 'b' | 'c' | 'd';
 export type ButtonAction = 'none' | 'play_pause' | 'next' | 'previous' | 'refresh' | 'quiet_start' | 'quiet_stop' | 'show_photos' | 'next_layout' | 'orientation' | 'show_address';
 
-export type AudiobookLayout = 'listing' | 'shelf' | 'library' | 'paperback' | 'open-book';
-export type PodcastLayout = 'ticket' | 'listing' | 'on-air' | 'archive-tape';
-export type VideoLayout = 'pick' | 'one-sheet' | 'rental';
+export type AudiobookLayout = 'listing' | 'shelf' | 'library' | 'paperback' | 'open-book' | 'standard' | 'riso-print';
+export type PodcastLayout = 'ticket' | 'listing' | 'on-air' | 'archive-tape' | 'standard' | 'riso-print';
+export type VideoLayout = 'tube' | 'one-sheet' | 'rental' | 'standard' | 'riso-print';
 
 export class ApiError extends Error {
   constructor(

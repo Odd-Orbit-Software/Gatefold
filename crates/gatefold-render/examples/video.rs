@@ -68,7 +68,7 @@ fn main() {
     };
     for (v, vslug) in [(&film, "film"), (&episode, "tv")] {
         for (layout, slug) in [
-            (Layout::Pick, "pick"),
+            (Layout::Tube, "tube"),
             (Layout::OneSheet, "one-sheet"),
             (Layout::Rental, "rental"),
         ] {

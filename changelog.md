@@ -1,5 +1,163 @@
 # Changelog
 
+## 1.5.0
+
+Off the shelf, the audiobook layout, has a new drawing. The book that
+plays is in front of a shelf of other books from your library, and each
+spine shows a title and its author. The words OFF THE SHELF are behind
+the books. The ground has the main colour of the cover. Audiobookshelf
+and Jellyfin give the other titles. For a different service, the spines
+show bands only.
+
+Centre Label, the music layout with the record, also has a new drawing.
+The record is half out of its sleeve, with grooves, a shine and a plain
+band around the label. The title is very large beside it. The artist and
+the next track are under two rules.
+
+Rental tape, the film and TV layout with the VHS tape, also has a new
+drawing. The sleeve and the tape are solid objects now. The sleeve
+stands at the left, with the poster on its front and the title on its
+spine. The tape lies in front of it. The service is on a tag at the top,
+and NOW WATCHING or PAUSED is on a sticker at the bottom.
+
+Lobby one-sheet, the other film and TV layout with the poster, shows the
+poster in a cinema lightbox now. The lightbox has a row of yellow bulbs
+and a plate that reads NOW SHOWING or PAUSED. The title and the details
+are in black on a white panel beside it.
+
+Pick of the day, the default film and TV layout, has a new drawing and a
+new name: Tube. It shows a portable television. Its screen shows a frame of the episode or the backdrop
+of the film, and the television becomes wider to fit that picture.
+Jellyfin and Plex give the picture. If there is none, the screen shows
+the middle of the poster. The title is very large beside the television,
+with the series and the episode in a yellow box.
+
+Films and TV episodes each have their own layout now. Select the two
+layouts in Settings, in Film and TV layout. After the update, the two
+have the layout that you had before.
+
+Riso Print and Standard, two music layouts, are also layouts for films,
+TV episodes, audiobooks and podcasts now. They are flat, for an owner
+who does not want an object in perspective. A poster or a book cover
+keeps its shape in them.
+
+### For developers
+
+#### Added
+
+- `Client::shelf()` and `ShelfBook` in `crates/gatefold-providers`: at
+  most eight other books from the library of the book, in random order.
+  - Audiobookshelf: `GET /api/libraries/:id/items` with `sort=random`.
+    The client keeps the library of the last session.
+  - Jellyfin: `GET /Users/:id/Items` with `SortBy=Random`.
+- `Live::shelf` and `NowPlaying::shelf` in `accounts.rs`. The account
+  task reads the list when the book changes. The API does not show it.
+- `Spoken::shelf` and `Neighbour` in `spoken.rs`.
+- `Draw::tall_line()`: one line of capitals made taller. `Draw::spine_run()`:
+  text down a spine at a given size.
+- `vinyl()` in `nowplaying.rs`: a record with a rim, grooves, two track
+  gaps, dead wax, a shine, a label and a spindle hole.
+- `Draw::tall_block()`: lines of capitals made taller.
+- The mockups `audiobook-off-the-shelf.png` and
+  `music-record-and-sleeve.png` in `docs/planning/mockups/themes/`.
+- `case()` and `tape()` in `video.rs`: the sleeve and the cassette of
+  Rental tape, each as flat faces on corners traced from the mockup.
+- `Face::paint_with()` in `cassette.rs`: paints a face and lets the
+  caller set the ink of each panel pixel.
+- The mockup `film-rental-tape.png`.
+- `lightbox()` in `video.rs`: the poster case of Lobby one-sheet, as
+  flat faces on corners traced from the mockup.
+- The mockup `film-lobby-lightbox.png`.
+- `television()` in `video.rs`: the television of Tube. It
+  fills the closed lines in `crates/gatefold-render/art/tv.bin`.
+  `Set` makes the straight part of the cabinet longer for a wide
+  picture.
+- `scripts/trace-art.py`: traces the television from the mockup
+  `tv-tube-television.png` and writes `tv.bin`. It needs numpy,
+  ImageMagick and potrace. The build does not run it.
+- `MediaItem::wide`: a wide picture of a film or an episode. Jellyfin
+  gives the frame of the episode, or a backdrop. Plex gives `thumb` of
+  the episode, or `art`.
+- `Accounts::wide_art_for()` and `scene::wants_wide()`: Tube
+  gets the wide picture. If there is none, it gets the poster.
+
+#### Changed
+
+- `shelf()` in `spoken.rs` is new. `spine()` draws one spine of the row
+  and `front()` draws the book that plays. The old drawing, with the
+  plain spines and the number at the foot of the spine, is removed.
+- `centre_label()` in `nowplaying.rs` is new. The state and the service
+  are on two labels at the top. The text on the rim of the record is
+  removed.
+- `rental()` in `video.rs` is new. It does not use `tape_face()` and
+  `sleeve()`, the flat drawings, and they are gone. The bar at the
+  bottom is gone too.
+- `one_sheet()` in `video.rs` is new. `rating_box()` draws an outline
+  and does not show the word RATED.
+- `tube()` in `video.rs` replaces `pick()`. `VideoLayout::Pick` is
+  `VideoLayout::Tube`, and the value in the settings is `tube`. The old
+  value `pick` still loads. The TV-guide page is gone, and
+  `poster_rect()` and `label()` with it. `tall_title()` is the title
+  code of `one_sheet()`, as a function for the two layouts.
+- `Standard` and `RisoPrint` in `VideoLayout`, `AudiobookLayout` and
+  `PodcastLayout`: the values `standard` and `riso-print`.
+  `flat_layout()` and `flat_track()` in `scene.rs` make a music `Scene`
+  from the item, and `nowplaying::render()` draws it.
+- `Scene::media` and `Media` in `nowplaying.rs`: music, spoken or video.
+  A video shows NOW WATCHING. An item that is not music, with no art,
+  shows its title on a card and not a record.
+- `cover_in()` in `nowplaying.rs`: Standard and Riso Print give the
+  cover the shape of the art. Music with a cover that is not square
+  gets this also.
+- `now_playing.tv` in the settings: the layout for TV episodes.
+  `now_playing.video` is for films only. Settings with no `tv` get the
+  value of `video`. `NowPlayingConfig::video_for()` gives the layout
+  for a kind. The button for the next layout changes the layout of the
+  kind that plays.
+- `tag()` in `broadcast.rs` is `pub(crate)`.
+- The cards for Off the shelf, Centre Label, Rental tape, Lobby
+  one-sheet and Tube in `web/src/settings.ts`.
+- `docs/usage/now-playing.md` and three images, `docs/usage/services.md` and
+  `docs/planning/new-themes.md`.
+
+#### Checks
+
+Desktop:
+
+- `sh scripts/check.sh`: fmt, clippy with `-D warnings`, and all tests
+  pass. The web UI builds. A new test checks the Audiobookshelf list.
+- Renders in both orientations, compared with the mockup.
+- The cases with text: six titles, and long titles and long names with a
+  pause.
+- The other cases: no list and no cover, a cover with the shape of a
+  book, and a black and white cover.
+- Centre Label: renders in both orientations, compared with the mockup.
+  The cases: a long title and a long artist with a pause, no cover and no
+  credits, and a black and white cover.
+- Rental tape: renders in both orientations, compared with the mockup
+  part by part. The cases: a film, an episode, a long title with a
+  pause, no poster, and a yellow poster.
+- Lobby one-sheet: renders in both orientations, compared with the
+  mockup. The cases are the same as for Rental tape.
+- Tube: renders in both orientations, compared with the
+  mockup part by part.
+  - The cases with a wide picture: a film, an episode, and a long title
+    with a pause.
+  - The other cases: a long title with a pause on a red poster, no
+    picture, and a yellow poster.
+  - A new test checks the wide picture of Jellyfin.
+- Standard and Riso Print for the other kinds: renders in both
+  orientations. The cases: a film, an episode, a book, a podcast, a
+  long title with a pause, and no art. A new test draws each kind.
+
+Not done:
+
+- No check on the Pi or on the panel.
+- No check with a real Audiobookshelf or Jellyfin server. The request
+  for the random list has no check on a server.
+- No check of the wide picture with a real Jellyfin or Plex server.
+- No impeccable finish review.
+
 ## 1.4.0
 
 Audiobooks have three new layouts that show the book as an object.

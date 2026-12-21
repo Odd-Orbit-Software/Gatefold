@@ -12,7 +12,7 @@ Select a layout in **Settings → Now-playing layout**.
 | Layout | What it shows |
 |---|---|
 | **Tour Bill** | A gig poster. The ground is one ink from the cover. The title is in very large capitals, and the artist is in a second ink. FROM, NEXT and THEN are in a list under the title. A black band at the foot shows the service. This is the default. |
-| **Centre Label** | A record half out of its sleeve. The cover is the sleeve. The title and the artist are on the centre label. The rim shows the service and the next track. |
+| **Centre Label** | A record half out of its sleeve. The ground is one ink from the cover. The cover is on the sleeve. The record has grooves, a shine and a centre label with the title, the artist and the album. The title is very large at the right. The artist and the next track are under two rules. |
 | **Riso Print** | Two inks on white. A frame in the second ink is a small distance out of register with the cover. The lines of the title change between the two inks. |
 | **Standard** | The cover in the centre, on a dark blur of the cover. |
 | **Cassette and case** | The cover is the card in a clear cassette case. The artist and the album are on the card and on its spine. The tape is out of the case, with the title on its label. A yellow stamp shows NOW PLAYING or PAUSED. A white stamp shows the service. |
@@ -86,12 +86,14 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 | Layout | For | What it shows |
 |---|---|---|
 | **Listing** | Audiobooks and podcasts | A radio-guide listing. The cover is at the left. A slab of one ink from the cover shows the series and the part, or the show and the episode number. The title is in very large capitals. Under it are READ BY and WRITTEN BY, or FROM and OUT. |
-| **Off the shelf** | Audiobooks | The book is out of its shelf. The title reads down its spine. The number in the series is at the foot of the spine. |
+| **Off the shelf** | Audiobooks | The book is in front of a shelf of other books from your library. Each spine shows a title and the family name of its author. The words OFF THE SHELF are behind the row. The front of the book shows the title, the cover, the author, the reader and the series. |
 | **Library book** | Audiobooks | A library book in a corner view. The label on its spine shows the first three letters of the family name of the author. A card on the cover shows the title, the author, the reader and the series. A red stamp on the card shows a due date and the service. |
 | **Paperback** | Audiobooks | A paperback with its spine at the left. A sticker on the cover shows NOW LISTENING or PAUSED. A round sticker shows the number in the series. The title, READ BY, WRITTEN BY and the series are large at the right. |
 | **Open book** | Audiobooks | The book is open at its title page, with a ribbon. The left page shows the cover. The right page shows the series, the title, the author and the reader. A label at the bottom right shows the state and the service. |
 | **Admit One** | Podcasts | An admission ticket. The stub shows the episode number. If the show has no numbers, the stub shows the date. |
 | **On air** | Podcasts | A studio light box with the words ON AIR, a microphone and the show art in a frame. Under them are the show, the title in very large capitals, and the episode number and the date. The light is on while the episode plays. |
+| **Riso Print** | Audiobooks and podcasts | The music layout of this name. Two inks on white, with the cover in a frame that is a small distance out of register. The cover keeps its shape. The title is large. For a book, the author is below it, then the series and the reader. For an episode, the show is below it, then the number and the date. |
+| **Standard** | Audiobooks and podcasts | The music layout of this name. The cover is in the centre on a dark blur of the cover, and it keeps its shape. The title and the author, or the show, are below it. |
 | **Archive tape** | Podcasts | An open-reel tape and its box. The title is in very large capitals across the top. A typed label on the box shows the show, the title, the episode number, the date and the publisher. The show art is on the box. |
 
 ![An audiobook in the Listing layout](../images/panel-audiobook-listing.jpg)
@@ -121,6 +123,10 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
   binding. Paperback shows it above a band with the title.
 - In On air, a pause puts the light out. In Archive tape, a row of the
   label is empty if the service does not give its data.
+- For Off the shelf, the frame reads other titles from the library of
+  the book, in random order. It reads them one time for each book.
+  Audiobookshelf and Jellyfin give this list. If there is no list, the
+  spines show bands and no text.
 - The due date on the library card is decoration. It is one week after
   the day when the frame draws the scene.
 - If an item has no cover art, the frame prints its title on a field of
@@ -130,16 +136,24 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 
 ## Films and TV
 
-Select a layout in **Settings → Film and TV layout**. Each layout shows the
-full poster. For a TV episode, the poster is the poster of the series.
+Select the layouts in **Settings → Film and TV layout**. Films have one
+layout and TV episodes have a different one, so you can have a poster
+for films and the television for TV. Three layouts show an object in
+perspective. Riso Print and Standard are flat, and they are the same as
+the music layouts with those names. Lobby one-sheet and
+Rental tape show the full poster. For a TV episode, the poster is the
+poster of the series. Tube shows a wide picture when Jellyfin
+or Plex has one.
 
 | Layout | What it shows |
 |---|---|
-| **Pick of the day** | A TV-guide page. The show or the film is the headline. A box in one ink from the poster shows the series and the episode, with the episode title. A ruled row shows the year, the runtime and the rating. This is the default. |
-| **Lobby one-sheet** | The poster in a black frame, on a ground of one ink from the poster. NOW SHOWING, the title and a billing block with the year, the runtime and the rating are beside it. |
-| **Rental tape** | The poster is the sleeve of a VHS tape, with the VHS and Hi-Fi marks, a BE KIND REWIND sticker and the thumb notch. The tape comes out of the sleeve, label side up, with its reels in the windows. The label on the tape shows the episode and its title, or the film with its year and runtime. The line under the headline shows the series and the episode, the year, the rating and the runtime. The bar at the bottom shows NOW WATCHING or PAUSED. |
+| **Tube** | A portable television on a red floor, drawn as a solid object. Its screen shows a wide picture: a frame of the episode, or the backdrop of the film. The television becomes wider to fit that picture. If the server has no wide picture, the screen shows the middle of the poster. The title is very large beside the television. For an episode, a yellow box shows the series and the episode, and the episode title is below it. The last line shows the year and the runtime, with the rating in a red box. Two labels in the top corner show NOW WATCHING or PAUSED and the service. This is the default. |
+| **Lobby one-sheet** | The poster in a cinema lightbox with a row of yellow bulbs, drawn as a solid object. The wall behind it has one ink from the poster, and the floor is a band of a second ink. A plate under the lightbox shows NOW SHOWING or PAUSED. The title is very large on a white panel beside it. For an episode, the series, the episode and its title are under the headline. The line below shows the year and the runtime, with the rating in a box. A chip in the top corner shows the service. |
+| **Riso Print** | The music layout of this name. Two inks on white, with the poster in a frame that is a small distance out of register. The film or the show is large. For a film, the year and the runtime are below it, then the rating. For an episode, the episode title is below it, then the series, the episode, the year and the runtime. |
+| **Standard** | The music layout of this name. The poster is in the centre on a dark blur of the poster. The film or the show is below it, then the year and the runtime, or the episode title. |
+| **Rental tape** | A VHS tape and its sleeve, drawn as solid objects. The sleeve stands at the left. The poster is its front, with the VHS and Hi-Fi marks and a BE KIND REWIND sticker. The spine shows the title and a price sticker. The tape lies in front of the sleeve, with its reels in the windows. The label on the tape shows the episode and its title, or the film with its year and runtime. The title is large at the top. The line under it shows the series and the episode, the year, the rating and the runtime. A tag at the top shows the service. A sticker at the bottom shows NOW WATCHING or PAUSED. |
 
-![A TV episode in the Pick of the day layout](../images/panel-tv-pick.jpg)
+![A TV episode in the Tube layout](../images/panel-tv-tube.jpg)
 
 ![A TV episode in the Lobby one-sheet layout](../images/panel-tv-one-sheet.jpg)
 

@@ -160,6 +160,13 @@ pub(crate) fn media_item(m: &Value) -> Option<MediaItem> {
             Default::default()
         },
         art: art.map(ArtRef),
+        // The frame of an episode, or the backdrop.
+        wide: match ty.as_str() {
+            "episode" => s(m, "thumb").or_else(|| s(m, "grandparentArt")),
+            "movie" => s(m, "art"),
+            _ => None,
+        }
+        .map(ArtRef),
     })
 }
 

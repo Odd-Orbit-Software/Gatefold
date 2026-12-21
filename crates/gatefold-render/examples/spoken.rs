@@ -51,6 +51,7 @@ fn main() {
         service: "Audiobookshelf".into(),
         paused: has("--paused"),
         due: Some("27 DEC 2026".into()),
+        shelf: Vec::new(),
     };
     let episode = Spoken {
         kind: Kind::Podcast,
@@ -70,6 +71,7 @@ fn main() {
         service: "Spotify".into(),
         paused: has("--paused"),
         due: Some("27 DEC 2026".into()),
+        shelf: Vec::new(),
     };
     let sets = [
         (&book, Layout::Listing, "book-listing"),

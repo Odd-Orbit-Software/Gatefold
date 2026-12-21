@@ -14,6 +14,10 @@ type Patch = { [K in keyof Settings]?: Settings[K] extends object ? Partial<Sett
 const INTERVALS = [2, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440];
 
 /** Small drawings of the now-playing layouts for music, in the panel inks. */
+// The art of the two layouts that each kind of media has.
+const RISO_ART = `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="9" y="8" width="34" height="34" fill="none" stroke="#c3312d" stroke-width="3"/><rect x="7" y="6" width="34" height="34" fill="#2747b3"/><rect x="47" y="9" width="27" height="7" fill="#c3312d"/><rect x="47" y="19" width="22" height="7" fill="#2747b3"/><rect x="47" y="33" width="18" height="2.5" fill="#141414"/><rect x="7" y="48" width="40" height="2.5" fill="#141414"/></svg>`;
+const STANDARD_ART = `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#262a33"/><rect x="0" y="0" width="80" height="60" fill="#2747b3" opacity="0.25"/><rect x="25" y="6" width="30" height="30" fill="#e6c02a"/><rect x="28" y="9" width="24" height="24" fill="#c3312d" opacity="0.6"/><rect x="22" y="42" width="36" height="4" fill="#fff"/><rect x="28" y="49" width="24" height="2.5" fill="#fff" opacity="0.7"/></svg>`;
+
 const LAYOUTS: { value: Layout; name: string; desc: string; art: string }[] = [
   {
     value: 'tour-bill',
@@ -24,20 +28,20 @@ const LAYOUTS: { value: Layout; name: string; desc: string; art: string }[] = [
   {
     value: 'centre-label',
     name: 'Centre Label',
-    desc: 'A record half out of its sleeve, with the title on the centre label.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><circle cx="50" cy="30" r="24" fill="#141414"/><circle cx="50" cy="30" r="9" fill="#e6c02a"/><rect x="44" y="27" width="12" height="2" fill="#141414"/><rect x="45.5" y="31" width="9" height="1.5" fill="#141414"/><rect x="6" y="6" width="40" height="48" fill="#2747b3"/><rect x="11" y="11" width="30" height="30" fill="#fff" opacity="0.18"/></svg>`,
+    desc: 'A record half out of its sleeve, with grooves and a shine. The title is very large, with the artist and the next track under two rules.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#e6c02a"/><rect x="42" y="38" width="34" height="1.500" fill="#141414"/><rect x="38" y="47" width="38" height="1.500" fill="#141414"/><circle cx="40" cy="31" r="18" fill="#141414"/><circle cx="40" cy="31" r="15" fill="none" stroke="#fff" stroke-width="0.400"/><circle cx="40" cy="31" r="12.500" fill="none" stroke="#fff" stroke-width="0.400"/><circle cx="40" cy="31" r="10" fill="none" stroke="#fff" stroke-width="0.400"/><path d="M45 25 L52.500 16.500 L55.500 19.500 L46.500 26.500 Z" fill="#fff"/><circle cx="40" cy="31" r="7" fill="#c3312d"/><circle cx="40" cy="31" r="1" fill="#e6c02a"/><rect x="3" y="12" width="38" height="38" fill="#e6c02a" stroke="#141414" stroke-width="1"/><rect x="5" y="14" width="34" height="34" fill="#2747b3" stroke="#141414" stroke-width="0.800"/><rect x="62" y="12" width="14" height="6" fill="#141414"/><rect x="58" y="21" width="18" height="6" fill="#141414"/><rect x="64" y="30" width="12" height="5" fill="#141414"/><rect x="56" y="41.500" width="20" height="3" fill="#141414"/><rect x="50" y="50.500" width="26" height="3" fill="#141414"/><rect x="3" y="4" width="14" height="4" fill="#c3312d" stroke="#141414" stroke-width="0.600"/><rect x="66" y="4" width="10" height="4" fill="#2c7a41" stroke="#141414" stroke-width="0.600"/></svg>`,
   },
   {
     value: 'riso-print',
     name: 'Riso Print',
     desc: 'Spot inks on white. The cover frame is a little out of register.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="9" y="8" width="34" height="34" fill="none" stroke="#c3312d" stroke-width="3"/><rect x="7" y="6" width="34" height="34" fill="#2747b3"/><rect x="47" y="9" width="27" height="7" fill="#c3312d"/><rect x="47" y="19" width="22" height="7" fill="#2747b3"/><rect x="47" y="33" width="18" height="2.5" fill="#141414"/><rect x="7" y="48" width="40" height="2.5" fill="#141414"/></svg>`,
+    art: RISO_ART,
   },
   {
     value: 'standard',
     name: 'Standard',
     desc: 'The cover in the centre on a dark blur, with the title below.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#262a33"/><rect x="0" y="0" width="80" height="60" fill="#2747b3" opacity="0.25"/><rect x="25" y="6" width="30" height="30" fill="#e6c02a"/><rect x="28" y="9" width="24" height="24" fill="#c3312d" opacity="0.6"/><rect x="22" y="42" width="36" height="4" fill="#fff"/><rect x="28" y="49" width="24" height="2.5" fill="#fff" opacity="0.7"/></svg>`,
+    art: STANDARD_ART,
   },
   {
     value: 'cassette',
@@ -73,8 +77,8 @@ const AUDIOBOOK_LAYOUTS: { value: AudiobookLayout; name: string; desc: string; a
   {
     value: 'shelf',
     name: 'Off the shelf',
-    desc: 'The book out of its shelf, with the title on its spine and its number in the series.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2c7a41"/><rect x="2" y="10" width="4" height="38" fill="#141414"/><rect x="7" y="12" width="4" height="36" fill="#141414"/><rect x="13" y="14" width="34" height="34" fill="#2747b3"/><rect x="49" y="4" width="8" height="44" fill="#fff" stroke="#141414" stroke-width="0.6"/><rect x="49" y="40" width="8" height="8" fill="#e6c02a"/><rect x="60" y="8" width="4" height="40" fill="#141414"/><rect x="65" y="12" width="4" height="36" fill="#141414"/><rect x="70" y="6" width="4" height="42" fill="#141414"/><rect y="48" width="80" height="2" fill="#141414"/><rect x="13" y="53" width="20" height="3" fill="#fff"/><rect x="56" y="53" width="18" height="2.5" fill="#fff"/></svg>`,
+    desc: 'The book in front of a shelf of other books from your library, with OFF THE SHELF behind them.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect x="4" y="5" width="9" height="16" fill="#141414"/><rect x="16" y="5" width="9" height="16" fill="#141414"/><rect x="28" y="5" width="9" height="16" fill="#141414"/><rect x="42" y="5" width="9" height="16" fill="#141414"/><rect x="54" y="5" width="9" height="16" fill="#141414"/><rect x="66" y="5" width="9" height="16" fill="#141414"/><rect x="3" y="50" width="74" height="2.500" rx="1.200" fill="#141414"/><rect x="7" y="20" width="7" height="31" rx="1" fill="#e6c02a" stroke="#141414" stroke-width="1"/><rect x="14" y="16" width="7" height="35" rx="1" fill="#c3312d" stroke="#141414" stroke-width="1"/><rect x="21" y="19" width="7" height="32" rx="1" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="28" y="20" width="7" height="31" rx="1" fill="#2c7a41" stroke="#141414" stroke-width="1"/><rect x="35" y="19" width="7" height="32" rx="1" fill="#141414" stroke="#141414" stroke-width="1"/><rect x="45" y="14" width="27" height="42" rx="1.500" fill="#fff" stroke="#141414" stroke-width="1.200"/><rect x="50" y="18" width="18" height="4" fill="#141414"/><rect x="51" y="25" width="16" height="16" fill="#2c7a41" stroke="#141414" stroke-width="0.600"/><rect x="49" y="44" width="20" height="1" fill="#141414"/><rect x="51" y="47" width="16" height="3" fill="#141414"/><rect x="49" y="52" width="20" height="1" fill="#141414"/></svg>`,
   },
   {
     value: 'library',
@@ -93,6 +97,18 @@ const AUDIOBOOK_LAYOUTS: { value: AudiobookLayout; name: string; desc: string; a
     name: 'Open book',
     desc: 'The book open at its title page, with a ribbon. The cover is a plate on the left page.',
     art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2c7a41"/><rect x="5" y="6" width="70" height="46" rx="1" fill="#141414"/><rect x="6.5" y="7.5" width="67" height="43" fill="#fff"/><rect x="11" y="12" width="24" height="34" fill="#2747b3" stroke="#141414" stroke-width="0.6"/><path d="M39.5 7.5 V50.5" stroke="#141414" stroke-width="0.8"/><path d="M41 5.5 H44.5 V56 L42.750 54 L41 56 Z" fill="#c3312d" stroke="#141414" stroke-width="0.6"/><rect x="51" y="14" width="18" height="1.5" fill="#141414"/><rect x="49" y="19" width="22" height="5" fill="#141414"/><rect x="52" y="26" width="16" height="5" fill="#141414"/><rect x="56" y="34" width="8" height="0.8" fill="#141414"/><rect x="50" y="38" width="20" height="2.5" fill="#141414"/></svg>`,
+  },
+  {
+    value: 'riso-print',
+    name: 'Riso Print',
+    desc: 'Spot inks on white. The cover keeps its shape in a frame that is a little out of register. The title is large, with the author, the series and the reader.',
+    art: RISO_ART,
+  },
+  {
+    value: 'standard',
+    name: 'Standard',
+    desc: 'The cover in the centre on a dark blur, with the title below. The author is under the title.',
+    art: STANDARD_ART,
   },
 ];
 
@@ -121,26 +137,50 @@ const PODCAST_LAYOUTS: { value: PodcastLayout; name: string; desc: string; art: 
     desc: 'An open-reel tape and its box. A typed label on the box shows the show, the title, the number, the date and the publisher.',
     art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="4" y="3" width="72" height="8" fill="#141414"/><rect x="2" y="14" width="76" height="44" fill="#2747b3" stroke="#141414" stroke-width="1"/><circle cx="24" cy="37" r="18" fill="#fff" stroke="#c3312d" stroke-width="1.500"/><circle cx="24" cy="37" r="12" fill="none" stroke="#141414" stroke-width="5" stroke-dasharray="17 8.130"/><circle cx="24" cy="37" r="5" fill="#fff" stroke="#141414" stroke-width="1.500"/><circle cx="24" cy="37" r="1.500" fill="#141414"/><rect x="38" y="19" width="36" height="36" fill="#e6c02a" stroke="#141414" stroke-width="1"/><rect x="48" y="22" width="16" height="16" fill="#2c7a41" stroke="#141414" stroke-width="0.600"/><rect x="42" y="41" width="28" height="11" fill="#fff" stroke="#141414" stroke-width="0.600"/><path d="M44 44.500 H68 M44 48 H68" stroke="#2747b3" stroke-width="0.800"/></svg>`,
   },
+  {
+    value: 'riso-print',
+    name: 'Riso Print',
+    desc: 'Spot inks on white. The cover keeps its shape in a frame that is a little out of register. The episode title is large, with the show, the number and the date.',
+    art: RISO_ART,
+  },
+  {
+    value: 'standard',
+    name: 'Standard',
+    desc: 'The cover in the centre on a dark blur, with the title below. The show is under the title.',
+    art: STANDARD_ART,
+  },
 ];
 
 const VIDEO_LAYOUTS: { value: VideoLayout; name: string; desc: string; art: string }[] = [
   {
-    value: 'pick',
-    name: 'Pick of the day',
-    desc: 'A TV-guide page. The show or film is the headline, the episode is in a box of one ink from the poster, then year, runtime and rating.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="50" y="3" width="27" height="54" fill="#2c7a41"/><rect x="3" y="3" width="44" height="1.5" fill="#141414"/><rect x="3" y="9" width="40" height="8" fill="#141414"/><rect x="3" y="19" width="24" height="8" fill="#141414"/><rect x="3" y="31" width="44" height="12" fill="#e6c02a" stroke="#141414" stroke-width="0.8"/><rect x="6" y="35" width="28" height="4" fill="#141414"/><rect x="3" y="47" width="44" height="1" fill="#141414"/><rect x="3" y="50" width="10" height="5" fill="#141414"/><rect x="18" y="50" width="12" height="5" fill="#141414"/><rect x="35" y="50" width="6" height="5" fill="#141414"/></svg>`,
+    value: 'tube',
+    name: 'Tube',
+    desc: 'A portable television with a picture of the film or the episode on its screen. The title is very large beside it, with the series and the episode in a yellow box.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect y="43" width="80" height="17" fill="#c3312d"/><path d="M27 6 L34 19 M42 11 L36 19" stroke="#141414" stroke-width="1.6"/><path d="M27 6 L34 19 M42 11 L36 19" stroke="#2747b3" stroke-width="0.7"/><rect x="5" y="23" width="4" height="19" rx="1.5" fill="#141414"/><rect x="7" y="19" width="39" height="27" rx="2" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="8" y="21" width="3" height="24" fill="#141414"/><rect x="11" y="21" width="1.6" height="24" fill="#c3312d"/><rect x="13.500" y="21" width="31" height="23.500" rx="1.500" fill="#2747b3" stroke="#141414" stroke-width="0.8"/><rect x="15.500" y="23" width="20" height="19.500" rx="3" fill="#2c7a41" stroke="#141414" stroke-width="1.6"/><circle cx="40.300" cy="26" r="2" fill="#fff" stroke="#141414" stroke-width="0.8"/><circle cx="40.300" cy="31.500" r="2" fill="#fff" stroke="#141414" stroke-width="0.8"/><path d="M38 36 H42.600 M38 38 H42.600 M38 40 H42.600" stroke="#141414" stroke-width="0.9"/><path d="M12 46 L11 49 M42 46 L43 49" stroke="#141414" stroke-width="1.6"/><rect x="50" y="20" width="26" height="9" fill="#141414"/><rect x="50" y="32" width="19" height="6" fill="#e6c02a" stroke="#141414" stroke-width="0.8"/><rect x="50" y="41" width="12" height="3" fill="#141414"/><rect x="64" y="40.500" width="5" height="4" fill="#c3312d"/><rect x="52" y="4" width="14" height="5" fill="#fff" stroke="#141414" stroke-width="0.8"/><rect x="66" y="4" width="10" height="5" fill="#141414"/></svg>`,
   },
   {
     value: 'one-sheet',
     name: 'Lobby one-sheet',
-    desc: 'The framed poster on one ink from the poster, with NOW SHOWING, the title and a billing block.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#c3312d"/><rect x="3" y="3" width="36" height="54" fill="#141414"/><rect x="5" y="5" width="32" height="50" fill="#2747b3"/><rect x="43" y="5" width="34" height="1" fill="#fff"/><rect x="43" y="10" width="30" height="8" fill="#fff"/><rect x="43" y="20" width="24" height="8" fill="#fff"/><rect x="43" y="40" width="10" height="6" fill="#fff"/><rect x="56" y="40" width="10" height="6" fill="#fff"/><rect x="70" y="39" width="7" height="7" fill="#fff"/></svg>`,
+    desc: 'The poster in a cinema lightbox with a row of bulbs, on a wall of one ink from the poster. The title, year, runtime and rating are beside it.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect x="38" width="42" height="44" fill="#fff"/><rect y="44" width="80" height="16" fill="#c3312d"/><polygon points="5,9 31,7 35,9 9,11" fill="#444"/><polygon points="5,9 9,11 9,49 5,47" fill="#141414"/><polygon points="9,11 35,9 35,46 9,49" fill="#141414"/><polygon points="12,14 32,12.5 32,43 12,45.5" fill="#2c7a41" stroke="#fff" stroke-width="1"/><g fill="#e6c02a"><circle cx="10.5" cy="12.5" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="22" cy="11.5" r="1"/><circle cx="28" cy="11" r="1"/><circle cx="33.5" cy="10.7" r="1"/><circle cx="10.5" cy="47.3" r="1"/><circle cx="16" cy="46.8" r="1"/><circle cx="22" cy="46.2" r="1"/><circle cx="28" cy="45.6" r="1"/><circle cx="33.5" cy="45" r="1"/></g><rect x="43" y="10" width="30" height="9" fill="#141414"/><rect x="43" y="22" width="24" height="9" fill="#141414"/><rect x="43" y="35" width="16" height="4" fill="#141414"/><rect x="62" y="34.5" width="7" height="5" fill="none" stroke="#141414" stroke-width="0.8"/></svg>`,
   },
   {
     value: 'rental',
     name: 'Rental tape',
-    desc: 'The poster is the sleeve of a rental tape. The cassette comes out of it, with the episode or the film on its label.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect y="53" width="80" height="7" fill="#141414"/><rect x="28" y="18" width="48" height="26" fill="#141414"/><rect x="38" y="20" width="36" height="7" fill="#fff"/><rect x="45" y="32" width="22" height="9" fill="#fff"/><circle cx="50" cy="36.5" r="3" fill="#141414"/><circle cx="62" cy="36.5" r="2" fill="#141414"/><rect x="3" y="6" width="32" height="46" fill="#141414"/><rect x="4.5" y="7.5" width="29" height="43" fill="#2c7a41"/><circle cx="29" cy="12" r="4" fill="#fff"/><circle cx="28" cy="21" r="4" fill="#c3312d"/></svg>`,
+    desc: 'A rental tape and its sleeve as solid objects. The poster is the front of the sleeve. The tape lies in front of it, with the episode or the film on its label.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><polygon points="7,11 29,3 34,6 12,14" fill="#141414"/><polygon points="7,11 12,14 12,54 7,51" fill="#fff"/><polygon points="12,14 34,6 34,40 12,54" fill="#fff"/><polygon points="14,16 32,9 32,39 14,51" fill="#2c7a41"/><circle cx="18" cy="44" r="3.2" fill="#fff"/><polygon points="27,41 60,21 77,31 77,38 45,57 27,47" fill="#141414"/><polygon points="43,41 56,33 63,37 50,45" fill="#fff"/><polygon points="52,50 76,36 76,39 52,53" fill="#fff"/><rect x="38" y="5" width="38" height="6" fill="#fff"/><rect x="38" y="14" width="30" height="3" fill="#fff"/></svg>`,
+  },
+  {
+    value: 'riso-print',
+    name: 'Riso Print',
+    desc: 'Spot inks on white. The poster keeps its shape in a frame that is a little out of register. The film or the show is large, with the episode, the year and the runtime.',
+    art: RISO_ART,
+  },
+  {
+    value: 'standard',
+    name: 'Standard',
+    desc: 'The poster in the centre on a dark blur, with the title below. The episode, or the year and the runtime, is under the title.',
+    art: STANDARD_ART,
   },
 ];
 
@@ -721,9 +761,10 @@ export function settingsScreen(section?: string): Screen {
       field('Podcasts', layoutChoice('layout-podcast', 'Podcast layout', PODCAST_LAYOUTS, s.now_playing.podcast, v => void save({ now_playing: { podcast: v } }, spoken))),
     );
 
-    const video = group('Film and TV layout', 'What the frame shows for films and TV episodes.');
+    const video = group('Film and TV layout', 'What the frame shows for films and for TV episodes. Each has its own layout.');
     video.body.append(
-      layoutChoice('layout-video', 'Film and TV layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video)),
+      field('Films', layoutChoice('layout-video', 'Film layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video))),
+      field('TV episodes', layoutChoice('layout-tv', 'TV layout', VIDEO_LAYOUTS, s.now_playing.tv, v => void save({ now_playing: { tv: v } }, video))),
       switchRow(
         'Series mode',
         'For a TV show, the frame shows the show and its series number, for example Series 2, not each episode. It changes only at a new series or a new show.',

@@ -238,6 +238,7 @@ pub(crate) fn now_playing(body: &Value) -> Playback {
             duration_ms: None,
             credits: Default::default(),
             art: image(track),
+            wide: None,
         },
         progress_ms: None,
         paused: false,

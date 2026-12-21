@@ -193,7 +193,7 @@ fn framed(d: &mut Draw, s: &Spoken, r: Rect) {
 }
 
 /// A small label: capitals on a field of `fill`. Returns its box.
-fn tag(
+pub(crate) fn tag(
     d: &mut Draw,
     text: &str,
     x: i32,

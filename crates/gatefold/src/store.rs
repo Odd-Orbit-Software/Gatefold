@@ -384,7 +384,7 @@ impl QuietConfig {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(from = "NowPlayingStored")]
 pub struct NowPlayingConfig {
     /// Start the refresh of the next track before the current track ends,
     /// so that the refresh completes when the next track starts.
@@ -393,8 +393,10 @@ pub struct NowPlayingConfig {
     pub audiobook: AudiobookLayout,
     /// The layout for podcast episodes.
     pub podcast: PodcastLayout,
-    /// The layout for films and TV episodes.
+    /// The layout for films.
     pub video: VideoLayout,
+    /// The layout for TV episodes.
+    pub tv: VideoLayout,
     /// While an album plays from its start to its end, show the album, not
     /// each track: the panel does not refresh at each track.
     pub album_mode: bool,
@@ -410,8 +412,64 @@ impl Default for NowPlayingConfig {
             audiobook: AudiobookLayout::default(),
             podcast: PodcastLayout::default(),
             video: VideoLayout::default(),
+            tv: VideoLayout::default(),
             album_mode: false,
             series_mode: false,
+        }
+    }
+}
+
+impl NowPlayingConfig {
+    /// The layout for a film or a TV episode.
+    pub fn video_for(&self, kind: gatefold_providers::MediaKind) -> VideoLayout {
+        if kind == gatefold_providers::MediaKind::TvEpisode {
+            self.tv
+        } else {
+            self.video
+        }
+    }
+}
+
+/// The settings as the file or a request has them. Before 1.5.0, `video`
+/// was the layout for films and for TV episodes. Thus, if `tv` is not
+/// there, it has the value of `video`.
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct NowPlayingStored {
+    anticipate: bool,
+    audiobook: AudiobookLayout,
+    podcast: PodcastLayout,
+    video: VideoLayout,
+    tv: Option<VideoLayout>,
+    album_mode: bool,
+    series_mode: bool,
+}
+
+impl Default for NowPlayingStored {
+    fn default() -> Self {
+        let d = NowPlayingConfig::default();
+        Self {
+            anticipate: d.anticipate,
+            audiobook: d.audiobook,
+            podcast: d.podcast,
+            video: d.video,
+            tv: None,
+            album_mode: d.album_mode,
+            series_mode: d.series_mode,
+        }
+    }
+}
+
+impl From<NowPlayingStored> for NowPlayingConfig {
+    fn from(s: NowPlayingStored) -> Self {
+        Self {
+            anticipate: s.anticipate,
+            audiobook: s.audiobook,
+            podcast: s.podcast,
+            video: s.video,
+            tv: s.tv.unwrap_or(s.video),
+            album_mode: s.album_mode,
+            series_mode: s.series_mode,
         }
     }
 }
@@ -425,6 +483,9 @@ pub enum AudiobookLayout {
     Library,
     Paperback,
     OpenBook,
+    /// The music layout of this name, with the words of this kind.
+    Standard,
+    RisoPrint,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -435,15 +496,22 @@ pub enum PodcastLayout {
     Listing,
     OnAir,
     ArchiveTape,
+    /// The music layout of this name, with the words of this kind.
+    Standard,
+    RisoPrint,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum VideoLayout {
     #[default]
-    Pick,
+    #[serde(alias = "pick")]
+    Tube,
     OneSheet,
     Rental,
+    /// The music layout of this name, with the words of this kind.
+    Standard,
+    RisoPrint,
 }
 
 /// The value after `v` in `all`, from the start after the end.
@@ -466,6 +534,8 @@ impl Settings {
                         AudiobookLayout::Library,
                         AudiobookLayout::Paperback,
                         AudiobookLayout::OpenBook,
+                        AudiobookLayout::Standard,
+                        AudiobookLayout::RisoPrint,
                     ],
                     np.audiobook,
                 )
@@ -477,19 +547,25 @@ impl Settings {
                         PodcastLayout::Listing,
                         PodcastLayout::OnAir,
                         PodcastLayout::ArchiveTape,
+                        PodcastLayout::Standard,
+                        PodcastLayout::RisoPrint,
                     ],
                     np.podcast,
                 )
             }
             K::Movie | K::TvEpisode => {
-                np.video = after(
-                    &[
-                        VideoLayout::Pick,
-                        VideoLayout::OneSheet,
-                        VideoLayout::Rental,
-                    ],
-                    np.video,
-                )
+                let all = [
+                    VideoLayout::Tube,
+                    VideoLayout::OneSheet,
+                    VideoLayout::Rental,
+                    VideoLayout::Standard,
+                    VideoLayout::RisoPrint,
+                ];
+                if kind == K::TvEpisode {
+                    np.tv = after(&all, np.tv);
+                } else {
+                    np.video = after(&all, np.video);
+                }
             }
             K::Track | K::Other => {
                 self.layout = after(
@@ -892,13 +968,40 @@ mod tests {
         }
         assert_eq!(s.layout, Layout::TourBill);
         s.next_layout(K::TvEpisode);
-        assert_eq!(s.now_playing.video, VideoLayout::OneSheet);
+        assert_eq!(s.now_playing.tv, VideoLayout::OneSheet);
+        // The button changes the layout of the kind that plays only.
+        assert_eq!(s.now_playing.video, VideoLayout::Tube);
+        s.next_layout(K::Movie);
+        s.next_layout(K::Movie);
+        assert_eq!(s.now_playing.video, VideoLayout::Rental);
+        // Settings from before 1.5.0 have one layout for the two kinds.
+        let old: NowPlayingConfig = serde_json::from_str(r#"{"video": "rental"}"#).unwrap();
+        assert_eq!(
+            (old.video, old.tv),
+            (VideoLayout::Rental, VideoLayout::Rental)
+        );
+        let new: NowPlayingConfig =
+            serde_json::from_str(r#"{"video": "rental", "tv": "one-sheet"}"#).unwrap();
+        assert_eq!(
+            (new.video, new.tv),
+            (VideoLayout::Rental, VideoLayout::OneSheet)
+        );
+        assert!(serde_json::from_str::<NowPlayingConfig>(r#"{"films": "rental"}"#).is_err());
+        // The old name of Tube still loads.
+        assert_eq!(
+            serde_json::from_str::<VideoLayout>("\"pick\"").unwrap(),
+            VideoLayout::Tube
+        );
+        assert_eq!(
+            serde_json::to_string(&VideoLayout::Tube).unwrap(),
+            "\"tube\""
+        );
         s.next_layout(K::Audiobook);
         s.next_layout(K::Audiobook);
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Library);
-        s.next_layout(K::Audiobook);
-        s.next_layout(K::Audiobook);
-        s.next_layout(K::Audiobook);
+        for _ in 0..5 {
+            s.next_layout(K::Audiobook);
+        }
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);
         assert_eq!(
             s.buttons.action(gatefold_panel::buttons::Button::C),

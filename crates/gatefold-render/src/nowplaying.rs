@@ -39,6 +39,20 @@ pub struct Scene {
     /// The service name, for example "Spotify". Never an account name.
     pub service: String,
     pub paused: bool,
+    pub media: Media,
+}
+
+/// What plays. Music is the usual case. Standard and Riso Print also show
+/// the other kinds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Media {
+    #[default]
+    Music,
+    /// An audiobook or a podcast. With no cover, the layout shows the
+    /// title on a plain card, not a record.
+    Spoken,
+    /// A film or a TV episode. The state is NOW WATCHING.
+    Video,
 }
 
 /// How the cover goes through the ditherer: the same choice as for photos.
@@ -148,7 +162,12 @@ impl Draw<'_> {
 
     /// The cover in `r`, cropped to fill it. Without art, a plain record.
     pub(crate) fn cover(&mut self, scene: &Scene, r: Rect, empty_ink: Colour) {
-        self.art(scene.art.as_ref(), r, empty_ink);
+        if scene.media == Media::Music {
+            self.art(scene.art.as_ref(), r, empty_ink);
+        } else {
+            // A record would say "music".
+            self.art_or_title(scene.art.as_ref(), r, empty_ink, &scene.now.title);
+        }
     }
 
     /// The art in `r`, cropped to fill it. Without art, a plain record.
@@ -290,6 +309,28 @@ pub(crate) fn cover_ink(scene: &Scene, fallback: Colour) -> Colour {
         .as_ref()
         .and_then(ink::main_ink)
         .unwrap_or(fallback)
+}
+
+/// The place of the cover in a square `slot`, with the shape of the art:
+/// a poster or a book keeps the height and is narrower, and a wide picture
+/// keeps the width and is lower. `centre` puts a narrow cover in the
+/// middle of the slot. If not, it is at the left.
+fn cover_in(scene: &Scene, slot: Rect, centre: bool) -> Rect {
+    let shape = scene
+        .art
+        .as_ref()
+        .map_or(1.0, |a| a.width() as f32 / a.height() as f32)
+        .clamp(0.6, 1.78);
+    if shape < 0.95 {
+        let w = (slot.w as f32 * shape) as u32;
+        let x = slot.x + if centre { (slot.w - w) as i32 / 2 } else { 0 };
+        Rect::new(x, slot.y, w, slot.h)
+    } else if shape > 1.05 {
+        let h = (slot.h as f32 / shape) as u32;
+        Rect::new(slot.x, slot.y + (slot.h - h) as i32 / 2, slot.w, h)
+    } else {
+        slot
+    }
 }
 
 fn next_line(t: &Track) -> String {
@@ -444,112 +485,260 @@ fn tour_bill(d: &mut Draw, scene: &Scene) {
 
 // -------------------------------------------------------------- Centre Label
 
-/// A record half out of its sleeve. The cover is the sleeve. The black disc
-/// comes out to the right (landscape) or to the bottom (portrait). The centre
-/// label is one solid ink from the cover, with the title and the artist.
+/// A vinyl record: the lead-in rim, the grooves with two track gaps, the
+/// plain dead wax, the label and the spindle hole. A
+/// wedge of light goes across the grooves. `hole` is the ink that shows
+/// through the spindle hole.
+fn vinyl(d: &mut Draw, cx: f32, cy: f32, r: f32, label: Colour, hole: Colour) {
+    let lr = r * 0.41;
+    let (g0, g1) = (r * 0.5, r * 0.935);
+    let pitch = 6.0;
+    for y in (cy - r) as i32 - 1..=(cy + r) as i32 + 1 {
+        for x in (cx - r) as i32 - 1..=(cx + r) as i32 + 1 {
+            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            let rr = (dx * dx + dy * dy).sqrt();
+            if rr > r {
+                continue;
+            }
+            // Degrees from the right, counter-clockwise.
+            let a = (-dy).atan2(dx).to_degrees().rem_euclid(360.0);
+            let lit = (rr > lr + 12.0 && rr < r * 0.958)
+                && ((36.5..52.0).contains(&a) || (221.0..229.0).contains(&a));
+            // The gaps between the tracks have no groove.
+            let gap = [0.66, 0.81]
+                .iter()
+                .any(|g: &f32| (rr - r * g).abs() < pitch * 1.3);
+            let turn = (rr - g0).rem_euclid(pitch) < 1.0;
+            // In the light, only each third groove shows.
+            let third = (rr - g0).rem_euclid(pitch * 3.0) < 1.0;
+            let groove = rr >= g0 && rr <= g1 && !gap && if lit { third } else { turn };
+            let c = match (lit, groove) {
+                (true, true) => Colour::Black,
+                (true, false) => Colour::White,
+                (false, true) => Colour::White,
+                (false, false) => Colour::Black,
+            };
+            d.canvas.set(x, y, c);
+        }
+    }
+    d.canvas.ring(cx, cy, r - 5.0, r, Colour::Black);
+    d.canvas.disc(cx, cy, lr, label);
+    d.canvas.disc(cx, cy, 17.0, Colour::Black);
+    d.canvas.disc(cx, cy, 11.0, hole);
+}
+
+/// A record half out of its sleeve, with the title very large beside it.
+/// The cover is on the sleeve. The label of the record is one ink from the
+/// cover, with the title, the artist and the album.
 fn centre_label(d: &mut Draw, scene: &Scene) {
-    let label_ink = cover_ink(scene, Colour::Red);
-    let on_label = text_on(label_ink);
-    let (sleeve, r, lr, cx, cy) = if d.portrait {
-        let side = 860u32;
-        let sleeve = Rect::new((d.w() - side as i32) / 2, 48, side, side);
-        let r = side as f32 * 0.49;
-        let lr = r * 0.46;
-        let cx = d.w() as f32 / 2.0;
-        let cy = sleeve.bottom() as f32 + lr + 26.0;
-        (sleeve, r, lr, cx, cy)
+    let ground = cover_ink(scene, Colour::Yellow);
+    let fg = text_on(ground);
+    let label_ink = scene
+        .art
+        .as_ref()
+        .map(ink::inks)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|s| s.share >= ink::MIN_SHARE && s.ink != ground)
+        .map(|s| s.ink)
+        .unwrap_or(if ground == Colour::Red {
+            Colour::Blue
+        } else {
+            Colour::Red
+        });
+    let on_label = if label_ink == Colour::Blue {
+        Colour::White
     } else {
-        let side = 1000u32;
-        let sleeve = Rect::new(64, (d.h() - side as i32) / 2, side, side);
-        let r = side as f32 * 0.49;
-        let lr = r * 0.46;
-        let cx = sleeve.right() as f32 + lr + 26.0;
-        let cy = d.h() as f32 / 2.0;
-        (sleeve, r, lr, cx, cy)
+        Colour::Black
     };
+    d.canvas
+        .fill(Rect::new(0, 0, d.w() as u32, d.h() as u32), ground);
+    let display = |px: f32| Style::new(Font::Display, px).tracked(0.005);
+    let right = d.w() - 57;
 
-    // The disc, with a lead-in ring and a run-out ring.
-    d.canvas.disc(cx, cy, r, Colour::Black);
-    d.canvas.ring(cx, cy, r - 22.0, r - 19.0, Colour::White);
-    d.canvas.ring(cx, cy, lr + 26.0, lr + 29.0, Colour::White);
-    d.canvas.disc(cx, cy, lr, label_ink);
-    d.canvas.disc(cx, cy, 11.0, Colour::White);
-
-    // Rim text, in the band between the rings.
-    let rim = Style::new(Font::Bold, 30.0).tracked(0.16);
-    let rim_r = (lr + 29.0 + r - 22.0) / 2.0 - rim.cap_height() / 2.0;
+    // The state and the service on two labels at the top.
     let state = if scene.paused {
         "PAUSED"
     } else {
         "NOW PLAYING"
     };
-    let max_arc = rim_r * 1.6;
-    let fit_rim = |t: &str| text::ellipsize(rim, t, max_arc);
-    let white = Colour::White;
-    use std::f32::consts::FRAC_PI_2;
-    if d.portrait {
-        // The top of the disc is behind the sleeve, so both lines sit on the
-        // lower arc, upright: the service and the state, then the next
-        // track under them.
-        let wide = |t: &str| text::ellipsize(rim, t, rim_r * 2.2);
-        let t = wide(&format!("{} · {state}", caps(&scene.service)));
-        shape(rim, &t).draw_arc(&mut d.canvas, cx, cy, r - 90.0, FRAC_PI_2, false, white);
-        if let Some(n) = &scene.next {
-            let t = wide(&format!("NEXT · {}", caps(&n.title)));
-            shape(rim, &t).draw_arc(&mut d.canvas, cx, cy, r - 40.0, FRAC_PI_2, false, white);
-        }
+    let pick = |want: Colour, other: Colour| if ground == want { other } else { want };
+    let fill = pick(Colour::Red, Colour::White);
+    let t = crate::broadcast::tag(d, state, 56, 61, Align::Left, Some(fill), text_on(fill));
+    d.canvas.outline(t, 4, Colour::Black);
+    let fill = pick(Colour::Green, Colour::White);
+    let svc = caps(&scene.service);
+    let t = crate::broadcast::tag(d, &svc, right, 61, Align::Right, Some(fill), text_on(fill));
+    d.canvas.outline(t, 4, Colour::Black);
+
+    let side = 740;
+    let sleeve = if d.portrait {
+        Rect::new(50, 170, side, side)
     } else {
-        let t = fit_rim(&format!("{} · {state}", caps(&scene.service)));
-        shape(rim, &t).draw_arc(&mut d.canvas, cx, cy, rim_r, -FRAC_PI_2, true, white);
+        Rect::new(56, 215, side, side)
+    };
+    let (cx, cy, r) = (
+        sleeve.right() as f32 + 17.0,
+        sleeve.y as f32 + side as f32 / 2.0,
+        345.0,
+    );
+    // The two rules go behind the record. They are there with no text too.
+    let rule = 10;
+    let (r1, b1, r2, b2) = if d.portrait {
+        (1318, 1410.0, 1446, 1535.0)
+    } else {
+        (755, 853.0, 889, 993.0)
+    };
+    for ry in [r1, r2] {
+        let x = if d.portrait { 56 } else { cx as i32 };
+        d.canvas
+            .fill(Rect::new(x, ry, (right - x) as u32, rule as u32), fg);
     }
-    if let (false, Some(n)) = (d.portrait, &scene.next) {
-        let t = fit_rim(&format!("NEXT · {}", caps(&n.title)));
-        // Below the centre the letters point to the centre, so the
-        // baseline is on the outer side of the band.
-        shape(rim, &t).draw_arc(
-            &mut d.canvas,
-            cx,
-            cy,
-            rim_r + rim.cap_height(),
-            FRAC_PI_2,
-            false,
-            white,
-        );
-    }
+    vinyl(d, cx, cy, r, label_ink, ground);
 
     // The label: the title above the spindle, the artist and the album
-    // below it.
-    let lw = (lr * 1.55) as i32;
+    // below it. The sleeve hides the left part.
+    let lr = r * 0.41;
+    let lw = (lr * 1.7) as i32;
     let lx = (cx - lw as f32 / 2.0) as i32;
+    // The width of the label at the height `y`, less a margin: text that
+    // fits it stays on the label and off the dead wax.
+    let chord = |y: f32| 2.0 * (lr * lr - (y - cy).powi(2)).max(0.0).sqrt() - 44.0;
+    // The top of the first of two title lines is the narrowest place.
+    let title_style = display(38.0);
+    let title_top = cy - 36.0 - title_style.px - title_style.cap_height();
     let tf = fit(
-        Style::new(Font::Bold, 52.0),
-        &scene.now.title,
-        lw as f32,
+        title_style,
+        &caps(&scene.now.title),
+        chord(title_top),
         2,
-        30.0,
+        26.0,
     );
-    d.lines_up(&tf, lx, lw, cy - 34.0, 1.05, Align::Centre, on_label);
-    // Below the spindle, each line takes the width of the label at its
-    // baseline, less a margin.
-    let chord = |base: f32| 2.0 * (lr * lr - (base - cy).powi(2)).max(0.0).sqrt() - 40.0;
-    let mut y = cy + 34.0;
+    d.lines_up(&tf, lx, lw, cy - 36.0, 1.0, Align::Centre, on_label);
+    let side_style = display(26.0);
+    let sx = cx as i32 + 30;
+    d.line(
+        side_style,
+        "SIDE A",
+        sx,
+        110,
+        cy - 3.0,
+        Align::Left,
+        on_label,
+    );
+    d.line(
+        side_style,
+        "33 RPM",
+        sx,
+        110,
+        cy + 25.0,
+        Align::Left,
+        on_label,
+    );
+    let mut y = cy + 44.0;
     if let Some(a) = &scene.now.artist {
-        let st = Style::new(Font::Text, 38.0);
-        let (s, t) = fit_line(st, a, chord(y + st.cap_height()), 28.0);
+        let st = display(38.0);
+        let (s, t) = fit_line(st, &caps(a), chord(y + st.cap_height()), 26.0);
         y += s.cap_height();
         d.line(s, &t, lx, lw, y, Align::Centre, on_label);
-        y += 14.0;
+        y += 12.0;
     }
     if let Some(a) = &scene.now.album {
-        let st = Style::new(Font::Text, 30.0).tracked(0.06);
-        let (s, t) = fit_line(st, &caps(a), chord(y + st.cap_height() + 10.0), 28.0);
-        y += s.cap_height() + 10.0;
+        let st = display(34.0);
+        let (s, t) = fit_line(st, &caps(a), chord(y + st.cap_height()), 26.0);
+        y += s.cap_height();
         d.line(s, &t, lx, lw, y, Align::Centre, on_label);
     }
 
-    // The sleeve goes over the disc.
-    d.cover(scene, sleeve, Colour::Black);
-    d.canvas.outline(sleeve, 4, Colour::Black);
+    // The sleeve goes over the record: a card with the cover on it.
+    d.canvas.fill(sleeve, ground);
+    d.canvas.outline(sleeve, 5, Colour::Black);
+    let m = 20;
+    let art = Rect::new(
+        sleeve.x + m,
+        sleeve.y + m,
+        sleeve.w - 2 * m as u32,
+        sleeve.h - 2 * m as u32,
+    );
+    d.cover(scene, art, Colour::Black);
+    d.canvas.outline(art, 5, Colour::Black);
+
+    // The title, then the artist and the next track under two rules.
+    let artist = scene.now.artist.as_ref().map(|a| caps(a));
+    let next = scene
+        .next
+        .as_ref()
+        .map(|n| format!("NEXT: {}", caps(&n.title)));
+    // Where a line of text starts: clear of the record and of the sleeve.
+    let clear = |y: i32| -> i32 {
+        let dy = y as f32 + rule as f32 / 2.0 - cy;
+        let disc = if dy.abs() < r {
+            (cx + (r * r - dy * dy).sqrt()) as i32 + 18
+        } else {
+            0
+        };
+        let card = if y < sleeve.bottom() + 20 {
+            sleeve.right() + 24
+        } else {
+            0
+        };
+        disc.max(card).max(56)
+    };
+    let (title_x, title_w, title_top, title_h, lines) = if d.portrait {
+        (56, right - 56, 960, 330, 3)
+    } else {
+        let x = (cx + r) as i32 + 28;
+        (x, right - x, 200, 520, 6)
+    };
+    // The capitals are made taller, as on a poster.
+    let stretch = 1.4;
+    let f = fit_box(
+        display(196.0),
+        &caps(&scene.now.title),
+        title_w as f32,
+        title_h as f32 / stretch,
+        lines,
+        0.9,
+        56.0,
+    );
+    let gap = (f.style.px * 0.2) as i32;
+    // The title is in the middle of its room. In landscape a short title
+    // stays near the top, as in the mockup.
+    let cap = (f.style.cap_height().ceil() * stretch) as i32;
+    let n = f.lines.len().max(1) as i32;
+    let spare = (title_h - n * cap - (n - 1) * gap).max(0);
+    let title_top = title_top
+        + if d.portrait {
+            spare / 2
+        } else {
+            (spare / 2).min(16)
+        };
+    d.tall_block(
+        &f,
+        title_x,
+        title_w,
+        title_top,
+        stretch,
+        gap,
+        Align::Right,
+        fg,
+    );
+    for (base, text, px) in [(b1, &artist, 92.0), (b2, &next, 86.0)] {
+        let Some(text) = text else {
+            continue;
+        };
+        let tx = clear(base as i32 - 60).max(clear(base as i32));
+        // A long line takes two lines, up from its baseline.
+        let room = (r2 - r1 - rule - 34) as f32;
+        let w = (right - tx) as f32;
+        let (st, one) = fit_line(display(px), text, w, 44.0);
+        if one == *text {
+            d.line(st, &one, tx, right - tx, base, Align::Right, fg);
+        } else {
+            let f = fit_box(display(px), text, w, room, 2, 1.1, 34.0);
+            d.lines_up(&f, tx, right - tx, base + 8.0, 1.1, Align::Right, fg);
+        }
+    }
 }
 
 // ---------------------------------------------------------------- Riso Print
@@ -594,6 +783,8 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
         caps(&scene.service),
         if scene.paused {
             "PAUSED"
+        } else if scene.media == Media::Video {
+            "NOW WATCHING"
         } else {
             "NOW PLAYING"
         }
@@ -605,7 +796,7 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
     let (cover, x, w, top, title_box, artist_base, album_base, next_base, artist_lines) =
         if d.portrait {
             let side = 880;
-            let cover = Rect::new(m, m, side as u32, side as u32);
+            let cover = cover_in(scene, Rect::new(m, m, side as u32, side as u32), false);
             let top = cover.bottom() + off + 64;
             let w = d.w() - 2 * m;
             (
@@ -621,15 +812,18 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
             )
         } else {
             let side = 820;
-            let cover = Rect::new(m, (d.h() - side - off) / 2, side as u32, side as u32);
+            let slot = Rect::new(m, (d.h() - side - off) / 2, side as u32, side as u32);
+            let cover = cover_in(scene, slot, false);
+            // The text keeps the top and the bottom of the square.
             let x = cover.right() + off + 60;
-            let next_base = (cover.bottom() + off) as f32;
+            let (cover_y, cover_bottom) = (slot.y, slot.bottom());
+            let next_base = (cover_bottom + off) as f32;
             (
                 cover,
                 x,
                 d.w() - m - x,
-                cover.y,
-                (cover.y + 68, cover.bottom() - 230),
+                cover_y,
+                (cover_y + 68, cover_bottom - 230),
                 next_base - 148.0,
                 next_base - 78.0,
                 next_base,
@@ -744,6 +938,7 @@ fn standard(d: &mut Draw, scene: &Scene) {
             96,
         )
     };
+    let cover = cover_in(scene, cover, true);
     d.cover(scene, cover, Colour::Black);
     let tw = d.w() - 2 * mx;
     let title = fit_box(
@@ -840,6 +1035,7 @@ mod tests {
             art,
             service: "Navidrome".into(),
             paused: false,
+            media: Media::Music,
         }
     }
 

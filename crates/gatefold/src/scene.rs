@@ -37,9 +37,20 @@ fn layout_of(item: &MediaItem, settings: &Settings) -> String {
     match item.kind {
         MediaKind::Audiobook => format!("{:?}", settings.now_playing.audiobook),
         MediaKind::PodcastEpisode => format!("{:?}", settings.now_playing.podcast),
-        MediaKind::Movie | MediaKind::TvEpisode => format!("{:?}", settings.now_playing.video),
+        MediaKind::Movie | MediaKind::TvEpisode => {
+            format!("{:?}", settings.now_playing.video_for(item.kind))
+        }
         _ => format!("{:?}", settings.layout),
     }
+}
+
+/// True if the layout shows a wide picture and not the poster: the
+/// television of Tube. A series view keeps the poster, because
+/// a frame is from one episode.
+pub fn wants_wide(np: &NowPlaying, settings: &Settings) -> bool {
+    np.item.kind.is_video()
+        && settings.now_playing.video_for(np.item.kind) == VideoLayout::Tube
+        && current_view(np, settings) != View::Series
 }
 
 fn clean(s: &Option<String>) -> Option<String> {
@@ -206,6 +217,7 @@ pub fn for_key(np: &NowPlaying, key: &str, settings: &Settings) -> Option<NowPla
         up_next: np.up_next[1..].to_vec(),
         polled_at: None,
         previous: Some(np.item.clone()),
+        shelf: Vec::new(),
         ..np.clone()
     })
 }
@@ -216,6 +228,102 @@ fn track(item: &MediaItem) -> Track {
         title: item.title.clone(),
         artist: clean(&item.subtitle),
         album: clean(&item.context),
+    }
+}
+
+/// Standard or Riso Print for a film, a TV episode, an audiobook or a
+/// podcast, if the owner selected one of them. These are the music
+/// layouts, with the words of the other kind.
+fn flat_layout(kind: MediaKind, settings: &Settings) -> Option<nowplaying::Layout> {
+    use nowplaying::Layout::{RisoPrint, Standard};
+    let np = &settings.now_playing;
+    match kind {
+        MediaKind::Movie | MediaKind::TvEpisode => match np.video_for(kind) {
+            VideoLayout::Standard => Some(Standard),
+            VideoLayout::RisoPrint => Some(RisoPrint),
+            _ => None,
+        },
+        MediaKind::Audiobook => match np.audiobook {
+            AudiobookLayout::Standard => Some(Standard),
+            AudiobookLayout::RisoPrint => Some(RisoPrint),
+            _ => None,
+        },
+        MediaKind::PodcastEpisode => match np.podcast {
+            PodcastLayout::Standard => Some(Standard),
+            PodcastLayout::RisoPrint => Some(RisoPrint),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// "1 h 45 min", "45 min" or "2 h".
+fn runtime_words(ms: u64) -> Option<String> {
+    let m = (ms + 30_000) / 60_000;
+    match (m / 60, m % 60) {
+        (0, 0) => None,
+        (0, m) => Some(format!("{m} min")),
+        (h, 0) => Some(format!("{h} h")),
+        (h, m) => Some(format!("{h} h {m} min")),
+    }
+}
+
+/// The three lines of Standard and Riso Print for an item that is not
+/// music: the headline, a second line and a small third line.
+fn flat_track(i: &MediaItem, series: bool) -> Track {
+    let c = &i.credits;
+    let join = |parts: Vec<Option<String>>| {
+        let parts: Vec<String> = parts.into_iter().flatten().collect();
+        (!parts.is_empty()).then(|| parts.join(" · "))
+    };
+    let runtime = i.duration_ms.and_then(runtime_words);
+    match i.kind {
+        MediaKind::Movie => Track {
+            title: i.title.clone(),
+            artist: join(vec![clean(&c.year), runtime]),
+            album: clean(&c.rating),
+        },
+        MediaKind::TvEpisode => {
+            let season = clean(&c.season).map(|s| format!("Series {s}"));
+            let episode = clean(&c.episode).map(|e| format!("Episode {e}"));
+            match clean(&i.subtitle) {
+                // Series mode: nothing that changes at each episode.
+                Some(show) if series => Track {
+                    title: show,
+                    artist: season,
+                    album: clean(&c.rating),
+                },
+                Some(show) => Track {
+                    title: show,
+                    artist: Some(i.title.clone()),
+                    album: join(vec![season, episode, clean(&c.year), runtime]),
+                },
+                None => Track {
+                    title: i.title.clone(),
+                    artist: join(vec![season, episode]),
+                    album: join(vec![clean(&c.year), runtime]),
+                },
+            }
+        }
+        MediaKind::Audiobook => Track {
+            title: i.title.clone(),
+            artist: clean(&i.subtitle),
+            album: join(vec![
+                clean(&c.series).map(|s| match clean(&c.part) {
+                    Some(p) => format!("{s}, book {p}"),
+                    None => s,
+                }),
+                clean(&c.narrator).map(|n| format!("Read by {n}")),
+            ]),
+        },
+        _ => Track {
+            title: i.title.clone(),
+            artist: clean(&i.subtitle),
+            album: join(vec![
+                clean(&c.episode).map(|e| format!("Episode {e}")),
+                clean(&c.published),
+            ]),
+        },
     }
 }
 
@@ -268,6 +376,22 @@ pub fn render(
         _ => None,
     };
     let shown = current_view(np, settings);
+    if let Some(flat) = flat_layout(np.item.kind, settings) {
+        let scene = Scene {
+            now: flat_track(&np.item, shown == View::Series),
+            next: None,
+            then: None,
+            art,
+            service: np.provider_name.to_string(),
+            paused: np.paused,
+            media: if np.item.kind.is_video() {
+                nowplaying::Media::Video
+            } else {
+                nowplaying::Media::Spoken
+            },
+        };
+        return Ok(nowplaying::render(&scene, flat, profile, orientation, tone));
+    }
     if np.item.kind.is_video() {
         let i = &np.item;
         let c = &i.credits;
@@ -298,10 +422,12 @@ pub fn render(
             service: np.provider_name.to_string(),
             paused: np.paused,
         };
-        let layout = match settings.now_playing.video {
-            VideoLayout::Pick => video::Layout::Pick,
+        let layout = match settings.now_playing.video_for(np.item.kind) {
+            VideoLayout::Tube => video::Layout::Tube,
             VideoLayout::OneSheet => video::Layout::OneSheet,
             VideoLayout::Rental => video::Layout::Rental,
+            // flat_layout() draws these.
+            VideoLayout::Standard | VideoLayout::RisoPrint => video::Layout::Tube,
         };
         return Ok(video::render(&v, layout, profile, orientation, tone));
     }
@@ -321,6 +447,14 @@ pub fn render(
             art,
             service: np.provider_name.to_string(),
             paused: np.paused,
+            shelf: np
+                .shelf
+                .iter()
+                .map(|b| spoken::Neighbour {
+                    title: b.title.clone(),
+                    author: b.author.clone(),
+                })
+                .collect(),
             due: Some(due_date(
                 jiff::tz::TimeZone::system()
                     .to_datetime(jiff::Timestamp::now())
@@ -334,12 +468,14 @@ pub fn render(
                 AudiobookLayout::Library => spoken::Layout::Library,
                 AudiobookLayout::Paperback => spoken::Layout::Paperback,
                 AudiobookLayout::OpenBook => spoken::Layout::OpenBook,
+                AudiobookLayout::Standard | AudiobookLayout::RisoPrint => spoken::Layout::Listing,
             },
             spoken::Kind::Podcast => match settings.now_playing.podcast {
                 PodcastLayout::Ticket => spoken::Layout::Ticket,
                 PodcastLayout::Listing => spoken::Layout::Listing,
                 PodcastLayout::OnAir => spoken::Layout::OnAir,
                 PodcastLayout::ArchiveTape => spoken::Layout::ArchiveTape,
+                PodcastLayout::Standard | PodcastLayout::RisoPrint => spoken::Layout::Listing,
             },
         };
         return Ok(spoken::render(&s, layout, profile, orientation, tone));
@@ -359,6 +495,7 @@ pub fn render(
             art,
             service: np.provider_name.to_string(),
             paused: np.paused,
+            media: nowplaying::Media::Music,
         }
     } else {
         Scene {
@@ -368,6 +505,7 @@ pub fn render(
             art,
             service: np.provider_name.to_string(),
             paused: np.paused,
+            media: nowplaying::Media::Music,
         }
     };
     Ok(nowplaying::render(
@@ -402,6 +540,7 @@ mod tests {
             duration_ms: Some(ms),
             credits: Default::default(),
             art: None,
+            wide: None,
         }
     }
 
@@ -421,6 +560,7 @@ mod tests {
             up_next: vec![item("two", 180_000)],
             polled_at: Some(t),
             previous: None,
+            shelf: Vec::new(),
         };
         let i = info(Some(&np), &settings, &profile).unwrap();
         let (next_key, start) = i.next.clone().unwrap();
@@ -481,6 +621,7 @@ mod tests {
             up_next: next,
             polled_at: None,
             previous,
+            shelf: Vec::new(),
         }
     }
 
@@ -582,5 +723,85 @@ mod tests {
     fn the_due_date_is_one_week_later() {
         assert_eq!(due_date(jiff::civil::date(2026, 12, 20)), "27 DEC 2026");
         assert_eq!(due_date(jiff::civil::date(2026, 12, 28)), "4 JAN 2027");
+    }
+
+    #[test]
+    fn standard_and_riso_print_show_each_kind() {
+        use gatefold_providers::Credits;
+        let film = MediaItem {
+            kind: MediaKind::Movie,
+            title: "The Long Harbour".into(),
+            credits: Credits {
+                year: Some("2023".into()),
+                rating: Some("12A".into()),
+                ..Default::default()
+            },
+            ..item("m", 6_300_000)
+        };
+        let t = flat_track(&film, false);
+        assert_eq!(t.title, "The Long Harbour");
+        assert_eq!(t.artist.as_deref(), Some("2023 · 1 h 45 min"));
+        assert_eq!(t.album.as_deref(), Some("12A"));
+        let episode = MediaItem {
+            kind: MediaKind::TvEpisode,
+            title: "The Long Night".into(),
+            subtitle: Some("Marlow Fen".into()),
+            credits: Credits {
+                season: Some("2".into()),
+                episode: Some("5".into()),
+                ..Default::default()
+            },
+            ..item("e", 2_700_000)
+        };
+        let t = flat_track(&episode, false);
+        assert_eq!(t.title, "Marlow Fen");
+        assert_eq!(t.artist.as_deref(), Some("The Long Night"));
+        assert_eq!(t.album.as_deref(), Some("Series 2 · Episode 5 · 45 min"));
+        // Series mode shows nothing that changes at each episode.
+        let t = flat_track(&episode, true);
+        assert_eq!(
+            (t.title.as_str(), t.artist.as_deref()),
+            ("Marlow Fen", Some("Series 2"))
+        );
+        let book = MediaItem {
+            kind: MediaKind::Audiobook,
+            subtitle: Some("Ines Calloway".into()),
+            credits: Credits {
+                narrator: Some("Tom Varley".into()),
+                ..Default::default()
+            },
+            ..item("b", 1)
+        };
+        assert_eq!(
+            flat_track(&book, false).album.as_deref(),
+            Some("Read by Tom Varley")
+        );
+
+        // The two layouts draw for each kind. No other layout is flat.
+        let profile = PanelProfile::inky_impression_13();
+        let mut s = Settings::default();
+        assert_eq!(flat_layout(MediaKind::Movie, &s), None);
+        assert_eq!(flat_layout(MediaKind::Track, &s), None);
+        s.now_playing.video = VideoLayout::Standard;
+        s.now_playing.tv = VideoLayout::RisoPrint;
+        s.now_playing.audiobook = AudiobookLayout::RisoPrint;
+        s.now_playing.podcast = PodcastLayout::Standard;
+        assert_eq!(
+            flat_layout(MediaKind::Movie, &s),
+            Some(nowplaying::Layout::Standard)
+        );
+        assert_eq!(
+            flat_layout(MediaKind::TvEpisode, &s),
+            Some(nowplaying::Layout::RisoPrint)
+        );
+        let pod = MediaItem {
+            kind: MediaKind::PodcastEpisode,
+            ..item("p", 1)
+        };
+        for i in [film, episode, book, pod] {
+            assert!(flat_layout(i.kind, &s).is_some());
+            let f = render(&playing(i, vec![], None), None, &s, &profile).unwrap();
+            assert_eq!((f.width(), f.height()), (profile.width, profile.height));
+        }
     }
 }

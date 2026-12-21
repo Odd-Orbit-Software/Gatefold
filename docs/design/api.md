@@ -178,11 +178,12 @@ Read [Updates from the web UI](updates.md) for the install steps.
 | `layout` | `tour-bill`, `centre-label`, `riso-print`, `standard`, `cassette`, `mixtape`, `tape-deck` | `tour-bill` |
 | `dither` | `auto`, `pimoroni`, `gatefold` | `auto` |
 | `now_playing.anticipate` | `true`, `false`: start the refresh of the next track before the current track ends | `true` |
-| `now_playing.audiobook` | `listing`, `shelf`, `library`, `paperback`, `open-book`: the layout for audiobooks | `listing` |
-| `now_playing.podcast` | `ticket`, `listing`, `on-air`, `archive-tape`: the layout for podcast episodes | `ticket` |
+| `now_playing.audiobook` | `listing`, `shelf`, `library`, `paperback`, `open-book`, `standard`, `riso-print`: the layout for audiobooks | `listing` |
+| `now_playing.podcast` | `ticket`, `listing`, `on-air`, `archive-tape`, `standard`, `riso-print`: the layout for podcast episodes | `ticket` |
 | `now_playing.album_mode` | `true`, `false`: show the album, not each track, while an album plays | `false` |
 | `now_playing.series_mode` | `true`, `false`: show the series and the season, not each TV episode | `false` |
-| `now_playing.video` | `pick`, `one-sheet`, `rental`: the layout for films and TV episodes | `pick` |
+| `now_playing.video` | `tube`, `one-sheet`, `rental`, `standard`, `riso-print`: the layout for films. The old value `pick` is the same as `tube` | `tube` |
+| `now_playing.tv` | `tube`, `one-sheet`, `rental`, `standard`, `riso-print`: the layout for TV episodes. Settings from before 1.5.0 do not have it. Then it has the value of `now_playing.video` | `tube` |
 | `buttons.a` to `buttons.d` | `none`, `play_pause`, `next`, `previous`, `show_photos`, `next_layout`, `refresh`, `quiet_start`, `quiet_stop`, `orientation`, `show_address` | `none` |
 | `quiet.enabled` | `true`, `false`: use quiet hours | `false` |
 | `quiet.start` | A time as `HH:MM`, 24-hour | `23:00` |

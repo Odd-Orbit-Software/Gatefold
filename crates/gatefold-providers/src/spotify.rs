@@ -254,6 +254,7 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
                 ..Default::default()
             },
             art: largest(i.get("images")).or_else(|| largest(i.pointer("/show/images"))),
+            wide: None,
         },
         _ => MediaItem {
             kind: MediaKind::Track,
@@ -285,6 +286,7 @@ pub(crate) fn media_item(i: &Value) -> Option<MediaItem> {
                 ..Default::default()
             },
             art: largest(i.pointer("/album/images")),
+            wide: None,
         },
     })
 }

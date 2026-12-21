@@ -527,6 +527,27 @@ impl Face {
         }
     }
 
+    /// Copy a flat drawing onto the face. `ink` gives the ink of each panel
+    /// pixel from the ink of the drawing, or None to leave the pixel.
+    pub(crate) fn paint_with(
+        &self,
+        d: &mut Draw,
+        flat: &Canvas,
+        ink: impl Fn(i32, i32, Colour) -> Option<Colour>,
+    ) {
+        let r = self.bounds();
+        for y in r.y..r.bottom() {
+            for x in r.x..r.right() {
+                if let Some((u, v)) = self.uv(x, y)
+                    && let Some(c) = flat.get(u as i32, v as i32).and_then(Colour::from_code)
+                    && let Some(c) = ink(x, y, c)
+                {
+                    d.canvas.set(x, y, c);
+                }
+            }
+        }
+    }
+
     /// Copy only the pixels of one ink of a flat drawing onto the face.
     pub(crate) fn paint_only(&self, d: &mut Draw, flat: &Canvas, only: Colour) {
         let r = self.bounds();
