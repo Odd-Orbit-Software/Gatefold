@@ -828,15 +828,6 @@ fn tape(d: &mut Draw, pl: Place, big: &str, small: Option<&str>, name: &str) {
     ]
     .map(|(x, y)| pl.p(x, y));
     shapes::polygon(&mut d.canvas, &hull, |_, _| INK);
-    // The lid of the door stands out a little at the far corner.
-    let lid = [
-        (897.0, 317.0),
-        (954.0, 346.5),
-        (957.0, 349.5),
-        (955.0, 352.0),
-    ]
-    .map(|(x, y)| pl.p(x, y));
-    shapes::polygon(&mut d.canvas, &lid, |_, _| INK);
 
     let g = pl.k * 0.5;
     let u = |v: f32| (v * g).round() as i32;
@@ -891,9 +882,7 @@ fn tape(d: &mut Draw, pl: Place, big: &str, small: Option<&str>, name: &str) {
         at(20.0, 152.0),
         at(20.0, 60.0),
         at(1120.0, 60.0),
-        at(1120.0, 132.0),
-        at(1126.0, 142.0),
-        at(1139.0, 145.0),
+        at(1120.0, 140.0),
     ];
     for q in &mut line {
         q.0 = q.0.min(tw - 1.0);
