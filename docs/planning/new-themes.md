@@ -179,6 +179,32 @@ The code is `rental()`, `case()` and `tape()` in
 - In portrait, the same group is smaller and at the bottom. The title is
   above it.
 
+## Lobby one-sheet, drawn again
+
+The owner selected a new drawing for the video layout `one-sheet` on
+2026-12-21. It is in version 1.5.0. The mockup is
+`film-lobby-lightbox.png`. The code is `one_sheet()` and `lightbox()` in
+`crates/gatefold-render/src/video.rs`.
+
+- The lightbox is a solid object in perspective. Its corners are traced
+  from the mockup. It has a black side, a dark grey top and a dark grey
+  front with a row of yellow bulbs: nine across and twelve down.
+- The poster is in a white mount in the front. A black edge at the right
+  and at the bottom of the mount gives it depth.
+- A plate under the lightbox shows the state on a black label.
+- The wall is the main ink of the poster, or blue. The floor is red. If
+  the wall is red, the floor is blue.
+- The text is black on a white panel, thus it is clear on each wall
+  colour. The title has a maximum of three lines. The capitals become
+  taller to fill the height.
+- The year and the runtime are on one line. The rating is in a box with
+  a black outline.
+- The service is on a black chip in the top right corner.
+- The mockup has a frame of a device and the labels "SERVICE:" and
+  "STATE:". The layout does not have them.
+- In portrait, the lightbox is at the top and the white panel is below
+  the floor.
+
 ## The podcast layouts
 
 The owner selected these two from six mockups on 2026-12-20.

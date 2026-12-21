@@ -133,8 +133,8 @@ const VIDEO_LAYOUTS: { value: VideoLayout; name: string; desc: string; art: stri
   {
     value: 'one-sheet',
     name: 'Lobby one-sheet',
-    desc: 'The framed poster on one ink from the poster, with NOW SHOWING, the title and a billing block.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#c3312d"/><rect x="3" y="3" width="36" height="54" fill="#141414"/><rect x="5" y="5" width="32" height="50" fill="#2747b3"/><rect x="43" y="5" width="34" height="1" fill="#fff"/><rect x="43" y="10" width="30" height="8" fill="#fff"/><rect x="43" y="20" width="24" height="8" fill="#fff"/><rect x="43" y="40" width="10" height="6" fill="#fff"/><rect x="56" y="40" width="10" height="6" fill="#fff"/><rect x="70" y="39" width="7" height="7" fill="#fff"/></svg>`,
+    desc: 'The poster in a cinema lightbox with a row of bulbs, on a wall of one ink from the poster. The title, year, runtime and rating are beside it.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect x="38" width="42" height="44" fill="#fff"/><rect y="44" width="80" height="16" fill="#c3312d"/><polygon points="5,9 31,7 35,9 9,11" fill="#444"/><polygon points="5,9 9,11 9,49 5,47" fill="#141414"/><polygon points="9,11 35,9 35,46 9,49" fill="#141414"/><polygon points="12,14 32,12.5 32,43 12,45.5" fill="#2c7a41" stroke="#fff" stroke-width="1"/><g fill="#e6c02a"><circle cx="10.5" cy="12.5" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="22" cy="11.5" r="1"/><circle cx="28" cy="11" r="1"/><circle cx="33.5" cy="10.7" r="1"/><circle cx="10.5" cy="47.3" r="1"/><circle cx="16" cy="46.8" r="1"/><circle cx="22" cy="46.2" r="1"/><circle cx="28" cy="45.6" r="1"/><circle cx="33.5" cy="45" r="1"/></g><rect x="43" y="10" width="30" height="9" fill="#141414"/><rect x="43" y="22" width="24" height="9" fill="#141414"/><rect x="43" y="35" width="16" height="4" fill="#141414"/><rect x="62" y="34.5" width="7" height="5" fill="none" stroke="#141414" stroke-width="0.8"/></svg>`,
   },
   {
     value: 'rental',

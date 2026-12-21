@@ -20,6 +20,11 @@ stands at the left, with the poster on its front and the title on its
 spine. The tape lies in front of it. The service is on a tag at the top,
 and NOW WATCHING or PAUSED is on a sticker at the bottom.
 
+Lobby one-sheet, the other film and TV layout with the poster, shows the
+poster in a cinema lightbox now. The lightbox has a row of yellow bulbs
+and a plate that reads NOW SHOWING or PAUSED. The title and the details
+are in black on a white panel beside it.
+
 ### For developers
 
 #### Added
@@ -44,6 +49,9 @@ and NOW WATCHING or PAUSED is on a sticker at the bottom.
 - `Face::paint_with()` in `cassette.rs`: paints a face and lets the
   caller set the ink of each panel pixel.
 - The mockup `film-rental-tape.png`.
+- `lightbox()` in `video.rs`: the poster case of Lobby one-sheet, as
+  flat faces on corners traced from the mockup.
+- The mockup `film-lobby-lightbox.png`.
 
 #### Changed
 
@@ -56,9 +64,11 @@ and NOW WATCHING or PAUSED is on a sticker at the bottom.
 - `rental()` in `video.rs` is new. It does not use `tape_face()` and
   `sleeve()`, the flat drawings, and they are gone. The bar at the
   bottom is gone too.
+- `one_sheet()` in `video.rs` is new. `rating_box()` draws an outline
+  and does not show the word RATED.
 - `tag()` in `broadcast.rs` is `pub(crate)`.
-- The cards for Off the shelf, Centre Label and Rental tape in
-  `web/src/settings.ts`.
+- The cards for Off the shelf, Centre Label, Rental tape and Lobby
+  one-sheet in `web/src/settings.ts`.
 - `docs/usage/now-playing.md` and two images, `docs/usage/services.md` and
   `docs/planning/new-themes.md`.
 
@@ -79,6 +89,8 @@ Desktop:
 - Rental tape: renders in both orientations, compared with the mockup
   part by part. The cases: a film, an episode, a long title with a
   pause, no poster, and a yellow poster.
+- Lobby one-sheet: renders in both orientations, compared with the
+  mockup. The cases are the same as for Rental tape.
 
 Not done:
 

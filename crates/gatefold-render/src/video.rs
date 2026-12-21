@@ -6,9 +6,10 @@
 //! - **Pick**: a TV-guide page. The show or the film is the headline. A box
 //!   in one ink from the poster marks the day's pick, with the season and
 //!   the episode. A ruled row gives the year, the runtime and the rating.
-//! - **OneSheet**: a lobby one-sheet. The ground is one ink from the
-//!   poster. The poster is in a black frame. NOW SHOWING, the title and a
-//!   billing block are beside it.
+//! - **OneSheet**: a lobby one-sheet. The poster is in a lightbox with a
+//!   row of bulbs, in perspective, on a wall of one ink from the poster.
+//!   A plate under it shows the state. The title and a billing block are
+//!   beside it on a white panel.
 //! - **Rental**: a video-rental tape, in perspective. The slipcase stands
 //!   at the left: the poster is its front, and the spine has the title and
 //!   a price sticker. The cassette lies in front of it, with its reels, its
@@ -337,135 +338,277 @@ fn pick(d: &mut Draw, v: &Video) {
 
 // ----------------------------------------------------------------- One-sheet
 
-/// The framed one-sheet in a cinema lobby, with its billing block.
-fn one_sheet(d: &mut Draw, v: &Video) {
-    let ground = ink_of(v, Colour::Red);
-    let fg = text_on(ground);
-    d.canvas
-        .fill(Rect::new(0, 0, d.w() as u32, d.h() as u32), ground);
-    let l = label();
-
-    // The frame and the poster.
-    let (frame, col_x, col_w) = if d.portrait {
-        let frame = Rect::new(60, 60, 700, 1020);
-        (frame, frame.right() + 40, d.w() - 60 - frame.right() - 40)
-    } else {
-        let frame = Rect::new(50, 40, 760, 1120);
-        (frame, frame.right() + 60, d.w() - 60 - frame.right() - 60)
+/// A poster case in a cinema lobby: a deep black lightbox on the wall, in
+/// perspective, with a row of bulbs around the poster and a plate with the
+/// state under it. The corners are traced from the mockup.
+fn lightbox(d: &mut Draw, v: &Video, pl: Place) {
+    let g = pl.k;
+    let u = |x: f32| (x * g).round() as i32;
+    let dots = |d: &mut Draw, face: &Face, part: &Canvas| {
+        face.paint_with(d, part, |x, y, c| {
+            Some(if c == DOTS { shapes::moulding(x, y) } else { c })
+        });
     };
-    d.canvas.fill(frame, INK);
-    let poster = Rect::new(frame.x + 30, frame.y + 30, frame.w - 60, frame.h - 60);
-    d.art_or_title(v.art.as_ref(), poster, PAPER, &headline(v));
-    d.canvas.outline(poster, 3, PAPER);
+    let edges = |d: &mut Draw, q: [(f32, f32); 4]| {
+        for i in 0..4 {
+            shapes::line(&mut d.canvas, q[i], q[(i + 1) % 4], 4.0, INK);
+        }
+    };
 
-    let sb = 120.0;
-    d.line(
-        l,
-        state(v, "NOW SHOWING"),
-        col_x,
-        col_w,
-        sb,
-        Align::Left,
-        fg,
+    // The plate under the case: a black side and a dotted front with the
+    // state on a black label.
+    let plate_side = pl.quad([
+        (247.0, 703.0),
+        (292.0, 698.0),
+        (290.0, 763.0),
+        (247.0, 742.0),
+    ]);
+    shapes::polygon(&mut d.canvas, &plate_side, |_, _| INK);
+    let plate_q = pl.quad([
+        (292.0, 698.0),
+        (558.0, 668.0),
+        (558.0, 727.0),
+        (290.0, 763.0),
+    ]);
+    let (pw, ph) = (u(266.0), u(64.0));
+    let plate = Face::new(plate_q, pw as f32, ph as f32);
+    let mut f = flat(d, pw as u32, ph as u32);
+    f.canvas.fill(Rect::new(0, 0, pw as u32, ph as u32), DOTS);
+    let name = Rect::new(u(13.0), u(15.0), u(238.0) as u32, u(32.0) as u32);
+    f.canvas.fill(name, INK);
+    let st = with_cap(Font::Bold, 13.0 * g).tracked(0.22);
+    let (st, text) = fit_line(st, state(v, "NOW SHOWING"), name.w as f32 - 16.0, 16.0);
+    let tw = shape(st, &text).width - st.px * st.tracking;
+    shape(st, &text).draw(
+        &mut f.canvas,
+        name.x as f32 + (name.w as f32 - tw) / 2.0,
+        name.y as f32 + (name.h as f32 + st.cap_height()) / 2.0,
+        PAPER,
     );
-    d.canvas.fill(Rect::new(col_x, 146, col_w as u32, 8), fg);
+    dots(d, &plate, &f.canvas);
+    edges(d, plate_q);
 
-    // The billing block: year, runtime and the rating in a box.
-    let year = clean(&v.year);
-    let run = runtime(v);
-    let rating = clean(&v.rating).map(|r| caps(&r));
-
-    if d.portrait {
-        // Beside the frame: the billing, stacked. Under it: the title.
-        // The values read on their own: "2023", "52 MIN", and the rating
-        // box carries its own word.
-        let mut base = 300.0;
-        let big = display(110.0);
-        for val in [&year, &run].into_iter().flatten() {
-            let (s, t) = fit_line(big, val, col_w as f32, 48.0);
-            d.line(s, &t, col_x, col_w, base, Align::Left, fg);
-            base += 160.0;
-        }
-        if let Some(r) = &rating {
-            rating_box(d, r, col_x, (base - 90.0) as i32, 150, fg, ground);
-        }
-        let x = 60;
-        let w = d.w() - 120;
-        let mut top = frame.bottom() as f32 + 60.0;
-        let tf = fit_box(
-            display(180.0),
-            &caps(&headline(v)),
-            w as f32,
-            300.0,
-            2,
-            0.9,
-            64.0,
-        );
-        let b = d.lines(&tf, x, w, top, 0.9, Align::Left, fg);
-        top = b + 40.0;
-        episode_lines(d, v, x, w, top, fg);
-        let (vs, vt) = fit_line(l, &caps(&v.service), w as f32, 28.0);
-        d.line(vs, &vt, x, w, (d.h() - 60) as f32, Align::Left, fg);
-    } else {
-        let has_ep = has_episode_line(v);
-        let title_h = if has_ep { 380.0 } else { 520.0 };
-        let tf = fit_box(
-            display(250.0),
-            &caps(&headline(v)),
-            col_w as f32,
-            title_h,
-            3,
-            0.9,
-            72.0,
-        );
-        d.lines(&tf, col_x, col_w, 200.0, 0.9, Align::Left, fg);
-        episode_lines(d, v, col_x, col_w, 590.0, fg);
-        d.canvas.fill(Rect::new(col_x, 760, col_w as u32, 2), fg);
-        // The values in a row, with the rating box at the end. One size
-        // for all values, so that the row fits.
-        let side = 112;
-        let vals: Vec<&String> = [&year, &run].into_iter().flatten().collect();
-        let room = (col_w - if rating.is_some() { side + 40 } else { 0 }) as f32;
-        let gap = 50.0;
-        let at = |px: f32| {
-            vals.iter()
-                .map(|t| shape(display(px), t).width)
-                .sum::<f32>()
-                + gap * vals.len().saturating_sub(1) as f32
-        };
-        let mut px = 130.0f32;
-        while px > 48.0 && at(px) > room {
-            px *= 0.95;
-        }
-        let big = display(px);
-        let mut x = col_x;
-        let base = 900.0;
-        // With no year and no runtime, the rating box starts the row.
-        let no_values = vals.is_empty();
-        for t in vals {
-            let wdt = shape(big, t).width as i32;
-            d.line(big, t, x, wdt, base, Align::Left, fg);
-            x += wdt + gap as i32;
-        }
-        if let Some(r) = &rating {
-            rating_box(
-                d,
-                r,
-                if no_values {
-                    col_x
-                } else {
-                    (col_x + col_w - side).max(x)
-                },
-                base as i32 - side,
-                side,
-                fg,
-                ground,
-            );
-        }
-        d.canvas.fill(Rect::new(col_x, 1040, col_w as u32, 2), fg);
-        let (vs, vt) = fit_line(l, &caps(&v.service), col_w as f32, 28.0);
-        d.line(vs, &vt, col_x, col_w, 1110.0, Align::Left, fg);
+    // The case: the black side, the dotted top, the front.
+    let side = pl.quad([
+        (170.0, 158.0),
+        (232.0, 190.0),
+        (233.0, 705.0),
+        (170.0, 672.0),
+    ]);
+    shapes::polygon(&mut d.canvas, &side, |_, _| INK);
+    let lid = pl.quad([
+        (170.0, 158.0),
+        (562.0, 125.0),
+        (625.0, 160.0),
+        (232.0, 190.0),
+    ]);
+    shapes::polygon(&mut d.canvas, &lid, shapes::moulding);
+    edges(d, lid);
+    let front_q = pl.quad([
+        (232.0, 190.0),
+        (625.0, 160.0),
+        (625.0, 657.0),
+        (233.0, 705.0),
+    ]);
+    let (fw, fh) = (u(392.0), u(500.0));
+    let front = Face::new(front_q, fw as f32, fh as f32);
+    let mut f = flat(d, fw as u32, fh as u32);
+    // The bulbs: nine across, twelve down.
+    let mut bulbs: Vec<(f32, f32)> = Vec::new();
+    for i in 0..9 {
+        let x = 18.0 + 356.0 * i as f32 / 8.0;
+        bulbs.push((x, 18.0));
+        bulbs.push((x, 482.0));
     }
+    for i in 1..11 {
+        let y = 18.0 + 464.0 * i as f32 / 11.0;
+        bulbs.push((18.0, y));
+        bulbs.push((374.0, y));
+    }
+    fill_with(&mut f.canvas, g, |x, y| {
+        if let Some(b) = bulbs.iter().find(|b| near(x, y, b.0, b.1, 11.5)) {
+            return Some(if near(x, y, b.0, b.1, 8.5) {
+                Colour::Yellow
+            } else {
+                INK
+            });
+        }
+        Some(if rr(x, y, 36.0, 35.0, 347.0, 452.0, 0.0) {
+            PAPER
+        } else if rr(x, y, 33.0, 32.0, 360.0, 464.0, 0.0) {
+            INK
+        } else {
+            DOTS
+        })
+    });
+    let poster = Rect::new(u(46.0), u(45.0), u(291.0) as u32, u(397.0) as u32);
+    if v.art.is_none() {
+        f.art_or_title(None, poster, PAPER, &headline(v));
+        f.canvas.outline(poster, 3, INK);
+    }
+    dots(d, &front, &f.canvas);
+    if let Some(art) = v.art.as_ref() {
+        let mut img = fit_image(art, poster.w, poster.h, Fit::COVER_CENTRE);
+        tone::lift_shadows(&mut img, d.tone.lift);
+        front.part(poster).paint_photo(d, &img);
+    }
+    edges(d, front_q);
+}
+
+/// The rating in a box with a black outline.
+fn rating_box(d: &mut Draw, r: &str, x: i32, y: i32, h: i32) -> i32 {
+    let (s, t) = fit_line(with_cap(Font::Bold, h as f32 * 0.42), r, 260.0, 28.0);
+    let w = shape(s, &t).width as i32 + 40;
+    let b = Rect::new(x, y, w as u32, h as u32);
+    d.canvas.outline(b, 5, INK);
+    d.line(
+        s,
+        &t,
+        x,
+        w,
+        y as f32 + (h as f32 + s.cap_height()) / 2.0,
+        Align::Centre,
+        INK,
+    );
+    w
+}
+
+/// A lobby one-sheet: the poster in a lightbox on a wall of one ink from
+/// the poster. The title and the billing are on a white panel. The floor
+/// is a band of a second ink.
+fn one_sheet(d: &mut Draw, v: &Video) {
+    let wall = ink_of(v, Colour::Blue);
+    let floor = if wall == Colour::Red {
+        Colour::Blue
+    } else {
+        Colour::Red
+    };
+    let (w, h) = (d.w(), d.h());
+    let portrait = d.portrait;
+    let pl = if portrait {
+        Place {
+            k: 1.5,
+            ox: 4.0,
+            oy: -78.0,
+        }
+    } else {
+        Place {
+            k: 1.65,
+            ox: -190.0,
+            oy: -124.0,
+        }
+    };
+    let floor_y = pl.p(0.0, 632.0).1 as i32;
+    d.canvas.fill(Rect::new(0, 0, w as u32, h as u32), wall);
+    // The white panel for the text, and the floor.
+    let panel = if portrait {
+        Rect::new(0, 1110, w as u32, (h - 1110) as u32)
+    } else {
+        let x = pl.p(560.0, 0.0).0 as i32;
+        Rect::new(x, 0, (w - x) as u32, floor_y as u32)
+    };
+    let floor_h = if portrait {
+        1110 - floor_y
+    } else {
+        h - floor_y
+    };
+    d.canvas
+        .fill(Rect::new(0, floor_y, w as u32, floor_h as u32), floor);
+    d.canvas.fill(panel, PAPER);
+    d.canvas.fill(Rect::new(0, floor_y - 2, w as u32, 4), INK);
+    if portrait {
+        d.canvas.fill(Rect::new(0, 1108, w as u32, 4), INK);
+    } else {
+        d.canvas
+            .fill(Rect::new(panel.x - 2, 0, 4, floor_y as u32), INK);
+    }
+
+    // The service, on a black chip in the top right corner.
+    let ts = Style::new(Font::Bold, 30.0).tracked(0.2);
+    let (ts, tt) = fit_line(ts, &caps(&v.service), 420.0, 28.0);
+    let tw = shape(ts, &tt).width - ts.px * ts.tracking;
+    let chip = Rect::new(w - tw as i32 - 56, 0, tw as u32 + 56, 62);
+    d.canvas.fill(chip, INK);
+    shape(ts, &tt).draw(
+        &mut d.canvas,
+        chip.x as f32 + 28.0,
+        (62.0 + ts.cap_height()) / 2.0,
+        PAPER,
+    );
+
+    // The title, the episode, and the billing: year, runtime, rating.
+    let has_ep = has_episode_line(v);
+    let (x, cw, top, hmax, lines, facts_top) = if portrait {
+        (
+            60,
+            w - 120,
+            1150,
+            if has_ep { 150.0 } else { 250.0 },
+            2,
+            1490,
+        )
+    } else {
+        let x = pl.p(665.0, 0.0).0 as i32;
+        (
+            x,
+            w - 66 - x,
+            272,
+            if has_ep { 330.0 } else { 487.0 },
+            3,
+            803,
+        )
+    };
+    let tf = fit_box(
+        display(260.0),
+        &caps(&headline(v)),
+        cw as f32,
+        hmax / TALL,
+        lines,
+        0.9,
+        56.0,
+    );
+    // The lines fill the height: the capitals become taller, to a limit.
+    let n = tf.lines.len() as f32;
+    let natural = tf.style.cap_height().ceil();
+    let stretch = (hmax / (natural * (n + 0.21 * (n - 1.0)))).clamp(TALL, 2.3);
+    let gap = (natural * stretch * 0.21) as i32;
+    let tb = d.tall_block(&tf, x, cw, top, stretch, gap, Align::Left, INK);
+    episode_lines(d, v, x, cw, tb as f32 + 34.0, INK);
+    let facts: Vec<String> = [clean(&v.year), runtime(v)].into_iter().flatten().collect();
+    let rating = clean(&v.rating).map(|r| caps(&r));
+    let box_h = if portrait { 72 } else { 78 };
+    let mut fx = x;
+    if !facts.is_empty() {
+        let room = cw as f32 - if rating.is_some() { 190.0 } else { 0.0 };
+        let (fs, ft) = fit_line(
+            with_cap(Font::Display, box_h as f32 * 0.88 / 1.4),
+            &facts.join(" · "),
+            room,
+            20.0,
+        );
+        let fw = shape(fs, &ft).width as i32;
+        let ff = Fitted {
+            style: fs,
+            lines: vec![ft],
+        };
+        let fcap = (fs.cap_height().ceil() * 1.4) as i32;
+        d.tall_block(
+            &ff,
+            x,
+            cw,
+            facts_top + (box_h - fcap) / 2,
+            1.4,
+            0,
+            Align::Left,
+            INK,
+        );
+        fx = x + fw + 30;
+    }
+    if let Some(r) = &rating {
+        rating_box(d, r, fx, facts_top, box_h);
+    }
+
+    lightbox(d, v, pl);
 }
 
 /// Two lines for an episode: "SERIES 2 · EPISODE 5" in the label style,
@@ -500,23 +643,6 @@ fn episode_lines(d: &mut Draw, v: &Video, x: i32, w: i32, top: f32, fg: Colour) 
 
 fn has_episode_line(v: &Video) -> bool {
     season_episode(v).is_some() || episode_title(v).is_some()
-}
-
-/// The rating in a solid box of `fg`, with the text in `ground`: the word
-/// RATED at the top and the rating under it, so the box labels itself.
-fn rating_box(d: &mut Draw, r: &str, x: i32, y: i32, side: i32, fg: Colour, ground: Colour) {
-    let word = Style::new(Font::Bold, 28.0).tracked(0.12);
-    let top = 14.0 + word.cap_height();
-    let room = side as f32 - top - 28.0;
-    let (s, t) = fit_line(display(room * 1.25), r, side as f32 * 1.6, 36.0);
-    let w = (shape(s, &t).width as i32 + 32)
-        .max(shape(word, "RATED").width as i32 + 28)
-        .max(side);
-    let b = Rect::new(x, y, w as u32, side as u32);
-    d.canvas.fill(b, fg);
-    d.line(word, "RATED", x, w, y as f32 + top, Align::Centre, ground);
-    let base = (y + side) as f32 - 16.0;
-    d.line(s, &t, x, w, base, Align::Centre, ground);
 }
 
 // -------------------------------------------------------------------- Rental

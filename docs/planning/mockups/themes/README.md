@@ -32,6 +32,7 @@ Gatefold fonts. Read [the plan](../../new-themes.md).
 | `podcast-on-air.png` | On air |
 | `podcast-archive-tape.png` | Archive tape |
 | `film-rental-tape.png` | Rental tape (the new drawing) |
+| `film-lobby-lightbox.png` | Lobby one-sheet (the new drawing) |
 
 ## Prompts
 
@@ -115,4 +116,10 @@ Podcast theme "Archive tape". The episode: MARKETS AT DAWN, episode 48 of the po
 
 ```text
 Film theme "Rental tape". The film: THE LONG HARBOUR, 2023, rated 12A, 1 h 45 min. Its poster art is a lighthouse on a dark headland with a yellow beam of light across a blue night sky. Show a VHS video cassette and its cardboard rental sleeve as solid three-dimensional objects drawn in flat inks with hard-edged shading. The sleeve stands upright at the left, turned slightly so its front with the poster art and its narrow spine (reading THE LONG HARBOUR down it) are both visible, with a round BE KIND REWIND sticker and a rental price label. The black cassette lies flat in front of it at the right, seen in perspective from above and slightly from the front: the top face has two reel windows with white spools, ridges, and a white paper label reading THE LONG HARBOUR, 2023 · 1 h 45 min, T-120, SP; the front face is the hinged tape door, and one side face is visible with a spine label reading THE LONG HARBOUR. The film title THE LONG HARBOUR is very large in condensed capitals at the top right, with 2023 · RATED 12A · 1 H 45 MIN under it. Show the state NOW WATCHING and the service PLEX small, where they suit the design. The ground is blue.
+```
+
+### Lobby one-sheet
+
+```text
+Film theme "Lobby one-sheet". The film: THE LONG HARBOUR, 2023, rated 12A, 1 h 45 min. Its poster art is a lighthouse on a dark headland with a yellow beam of light across a blue night sky. Show a cinema lobby poster case as a solid three-dimensional object drawn in flat inks with hard-edged shading: a deep black lightbox frame hung on the wall, turned slightly so that its front and one side are visible, with a row of round yellow marquee bulbs around the poster and the poster art inside it. A small plate under the frame reads NOW SHOWING. Beside it, the film title THE LONG HARBOUR is very large in condensed capitals, with a billing block under it: 2023 · 1 H 45 MIN and a boxed rating 12A. Show the state NOW SHOWING and the service PLEX small, where they suit the design. The ground is red.
 ```
