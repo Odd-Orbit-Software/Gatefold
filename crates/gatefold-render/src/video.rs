@@ -782,10 +782,10 @@ fn shell_top(x: f32, y: f32) -> Option<Colour> {
     {
         return Some(INK);
     }
-    if x > 1126.0 && (136.0..162.0).contains(&y) {
-        return Some(CLEAR);
-    }
-    let moulded = rr(x, y, 20.0, 60.0, 1160.0, 640.0, 14.0) || (y >= 155.0 && x < 40.0);
+    // The lid of the door goes along the far edge and around the corner.
+    let moulded = rr(x, y, 20.0, 60.0, 1120.0, 640.0, 5.0)
+        || (y >= 145.0 && x >= 1090.0)
+        || (y >= 155.0 && x < 40.0);
     Some(if moulded { DOTS } else { INK })
 }
 
@@ -828,6 +828,15 @@ fn tape(d: &mut Draw, pl: Place, big: &str, small: Option<&str>, name: &str) {
     ]
     .map(|(x, y)| pl.p(x, y));
     shapes::polygon(&mut d.canvas, &hull, |_, _| INK);
+    // The lid of the door stands out a little at the far corner.
+    let lid = [
+        (897.0, 317.0),
+        (954.0, 346.5),
+        (957.0, 349.5),
+        (955.0, 352.0),
+    ]
+    .map(|(x, y)| pl.p(x, y));
+    shapes::polygon(&mut d.canvas, &lid, |_, _| INK);
 
     let g = pl.k * 0.5;
     let u = |v: f32| (v * g).round() as i32;
@@ -872,17 +881,19 @@ fn tape(d: &mut Draw, pl: Place, big: &str, small: Option<&str>, name: &str) {
     let (tw, th) = (1140.0 * g, 600.0 * g);
     let at = |x: f32, y: f32| (x * g, y * g);
     let mut line: Vec<(f32, f32)> = vec![
-        at(1136.0, 164.0),
-        at(1136.0, 594.0),
+        at(1137.0, 572.0),
+        at(1132.0, 588.0),
+        at(1118.0, 596.0),
         at(22.0, 596.0),
         at(8.0, 590.0),
         at(4.0, 576.0),
         at(4.0, 160.0),
         at(20.0, 152.0),
-        at(20.0, 74.0),
-        at(24.0, 64.0),
-        at(34.0, 60.0),
-        at(1124.0, 60.0),
+        at(20.0, 60.0),
+        at(1120.0, 60.0),
+        at(1120.0, 132.0),
+        at(1126.0, 142.0),
+        at(1139.0, 145.0),
     ];
     for q in &mut line {
         q.0 = q.0.min(tw - 1.0);
