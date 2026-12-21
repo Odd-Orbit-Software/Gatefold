@@ -32,6 +32,10 @@ Jellyfin and Plex give the picture. If there is none, the screen shows
 the middle of the poster. The title is very large beside the television,
 with the series and the episode in a yellow box.
 
+Films and TV episodes each have their own layout now. Select the two
+layouts in Settings, in Film and TV layout. After the update, the two
+have the layout that you had before.
+
 ### For developers
 
 #### Added
@@ -90,6 +94,11 @@ with the series and the episode in a yellow box.
   value `pick` still loads. The TV-guide page is gone, and
   `poster_rect()` and `label()` with it. `tall_title()` is the title
   code of `one_sheet()`, as a function for the two layouts.
+- `now_playing.tv` in the settings: the layout for TV episodes.
+  `now_playing.video` is for films only. Settings with no `tv` get the
+  value of `video`. `NowPlayingConfig::video_for()` gives the layout
+  for a kind. The button for the next layout changes the layout of the
+  kind that plays.
 - `tag()` in `broadcast.rs` is `pub(crate)`.
 - The cards for Off the shelf, Centre Label, Rental tape, Lobby
   one-sheet and Tube in `web/src/settings.ts`.

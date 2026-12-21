@@ -37,7 +37,9 @@ fn layout_of(item: &MediaItem, settings: &Settings) -> String {
     match item.kind {
         MediaKind::Audiobook => format!("{:?}", settings.now_playing.audiobook),
         MediaKind::PodcastEpisode => format!("{:?}", settings.now_playing.podcast),
-        MediaKind::Movie | MediaKind::TvEpisode => format!("{:?}", settings.now_playing.video),
+        MediaKind::Movie | MediaKind::TvEpisode => {
+            format!("{:?}", settings.now_playing.video_for(item.kind))
+        }
         _ => format!("{:?}", settings.layout),
     }
 }
@@ -47,7 +49,7 @@ fn layout_of(item: &MediaItem, settings: &Settings) -> String {
 /// a frame is from one episode.
 pub fn wants_wide(np: &NowPlaying, settings: &Settings) -> bool {
     np.item.kind.is_video()
-        && settings.now_playing.video == crate::store::VideoLayout::Tube
+        && settings.now_playing.video_for(np.item.kind) == VideoLayout::Tube
         && current_view(np, settings) != View::Series
 }
 
@@ -308,7 +310,7 @@ pub fn render(
             service: np.provider_name.to_string(),
             paused: np.paused,
         };
-        let layout = match settings.now_playing.video {
+        let layout = match settings.now_playing.video_for(np.item.kind) {
             VideoLayout::Tube => video::Layout::Tube,
             VideoLayout::OneSheet => video::Layout::OneSheet,
             VideoLayout::Rental => video::Layout::Rental,

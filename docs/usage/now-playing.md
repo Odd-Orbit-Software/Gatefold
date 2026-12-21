@@ -134,7 +134,9 @@ Select the layouts in **Settings → Audiobook and podcast layout**.
 
 ## Films and TV
 
-Select a layout in **Settings → Film and TV layout**. Lobby one-sheet and
+Select the layouts in **Settings → Film and TV layout**. Films have one
+layout and TV episodes have a different one, so you can have a poster
+for films and the television for TV. Lobby one-sheet and
 Rental tape show the full poster. For a TV episode, the poster is the
 poster of the series. Tube shows a wide picture when Jellyfin
 or Plex has one.

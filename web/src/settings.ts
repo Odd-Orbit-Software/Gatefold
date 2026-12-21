@@ -721,9 +721,10 @@ export function settingsScreen(section?: string): Screen {
       field('Podcasts', layoutChoice('layout-podcast', 'Podcast layout', PODCAST_LAYOUTS, s.now_playing.podcast, v => void save({ now_playing: { podcast: v } }, spoken))),
     );
 
-    const video = group('Film and TV layout', 'What the frame shows for films and TV episodes.');
+    const video = group('Film and TV layout', 'What the frame shows for films and for TV episodes. Each has its own layout.');
     video.body.append(
-      layoutChoice('layout-video', 'Film and TV layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video)),
+      field('Films', layoutChoice('layout-video', 'Film layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video))),
+      field('TV episodes', layoutChoice('layout-tv', 'TV layout', VIDEO_LAYOUTS, s.now_playing.tv, v => void save({ now_playing: { tv: v } }, video))),
       switchRow(
         'Series mode',
         'For a TV show, the frame shows the show and its series number, for example Series 2, not each episode. It changes only at a new series or a new show.',

@@ -179,7 +179,7 @@ export interface Settings {
   refresh: { photos: Speed; now_playing: Speed; spoken: Speed; video: Speed };
   layout: Layout;
   dither: DitherMode;
-  now_playing: { anticipate: boolean; audiobook: AudiobookLayout; podcast: PodcastLayout; video: VideoLayout; album_mode: boolean; series_mode: boolean };
+  now_playing: { anticipate: boolean; audiobook: AudiobookLayout; podcast: PodcastLayout; video: VideoLayout; tv: VideoLayout; album_mode: boolean; series_mode: boolean };
   quiet: { enabled: boolean; start: string; end: string; now_playing: boolean; time_zone: string };
   buttons: Record<ButtonLetter, ButtonAction>;
 }
