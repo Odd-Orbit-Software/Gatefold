@@ -48,6 +48,12 @@ pub enum DriverKind {
     El133uf1,
     /// One controller, 7 colours (ACeP): the 5.7" and the first 4".
     Uc8159,
+    /// One controller, 7 colours (ACeP): the first 7.3".
+    Ac073tc1a,
+    /// One controller, Spectra 6: the 4.0". A portrait panel of 400 × 600.
+    E640,
+    /// One controller, Spectra 6: the 7.3".
+    E673,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -56,6 +62,9 @@ pub struct PanelProfile {
     pub name: &'static str,
     pub width: u32,
     pub height: u32,
+    /// The diagonal of the picture area, in inches. With the size in
+    /// pixels, it gives the real size of a pixel.
+    pub diagonal_in: f32,
     pub driver: DriverKind,
     pub palette: Vec<PaletteEntry>,
     pub buttons: ButtonPins,
@@ -78,6 +87,7 @@ impl PanelProfile {
             name: "Inky Impression 13.3\" (Spectra 6)",
             width: 1600,
             height: 1200,
+            diagonal_in: 13.3,
             driver: DriverKind::El133uf1,
             palette: spectra6_palette(),
             // Measured on the owner's board on 2026-12-19.
@@ -120,6 +130,7 @@ impl PanelProfile {
             // The EEPROM of the owner's board says 447. The panel and
             // Pimoroni's driver use 448.
             height: 448,
+            diagonal_in: 5.7,
             driver: DriverKind::Uc8159,
             palette: acep7_palette(),
             // Measured on the owner's board on 2026-12-22.
@@ -150,8 +161,75 @@ impl PanelProfile {
             name: "Inky Impression 4\" (7 colour)",
             width: 640,
             height: 400,
+            diagonal_in: 4.0,
             display_variants: &[15, 16],
             ..Self::inky_impression_57()
+        }
+    }
+
+    /// The first Inky Impression 7.3", 7 colours (ACeP), AC073TC1A. Not
+    /// tested on hardware: the values come from Pimoroni's driver.
+    pub fn inky_impression_73() -> Self {
+        Self {
+            id: "inky-impression-73-7colour",
+            name: "Inky Impression 7.3\" (7 colour)",
+            width: 800,
+            height: 480,
+            diagonal_in: 7.3,
+            driver: DriverKind::Ac073tc1a,
+            palette: ac073_palette(),
+            display_variants: &[20],
+            // Not measured. A comment in Pimoroni's driver: "41 seconds in
+            // testing".
+            refresh_times: vec![RefreshTimes {
+                speed: RefreshSpeed::Normal,
+                warm: Duration::from_secs(41),
+                cold: Duration::from_secs(41),
+            }],
+            ..Self::inky_impression_57()
+        }
+    }
+
+    /// Inky Impression 4.0", Spectra 6, E640. Not tested on hardware: the
+    /// values come from Pimoroni's driver.
+    pub fn inky_impression_4_spectra() -> Self {
+        Self {
+            id: "inky-impression-4-spectra6",
+            name: "Inky Impression 4.0\" (Spectra 6)",
+            width: 600,
+            height: 400,
+            diagonal_in: 4.0,
+            driver: DriverKind::E640,
+            display_variants: &[25],
+            ..Self::small_spectra()
+        }
+    }
+
+    /// Inky Impression 7.3", Spectra 6, E673. Not tested on hardware: the
+    /// values come from Pimoroni's driver.
+    pub fn inky_impression_73_spectra() -> Self {
+        Self {
+            id: "inky-impression-73-spectra6",
+            name: "Inky Impression 7.3\" (Spectra 6)",
+            width: 800,
+            height: 480,
+            diagonal_in: 7.3,
+            driver: DriverKind::E673,
+            display_variants: &[22, 26],
+            ..Self::small_spectra()
+        }
+    }
+
+    /// The values that the two small Spectra 6 panels share: the inks and
+    /// the speeds of the 13.3" panel, the buttons of the small HATs.
+    ///
+    /// The refresh times are those of the 13.3" panel. They are not
+    /// measured on a small panel: they are only a first value for the
+    /// progress bar of the web UI.
+    fn small_spectra() -> Self {
+        Self {
+            buttons: Self::inky_impression_57().buttons,
+            ..Self::inky_impression_13()
         }
     }
 
@@ -161,6 +239,9 @@ impl PanelProfile {
             Self::inky_impression_13(),
             Self::inky_impression_57(),
             Self::inky_impression_4(),
+            Self::inky_impression_73(),
+            Self::inky_impression_4_spectra(),
+            Self::inky_impression_73_spectra(),
         ]
     }
 
@@ -173,6 +254,13 @@ impl PanelProfile {
 
     pub fn by_id(id: &str) -> Option<Self> {
         Self::all().into_iter().find(|p| p.id == id)
+    }
+
+    /// Pixels for each inch: about 150 for the 13.3", 131 for the 5.7",
+    /// 128 for the 7.3", and 189 or 180 for the two 4" panels.
+    pub fn ppi(&self) -> f32 {
+        let (w, h) = (self.width as f32, self.height as f32);
+        (w * w + h * h).sqrt() / self.diagonal_in
     }
 
     /// The refresh speeds that the panel has. A panel with one speed
@@ -309,16 +397,91 @@ fn acep7_palette() -> Vec<PaletteEntry> {
     blend(&Colour::ACEP7, &[0, 1, 2, 3, 4, 5, 6], &SATURATED, &PURE)
 }
 
+/// Placeholder: the palette of Pimoroni's driver for the 7.3" panel with 7
+/// colours (`inky_ac073tc1a.py`, inky 2.8.0). It is different from the
+/// palette of the UC8159 driver.
+fn ac073_palette() -> Vec<PaletteEntry> {
+    const PURE: [[u8; 3]; 7] = [
+        [0, 0, 0],
+        [255, 255, 255],
+        [0, 255, 0],
+        [0, 0, 255],
+        [255, 0, 0],
+        [255, 255, 0],
+        [255, 140, 0],
+    ];
+    const SATURATED: [[u8; 3]; 7] = [
+        [0, 0, 0],
+        [217, 242, 255],
+        [3, 124, 76],
+        [27, 46, 198],
+        [245, 80, 34],
+        [255, 255, 68],
+        [239, 121, 44],
+    ];
+    blend(&Colour::ACEP7, &[0, 1, 2, 3, 4, 5, 6], &SATURATED, &PURE)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_eeprom_variant_selects_its_panel() {
+        for (variant, id, size, speeds, inks) in [
+            (14, "inky-impression-57-7colour", (600, 448), 1, 7),
+            (15, "inky-impression-4-7colour", (640, 400), 1, 7),
+            (16, "inky-impression-4-7colour", (640, 400), 1, 7),
+            (20, "inky-impression-73-7colour", (800, 480), 1, 7),
+            (21, "inky-impression-13-spectra6", (1600, 1200), 3, 6),
+            (22, "inky-impression-73-spectra6", (800, 480), 3, 6),
+            (25, "inky-impression-4-spectra6", (600, 400), 3, 6),
+            (26, "inky-impression-73-spectra6", (800, 480), 3, 6),
+            (27, "inky-impression-13-spectra6", (1600, 1200), 3, 6),
+        ] {
+            let p = PanelProfile::for_display_variant(variant).unwrap();
+            assert_eq!(p.id, id, "variant {variant}");
+            assert_eq!((p.width, p.height), size, "{id}");
+            assert_eq!(p.speeds().len(), speeds, "{id}");
+            assert_eq!(p.palette.len(), inks, "{id}");
+            // Only the 13.3" HAT has button C on BCM 25.
+            assert_eq!(
+                p.buttons.c,
+                if variant == 21 || variant == 27 {
+                    25
+                } else {
+                    16
+                }
+            );
+            assert_eq!(PanelProfile::by_id(id).unwrap(), p);
+        }
+        // A pHAT and a wHAT: not supported.
+        assert!(PanelProfile::for_display_variant(1).is_none());
+        assert!(PanelProfile::for_display_variant(17).is_none());
+    }
+
+    #[test]
+    fn the_small_spectra_panels_use_the_inks_of_the_13_inch() {
+        let big = PanelProfile::inky_impression_13();
+        for p in [
+            PanelProfile::inky_impression_4_spectra(),
+            PanelProfile::inky_impression_73_spectra(),
+        ] {
+            assert_eq!(p.palette_hash(), big.palette_hash());
+            assert_eq!(p.native_codes(), big.native_codes());
+        }
+        // The two 7-colour drivers of Pimoroni have different palettes.
+        assert_ne!(
+            PanelProfile::inky_impression_73().palette_hash(),
+            PanelProfile::inky_impression_57().palette_hash()
+        );
+    }
 
     #[test]
     fn owner_panel_variant_selects_13_inch() {
         let p = PanelProfile::for_display_variant(21).unwrap();
         assert_eq!((p.width, p.height), (1600, 1200));
         assert!(PanelProfile::for_display_variant(27).is_some());
-        assert!(PanelProfile::for_display_variant(20).is_none());
         assert_eq!(p.speeds(), RefreshSpeed::ALL);
     }
 
@@ -395,6 +558,17 @@ mod tests {
         let four = PanelProfile::for_display_variant(16).unwrap();
         assert_eq!((four.width, four.height), (640, 400));
         assert_eq!(PanelProfile::for_display_variant(15).unwrap().id, four.id);
+    }
+
+    #[test]
+    fn pixel_density() {
+        let ppi = |p: PanelProfile| p.ppi().round() as u32;
+        assert_eq!(ppi(PanelProfile::inky_impression_13()), 150);
+        assert_eq!(ppi(PanelProfile::inky_impression_57()), 131);
+        assert_eq!(ppi(PanelProfile::inky_impression_4()), 189);
+        assert_eq!(ppi(PanelProfile::inky_impression_73()), 128);
+        assert_eq!(ppi(PanelProfile::inky_impression_4_spectra()), 180);
+        assert_eq!(ppi(PanelProfile::inky_impression_73_spectra()), 128);
     }
 
     #[test]

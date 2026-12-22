@@ -25,9 +25,20 @@ crate.
 | `inky-impression-13-spectra6` | Inky Impression 13.3" | 1600 × 1200 | Spectra 6 | `El133uf1` | 21, 27 | Yes |
 | `inky-impression-57-7colour` | Inky Impression 5.7" | 600 × 448 | 7 colours | `Uc8159` | 14 | Yes |
 | `inky-impression-4-7colour` | Inky Impression 4" (first model) | 640 × 400 | 7 colours | `Uc8159` | 15, 16 | No |
+| `inky-impression-73-7colour` | Inky Impression 7.3" (first model) | 800 × 480 | 7 colours | `Ac073tc1a` | 20 | No |
+| `inky-impression-4-spectra6` | Inky Impression 4.0" | 600 × 400 | Spectra 6 | `E6xx` | 25 | No |
+| `inky-impression-73-spectra6` | Inky Impression 7.3" | 800 × 480 | Spectra 6 | `E6xx` | 22, 26 | No |
 
-The plan for the other panels is in
+The project has a 13.3" panel and a 5.7" panel. For the other four
+panels, the only check is the transcript test (below): the driver sends
+the same bytes as the Pimoroni driver. The plan is in
 [more-panels.md](../planning/more-panels.md).
+
+The palettes are the palettes of the Pimoroni drivers. The 7.3" panel
+with 7 colours has a palette that is different from the palette of the
+5.7" panel. The small Spectra 6 panels use the palette of the 13.3"
+panel. Their refresh times in the profile are the times of the 13.3"
+panel: nobody measured them on a small panel.
 
 The EEPROM gives the display variant, and the variant selects the profile.
 The EEPROM of the owner's 5.7" board gives a height of 447. The panel has
@@ -56,15 +67,18 @@ and orange. The controllers do not use the same codes:
 `gatefold_panel::open(profile)` opens the driver of a profile with the
 wiring of its HAT:
 
-| Line | 13.3" (BCM) | 5.7" and 4" (BCM) |
+| Line | 13.3" (BCM) | Each smaller panel (BCM) |
 |---|---|---|
 | Chip select 0 | 26 | 8 |
 | Chip select 1 | 16 | none |
 | DC | 22 | 22 |
 | Reset | 27 | 27 |
 | Busy | 17 | 17 |
-| SPI clock | 10 MHz | 3 MHz |
 | Buttons A, B, C, D | 5, 6, 25, 24 | 5, 6, 16, 24 |
+
+The SPI clock is 10 MHz for the Spectra 6 panels, 5 MHz for the
+AC073TC1A and 3 MHz for the UC8159. We measured the buttons of the small
+HAT on the 5.7" board only.
 
 On the small HATs, BCM 16 is button C. The driver for a small panel
 does not claim BCM 16. If it set this line high as an output, a push of
@@ -195,6 +209,63 @@ the Gatefold driver. Four took 38.85 s. One took 33.91 s: it started
 immediately after the previous refresh. The profile uses 38.9 s for the
 warm and the cold condition.
 
+## AC073TC1A, E640 and E673 drivers
+
+These three drivers are not tested on a panel. Each one sends the
+sequence of its Pimoroni driver (`inky_ac073tc1a.py`, `inky_e640.py` and
+`inky_e673.py` of `inky` 2.8.0).
+
+**AC073TC1A** (7.3", 7 colours):
+
+1. **Reset:** two low pulses of 100 ms.
+2. **Init:** 19 register writes.
+3. **Transfer, power on, refresh, power off:** DTM (0x10), PON (0x04),
+   DRF (0x12) and POF (0x02), as for the UC8159.
+
+Each command byte and each data block has its own chip-select pulse. The
+frame is 192,000 bytes. The panel has one speed.
+
+**E640 and E673** (4.0" and 7.3", Spectra 6). `E6xx` drives the two
+controllers, because they use the same commands:
+
+1. **Reset:** one low pulse of 30 ms. Wait 30 ms.
+2. **Init:** 13 register writes. PLL (0x30) sets the speed, with the
+   values of the EL133UF1.
+3. **Transfer:** DTM1 (0x10).
+4. **Power on:** PON (0x04).
+5. **Refresh:** BTST2 (0x06), then DRF (0x12).
+6. **Power off:** POF (0x02). The E673 also gets PSR (0x00) after POF.
+
+A command and its data are in one chip-select pulse. The differences
+between the two controllers:
+
+- The 4.0" panel is a portrait panel of 400 × 600. The driver turns the
+  frame: the first row for the controller is the left column of the
+  frame, from the bottom to the top.
+- The last byte of BTST2 before the refresh is 0x47 for the E640 and 0x49
+  for the E673.
+
+### Busy line of the three drivers
+
+Nobody measured the busy line of these panels. The Pimoroni drivers read
+the line one time after a command. If the line is high then, they sleep
+for a fixed time. After DRF, this time is 40 s for the E640 and the E673,
+and 45 s for the AC073TC1A.
+
+The Gatefold drivers use `busy.rs`:
+
+1. After DRF, the driver polls each 2 ms until the line is low (1 s at
+   most).
+2. If the line goes low, the driver polls each 10 ms until the line is
+   high again (60 s at most).
+3. If the line does not go low, the driver waits for the fixed time of
+   the Pimoroni driver. It adds a warning to `RefreshStats`.
+
+After the reset, PON and POF, the driver looks for a busy pulse. It looks
+for the fixed time of the Pimoroni driver (0.3 s to 1 s). Thus each wait is as
+long as the panel needs, and not longer than the wait of the Pimoroni
+driver.
+
 ## Test against the Pimoroni driver
 
 `tools/reference/capture_inky_transcript.py` runs the Pimoroni driver with
@@ -227,6 +298,14 @@ the poll sleeps of the Rust driver (2 ms and 10 ms). It compares all other
 events: each pin change, each SPI write and the two reset sleeps. The test
 passes for 600 × 448 and for 640 × 400. A second test checks that the
 Pimoroni driver waits in the same four places as the Gatefold driver.
+
+We ran the same tool on 2026-12-22 for the AC073TC1A, the E640 and the
+E673. The results are in `ac073tc1a-800x480-pimoroni-2.8.0.json`,
+`e640-600x400-pimoroni-2.8.0.json` and `e673-800x480-pimoroni-2.8.0.json`.
+The test passes for the AC073TC1A, and for the three speeds of the E640
+and of the E673. For the E640, this includes the turned frame of 120,000
+bytes. The test also checks that the fixed waits of the Gatefold drivers
+are the waits of the Pimoroni drivers.
 
 ## Warm and cold refresh times
 

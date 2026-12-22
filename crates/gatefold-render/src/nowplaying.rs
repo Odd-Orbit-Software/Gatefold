@@ -123,6 +123,11 @@ pub fn render(
         tone,
         portrait: matches!(orientation, Orientation::Portrait),
     };
+    if crate::is_small(profile) {
+        // A small panel has one layout.
+        crate::small::standard(&mut d, scene);
+        return d.canvas.into_frame(orientation);
+    }
     match layout {
         Layout::TourBill => tour_bill(&mut d, scene),
         Layout::CentreLabel => centre_label(&mut d, scene),
@@ -158,6 +163,11 @@ impl Draw<'_> {
 
     pub(crate) fn h(&self) -> i32 {
         self.canvas.height() as i32
+    }
+
+    /// A real length on this panel, in pixels.
+    pub(crate) fn mm(&self, mm: f32) -> f32 {
+        mm * self.profile.ppi() / 25.4
     }
 
     /// The cover in `r`, cropped to fill it. Without art, a plain record.
@@ -315,7 +325,7 @@ pub(crate) fn cover_ink(scene: &Scene, fallback: Colour) -> Colour {
 /// a poster or a book keeps the height and is narrower, and a wide picture
 /// keeps the width and is lower. `centre` puts a narrow cover in the
 /// middle of the slot. If not, it is at the left.
-fn cover_in(scene: &Scene, slot: Rect, centre: bool) -> Rect {
+pub(crate) fn cover_in(scene: &Scene, slot: Rect, centre: bool) -> Rect {
     let shape = scene
         .art
         .as_ref()

@@ -2,16 +2,25 @@
 
 ## 1.6.0
 
-Gatefold can drive a second panel: the Inky Impression 5.7" with 7
-colours. This version contains the driver and the test commands only.
-The service does not have layouts for a small panel yet, so use the
-service only with the 13.3" panel.
+Gatefold can use the smaller Inky Impression panels. We tested the 5.7"
+panel with 7 colours: the service shows photos, now playing and the
+address screen on it. The two 4" panels and the two 7.3" panels have
+drivers, but nobody tested them on a panel. A small panel has one
+now-playing layout, Standard.
 
 - **New driver.** The UC8159 driver is for the Inky Impression 5.7"
   (600 × 448) and the first Inky Impression 4" (640 × 400). We tested it on a
   5.7" panel. We do not have a 4" panel: for that size, the driver sends
   the same bytes as Pimoroni's driver, and that is the only check.
-- **The busy line.** The driver waits until the panel completes a
+- **Three more drivers, not tested on a panel.** `Ac073tc1a` is for the
+  first Inky Impression 7.3" (7 colours). `E6xx` is for the Inky
+  Impression 4.0" and 7.3" with Spectra 6 (E640 and E673), with three
+  speeds. Each one sends the same bytes as Pimoroni's driver: that is
+  the only check. Their busy waits follow the busy line. If the panel
+  does not use the line, they wait for the fixed time of Pimoroni's
+  driver and add a warning. The refresh times of these panels in the web
+  UI are not measured.
+- **The busy line of the UC8159.** The driver waits until the panel completes a
   refresh. On the 5.7" panel, a refresh takes 39 s. Pimoroni's driver
   stops after 32 s.
 - **Orange.** The 7-colour panels have orange. Frames and frame files
@@ -26,8 +35,35 @@ service only with the 13.3" panel.
   `panel test --pattern bands` shows one band for each colour of the
   panel. A white square is in the top-left corner and a red square is in
   the bottom-right corner.
+- **Standard for small panels.** A small panel is a panel with a long
+  side of less than 1200 pixels. It shows the cover, the title, the artist
+  and the state (the service, or PAUSED and the service) on a dark blur of
+  the cover. It does not show the next track. Music, films, TV episodes,
+  audiobooks and podcasts all use this layout. The layout settings have no
+  effect on a small panel.
+  - On a 4:3 panel and in portrait, the cover is above the text. A long
+    title gets two lines of almost the same width.
+  - On a wider panel (3:2 and wider) in landscape, the cover is at the
+    left. The text is at the bottom of the column beside it.
+  - Each size is a part of the short side of the panel, with a lower
+    limit in millimetres. On the 5.7" panel, the title is 31 px (6.0 mm),
+    the artist is 23 px and the state line is 18 px (3.5 mm).
+  - The ground becomes black where the text starts. PAUSED is bold and the
+    service has the text weight. A long service name gets less letter
+    space before it gets "…".
+- **The address screen on a small panel.** It has smaller text and a
+  shorter help text. The address is always on one line with no "…". The
+  code uses the room that the text does not use.
+- **Text.** A line does not break at a no-break space.
+- **Web UI.** The pictures of the frame and the crop window have the shape
+  of the panel. On a panel with one speed, Settings does not show
+  **Refresh speed**. On a small panel, Settings does not show the layouts,
+  and a button does not get the action **Next now-playing layout**. The
+  text says "seven" for the inks of a 7-colour panel.
 - **API.** `panel.refresh_times` in `/api/v1/state` has one entry for
   each speed that the panel has. The 13.3" panel still has three.
+  `panel.colours` is the number of inks. `panel.one_layout` is `true` for
+  a small panel.
 
 Checks on the desktop (simulator, no panel):
 
@@ -35,7 +71,25 @@ Checks on the desktop (simulator, no panel):
 - The transcript test compares the UC8159 driver with Pimoroni `inky`
   2.8.0 for the two sizes. Each pin change, each SPI write and each reset
   sleep is the same.
+- The transcript test does the same for the AC073TC1A, and for the three
+  speeds of the E640 and of the E673. For the E640, this includes the
+  turned frame.
 - The simulator draws the bands for the 5.7" and the 13.3" profiles.
+- The tests draw Standard for the five small panels. They draw the two
+  orientations, with and without a cover. A test makes sure that no text
+  is smaller than 3 mm. A second test makes sure that "PAUSED" and
+  "AUDIOBOOKSHELF" fit on each panel.
+- We looked at pictures of Standard and of the address screen for the
+  small panels. The pictures had a long title, a long service name and a
+  paused player.
+- The impeccable finish review gave eight fixes for the panel layouts and
+  the web UI. A second review found them complete and gave one more fix: on
+  the 4" and 7.3" panels, the title was on coloured dots. All the fixes
+  are in this version. A test makes sure that the area below the cover
+  has only black and white.
+- The service ran in the simulator as a 5.7" panel. It prepared three
+  photos. Screenshots of the web UI at 1280 and 390 pixels show the new
+  shapes and the Settings page without the speeds and the layouts.
 
 Checks on the Pi with the 5.7" panel (2026-12-22):
 
@@ -46,11 +100,28 @@ Checks on the Pi with the 5.7" panel (2026-12-22):
 - The owner pushed the four buttons: A = 5, B = 6, C = 16, D = 24.
 - The Pimoroni-method dither with seven colours gives the same pixels as
   Pillow 13.0.0 on a 600 × 448 colour chart.
-
 - The owner looked at a colour chart on the panel: the colours look
   good.
+- The service ran on the Pi. It showed a photo (39.5 s) and then, after
+  the API call for button A, the address screen (39.5 s). After
+  5 minutes, the address screen closed and the photo came back (39.7 s).
+  The log has no warning.
+- The final picture of Standard, with a long title and a paused player,
+  went to the panel with `photo show --dither nearest` (38.87 s). This
+  method does not change a picture that has only the panel colours.
+  The owner looked at it on the panel: it looks good.
+- After that check, the last review fix moved the position where the
+  ground becomes black. On the 5.7" panel in landscape, it moved from
+  75 % to 67 % of the height. The final picture went to the panel
+  (38.85 s). The owner did not look at this picture before this entry.
 
-Not checked: the 13.3" panel with this version.
+Not checked:
+
+- The 13.3" panel with this version.
+- A real player on the 5.7" panel.
+- A push of a side button while the service runs on the 5.7" panel.
+- The two 4" panels and the two 7.3" panels: nobody tested them on a
+  panel.
 
 ## 1.5.0
 

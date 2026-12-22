@@ -22,6 +22,7 @@ pub mod fit;
 pub mod ink;
 pub mod nowplaying;
 pub mod shapes;
+pub mod small;
 pub mod spoken;
 pub mod text;
 pub mod tone;
@@ -73,6 +74,13 @@ impl Orientation {
             Self::Portrait => image::imageops::rotate270(&view),
         }
     }
+}
+
+/// True for the panels of 4" to 7.3". Their long side is 800 px at most.
+/// A small panel uses the layouts of [`small`], because a layout for the
+/// 13.3" panel at their scale gives text of 10 px.
+pub fn is_small(profile: &PanelProfile) -> bool {
+    profile.width.max(profile.height) < 1200
 }
 
 /// Decode a photo once, at a size that serves both orientations.

@@ -1,4 +1,5 @@
 import type { DitherMode, Speed } from './api';
+import { data } from './data';
 
 export const catNo = (n: number): string => `GF-${String(n).padStart(4, '0')}`;
 
@@ -8,6 +9,15 @@ export const SPEEDS: { speed: Speed; rpm: string; what: string; period: number }
   { speed: 'medium', rpm: '45', what: 'Balanced', period: 60 / 45 },
   { speed: 'fast', rpm: '78', what: 'Fastest', period: 60 / 78 },
 ];
+
+/** The speeds that the panel has. A panel with one speed has no choice. */
+export const panelSpeeds = () => {
+  const times = data.state?.panel.refresh_times ?? [];
+  return SPEEDS.filter(s => times.some(t => t.speed === s.speed));
+};
+
+/** The number of inks of the panel, as a word. */
+export const inkCount = () => (data.state?.panel.colours === 7 ? 'seven' : 'six');
 
 export const speedInfo = (s: Speed | '') => SPEEDS.find(x => x.speed === s) ?? SPEEDS[0]!;
 

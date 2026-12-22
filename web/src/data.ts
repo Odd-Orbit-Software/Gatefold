@@ -43,6 +43,10 @@ export async function loadAll(): Promise<void> {
     return;
   }
   Object.assign(data, { state, photos, settings, accounts: accounts.accounts });
+  // The pictures of the frame have the shape of the panel.
+  const root = document.documentElement.style;
+  root.setProperty('--panel-w', String(state.panel.width));
+  root.setProperty('--panel-h', String(state.panel.height));
   emit();
 }
 

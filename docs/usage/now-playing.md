@@ -5,6 +5,12 @@ the artist. Audiobooks, podcasts, films and TV episodes have their own
 layouts. Select the layouts in **Settings**. Each layout has a landscape
 version and a portrait version.
 
+A small panel (7.3" and smaller) has one layout, **Standard**, for music,
+audiobooks, podcasts, films and TV episodes. It shows the cover, the
+title, the artist and the service. It does not show the next track.
+**Settings** does not show the layouts for a small panel. The rest of
+this page is for the 13.3" panel.
+
 ## Music
 
 Select a layout in **Settings → Now-playing layout**.

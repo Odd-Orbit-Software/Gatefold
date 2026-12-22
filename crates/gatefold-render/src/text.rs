@@ -601,10 +601,15 @@ fn closing(c: char) -> bool {
 
 /// Line-break pieces: (text, true when a space comes before it). Words
 /// break at spaces. Chinese and Japanese also break between characters, but
-/// closing punctuation stays with the character before it.
+/// closing punctuation stays with the character before it. A no-break
+/// space (U+00A0) does not break: it becomes a space in its piece.
 fn pieces(text: &str) -> Vec<(String, bool)> {
+    const NBSP: char = '\u{a0}';
     let mut out = Vec::new();
-    for word in text.split_whitespace() {
+    for word in text
+        .split(|c: char| c.is_whitespace() && c != NBSP)
+        .filter(|w| !w.is_empty())
+    {
         let mut cur = String::new();
         let mut spaced = true;
         for c in word.chars() {
@@ -615,7 +620,7 @@ fn pieces(text: &str) -> Vec<(String, bool)> {
                 out.push((std::mem::take(&mut cur), spaced));
                 spaced = false;
             }
-            cur.push(c);
+            cur.push(if c == NBSP { ' ' } else { c });
         }
         if !cur.is_empty() {
             out.push((cur, spaced));

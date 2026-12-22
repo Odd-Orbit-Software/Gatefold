@@ -15,6 +15,16 @@ same library. The 7-colour panel profiles adapt the palette values of that
 file. The fixtures `uc8159-*-pimoroni-2.8.0.json` in the same folder are
 records of the bytes that this library sends.
 
+The AC073TC1A panel driver (`crates/gatefold-panel/src/ac073tc1a.rs`)
+adapts the command sequence and the pin assignments of
+`inky/inky_ac073tc1a.py` from the same library. The E640 and E673 panel
+driver (`crates/gatefold-panel/src/e6xx.rs`) adapts those of
+`inky/inky_e640.py` and `inky/inky_e673.py`. The profiles of these panels
+adapt the palette values of those files. The fixtures
+`ac073tc1a-*-pimoroni-2.8.0.json`, `e640-*-pimoroni-2.8.0.json` and
+`e673-*-pimoroni-2.8.0.json` are records of the bytes that this library
+sends.
+
 ```
 MIT License
 

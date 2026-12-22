@@ -376,7 +376,17 @@ pub fn render(
         _ => None,
     };
     let shown = current_view(np, settings);
-    if let Some(flat) = flat_layout(np.item.kind, settings) {
+    // A small panel has one layout, Standard, for each kind of item.
+    let spoken_or_video = matches!(
+        np.item.kind,
+        MediaKind::Movie | MediaKind::TvEpisode | MediaKind::Audiobook | MediaKind::PodcastEpisode
+    );
+    let flat = if gatefold_render::is_small(profile) && spoken_or_video {
+        Some(nowplaying::Layout::Standard)
+    } else {
+        flat_layout(np.item.kind, settings)
+    };
+    if let Some(flat) = flat {
         let scene = Scene {
             now: flat_track(&np.item, shown == View::Series),
             next: None,
@@ -798,10 +808,38 @@ mod tests {
             kind: MediaKind::PodcastEpisode,
             ..item("p", 1)
         };
-        for i in [film, episode, book, pod] {
+        for i in [film.clone(), episode.clone(), book.clone(), pod.clone()] {
             assert!(flat_layout(i.kind, &s).is_some());
             let f = render(&playing(i, vec![], None), None, &s, &profile).unwrap();
             assert_eq!((f.width(), f.height()), (profile.width, profile.height));
+        }
+
+        // A small panel draws each kind with the default settings, in the
+        // two orientations, with only the inks that it has.
+        for profile in [
+            PanelProfile::inky_impression_57(),
+            PanelProfile::inky_impression_4(),
+        ] {
+            for orientation in [
+                crate::store::Orientation::Landscape,
+                crate::store::Orientation::Portrait,
+            ] {
+                let s = Settings {
+                    orientation,
+                    ..Settings::default()
+                };
+                for i in [
+                    item("t", 1),
+                    film.clone(),
+                    episode.clone(),
+                    book.clone(),
+                    pod.clone(),
+                ] {
+                    let f = render(&playing(i, vec![], None), None, &s, &profile).unwrap();
+                    assert_eq!((f.width(), f.height()), (profile.width, profile.height));
+                    assert_eq!(f.first_code_outside(&profile.colours()), None);
+                }
+            }
         }
     }
 }

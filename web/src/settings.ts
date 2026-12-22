@@ -4,7 +4,7 @@
 import { api, type UpdateView, type AudiobookLayout, type ButtonAction, type ButtonLetter, type DitherMode, type Layout, type Orientation, type PodcastLayout, type Settings, type VideoLayout, type Speed } from './api';
 import { data, setSettings, stopLive } from './data';
 import { h, replace, svg, type Child } from './dom';
-import { DITHER, SPEEDS, agoText, intervalText, plural } from './format';
+import { DITHER, agoText, inkCount, intervalText, panelSpeeds, plural } from './format';
 import { icons } from './icons';
 import { copyRow } from './services';
 import { button, busy, mark, segmented, toast, type Screen } from './ui';
@@ -340,7 +340,7 @@ function speedSwitch(name: string, legend: string, value: Speed, onChange: (s: S
   return segmented(
     name,
     legend,
-    SPEEDS.map(s => {
+    panelSpeeds().map(s => {
       const t = times.find(x => x.speed === s.speed);
       const rpm = s.rpm === '33⅓' ? ['33', h('small', null, '⅓')] : s.rpm;
       return {
@@ -528,6 +528,8 @@ export function settingsScreen(section?: string): Screen {
 
   function renderLive(s: Settings): void {
     // Frame
+    // A small panel has one now-playing layout, Standard.
+    const oneLayout = data.state?.panel.one_layout ?? false;
     const frame = group('Frame', 'How the frame hangs on the wall.');
     frame.body.append(
       field(
@@ -663,7 +665,9 @@ export function settingsScreen(section?: string): Screen {
       const sel = h(
         'select',
         { id, onchange: () => void save({ buttons: { [letter]: sel.value as ButtonAction } }, buttons) },
-        BUTTON_ACTIONS.map(a => h('option', { value: a.value, selected: s.buttons[letter] === a.value }, a.name)),
+        // With one layout, "Next now-playing layout" has no effect. It stays
+        // in the list only for a button that already has it.
+        BUTTON_ACTIONS.filter(a => a.value !== 'next_layout' || !oneLayout || s.buttons[letter] === a.value).map(a => h('option', { value: a.value, selected: s.buttons[letter] === a.value }, a.name)),
       );
       const pushed = last && last.button.toLowerCase() === letter && Date.now() / 1000 - last.at < PUSH_LIT;
       buttons.body.append(
@@ -710,9 +714,11 @@ export function settingsScreen(section?: string): Screen {
       field('Films and TV', speedSwitch('speed-video', 'Refresh speed for films and TV', s.refresh.video, v => void save({ refresh: { video: v } }, speed))),
     );
 
-    // Layout
-    const layout = group('Now-playing layout', 'What the frame shows when music plays. Link a service in Services.');
-    layout.body.append(
+    // Layout. A small panel has one layout, so it has no layout to set.
+    const layout = oneLayout
+      ? group('Now playing', 'When something plays, the frame shows its cover, its title and its artist. A panel of this size has one layout. Link a service in Services.')
+      : group('Now-playing layout', 'What the frame shows when music plays. Link a service in Services.');
+    const picker = oneLayout ? [] : [
       h(
         'div',
         { class: 'layouts', role: 'radiogroup', 'aria-label': 'Now-playing layout' },
@@ -727,7 +733,8 @@ export function settingsScreen(section?: string): Screen {
           ),
         ),
       ),
-    );
+    ];
+    layout.body.append(...picker);
     const anticipate = h('input', {
       type: 'checkbox',
       checked: s.now_playing.anticipate,
@@ -762,19 +769,25 @@ export function settingsScreen(section?: string): Screen {
     );
 
     const video = group('Film and TV layout', 'What the frame shows for films and for TV episodes. Each has its own layout.');
-    video.body.append(
-      field('Films', layoutChoice('layout-video', 'Film layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video))),
-      field('TV episodes', layoutChoice('layout-tv', 'TV layout', VIDEO_LAYOUTS, s.now_playing.tv, v => void save({ now_playing: { tv: v } }, video))),
+    // With one layout, series mode is in the now-playing group.
+    const seriesGroup = oneLayout ? layout : video;
+    if (!oneLayout) {
+      video.body.append(
+        field('Films', layoutChoice('layout-video', 'Film layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video))),
+        field('TV episodes', layoutChoice('layout-tv', 'TV layout', VIDEO_LAYOUTS, s.now_playing.tv, v => void save({ now_playing: { tv: v } }, video))),
+      );
+    }
+    seriesGroup.body.append(
       switchRow(
         'Series mode',
         'For a TV show, the frame shows the show and its series number, for example Series 2, not each episode. It changes only at a new series or a new show.',
         s.now_playing.series_mode,
-        v => void save({ now_playing: { series_mode: v } }, video),
+        v => void save({ now_playing: { series_mode: v } }, seriesGroup),
       ),
     );
 
     // Colour
-    const colour = group('Photo colour', 'The panel has six inks. This method mixes them into the colours of your photos.');
+    const colour = group('Photo colour', `The panel has ${inkCount()} inks. This method mixes them into the colours of your photos.`);
     colour.body.append(
       h(
         'div',
@@ -792,7 +805,9 @@ export function settingsScreen(section?: string): Screen {
       h('p', { class: 'help small mute' }, 'You can also set the method for one photo, on its page.'),
     );
 
-    replace(live, frame.el, show.el, quiet.el, buttons.el, speed.el, layout.el, spoken.el, video.el, colour.el);
+    // A panel with one speed has no speed to set.
+    const groups = [frame, show, quiet, buttons, panelSpeeds().length > 1 ? speed : null, layout, oneLayout ? null : spoken, oneLayout ? null : video, colour];
+    replace(live, ...groups.flatMap(g => (g ? [g.el] : [])));
   }
 
   function renderFixed(): void {
@@ -845,7 +860,7 @@ export function settingsScreen(section?: string): Screen {
         h('dt', null, 'Version'),
         h('dd', null, s?.version ?? ''),
         h('dt', null, 'Panel'),
-        h('dd', null, s ? `${s.panel.name}, ${s.panel.width} × ${s.panel.height}` : ''),
+        h('dd', null, s ? `${s.panel.name}, ${s.panel.width}\u00a0×\u00a0${s.panel.height}` : ''),
         h('dt', null, 'Licence'),
         h('dd', null, 'PolyForm Noncommercial 1.0.0'),
         h('dt', null, 'Handbook'),

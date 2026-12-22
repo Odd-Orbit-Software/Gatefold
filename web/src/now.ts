@@ -218,13 +218,14 @@ export function nowScreen(): Screen {
     const lr = s.last_refresh;
     if (lr && lr.ok && !lr.skipped && lr.seconds > 0) {
       const speed = speedInfo(lr.speed);
-      rows.push(['Last refresh', `${secondsText(lr.seconds)} at ${speed.rpm}${s.shown_at ? ` · ${agoText(s.shown_at)}` : ''}`]);
+      const at = s.panel.refresh_times.length > 1 ? ` at ${speed.rpm}` : '';
+      rows.push(['Last refresh', `${secondsText(lr.seconds)}${at}${s.shown_at ? ` · ${agoText(s.shown_at)}` : ''}`]);
     }
     const counts: string[] = [`${s.photos.ready} ready`];
     if (s.photos.queued) counts.push(`${s.photos.queued} preparing`);
     if (s.photos.failed) counts.push(`${s.photos.failed} failed`);
     rows.push(['Photos', s.photos.total ? counts.join(' · ') : 'None']);
-    rows.push(['Frame', `${s.orientation === 'portrait' ? 'Portrait' : 'Landscape'} · ${s.panel.width} × ${s.panel.height}`]);
+    rows.push(['Frame', `${s.orientation === 'portrait' ? 'Portrait' : 'Landscape'} · ${s.panel.width}\u00a0×\u00a0${s.panel.height}`]);
     const u = s.update;
     if (u.busy === 'downloading' || u.busy === 'restarting') {
       rows.push(['Update', `Installing ${u.available?.version ?? ''} · The frame restarts`]);

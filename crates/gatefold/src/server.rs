@@ -1418,7 +1418,13 @@ struct PanelInfo {
     name: &'static str,
     width: u32,
     height: u32,
-    /// Expected refresh times in seconds for each speed.
+    /// The number of inks: 6 or 7.
+    colours: usize,
+    /// True for a small panel: it has one now-playing layout, Standard,
+    /// and the layout settings have no effect.
+    one_layout: bool,
+    /// Expected refresh times in seconds, one entry for each speed that the
+    /// panel has.
     refresh_times: Vec<RefreshTimeInfo>,
 }
 
@@ -1466,6 +1472,8 @@ async fn get_state(State(app): State<AppState>) -> Json<StateResponse> {
             name: app.profile.name,
             width: app.profile.width,
             height: app.profile.height,
+            colours: app.profile.palette.len(),
+            one_layout: gatefold_render::is_small(&app.profile),
             refresh_times: app
                 .profile
                 .speeds()

@@ -76,6 +76,8 @@ impl Wiring {
         match driver {
             DriverKind::El133uf1 => Self::default(),
             DriverKind::Uc8159 => Self::one_controller(3_000_000),
+            DriverKind::Ac073tc1a => Self::one_controller(5_000_000),
+            DriverKind::E640 | DriverKind::E673 => Self::one_controller(10_000_000),
         }
     }
 
@@ -248,5 +250,14 @@ mod tests {
         assert_eq!((small.cs0, small.cs1), (8, None));
         assert_eq!((small.dc, small.reset, small.busy), (22, 27, 17));
         assert_eq!(small.spi_hz, 3_000_000);
+        // Each HAT but the 13.3" has button C on BCM 16.
+        for (driver, hz) in [
+            (DriverKind::Ac073tc1a, 5_000_000),
+            (DriverKind::E640, 10_000_000),
+            (DriverKind::E673, 10_000_000),
+        ] {
+            let w = Wiring::for_driver(driver);
+            assert_eq!((w.cs0, w.cs1, w.spi_hz), (8, None, hz));
+        }
     }
 }

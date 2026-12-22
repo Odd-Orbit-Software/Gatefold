@@ -185,6 +185,104 @@ desaturated palettes. The photo shows these differences:
 A calibrated measurement needs a grey card in the photo and a fixed white
 balance. Until then, the dither does not use these values.
 
+## Small panels
+
+`is_small(profile)` is true when the long side of the panel is less than
+1200 pixels. The small panels are 600 × 400 to 800 × 480. Their pixels
+have almost the same real size as the pixels of the 13.3" panel, so a
+small panel has room for much less.
+
+| Panel | Pixels | Pixels for each inch |
+|---|---|---|
+| 13.3" | 1600 × 1200 | 150 |
+| 7.3" | 800 × 480 | 128 |
+| 5.7" | 600 × 448 | 131 |
+| 4" (7 colours) | 640 × 400 | 189 |
+| 4.0" (Spectra 6) | 600 × 400 | 180 |
+
+### Standard on a small panel
+
+`nowplaying::render` calls `small::standard` for a small panel, for each
+value of the layout. `scene.rs` sends films, TV episodes, audiobooks and
+podcasts to the same layout. The layout shows four items: the cover, the
+title, the artist and the state.
+
+Each size is a part of the short side. Each text size has a lower limit
+in millimetres, because a 4" panel has smaller pixels than a 5.7" panel.
+
+| Item | Part of the short side | Lower limit |
+|---|---|---|
+| Margin | 0.054 | none |
+| Title | 0.070 | 4.6 mm |
+| Title, when it is long | 0.050 | 3.9 mm, and the artist size plus 1 px |
+| Artist | 0.052 | 3.6 mm |
+| Artist, when it is long | 0.042 | 3.2 mm |
+| State line | 0.040 | 3.1 mm |
+
+The layout has two compositions:
+
+- **Cover above the text.** For a 4:3 panel in landscape and for each
+  panel in portrait. The title hangs under the cover and has room for two
+  lines. In portrait, the two lines have the full size. In landscape, a
+  title of one line has the full size, and a title of two lines has the
+  smallest size. The lines of a title have almost the same width. The
+  state line is at the bottom margin. In portrait, a long title gets a
+  third line when the panel has room for it.
+- **Cover at the left.** For a panel of 3:2 and wider in landscape
+  (`width × 100 ≥ height × 145`). The side of the cover is the height less
+  the margins, and not more than 52 % of the width. The text is a block at
+  the bottom of the column beside the cover. The last line of the block is
+  on the bottom edge of the cover. The title has a maximum of three lines.
+
+The state line shows the service in capitals with letter space, in the
+text weight. PAUSED is bold and comes before the service. If the line is
+too wide, these steps apply in sequence:
+
+1. The letter space decreases from 0.12 to 0.06 and then to 0.02 of the
+   type size.
+2. PAUSED goes on its own line above the service. The cover at the left
+   and the portrait composition have room for this line.
+3. The service gets "…".
+
+With the smallest letter space, AUDIOBOOKSHELF fits in the narrowest
+column (4.0", landscape).
+
+The ground has the colours of the cover, from a source of 3 pixels in
+width. Thus it has no shape of the cover. The 13.3" layout uses 6 pixels.
+The ground becomes black where the text starts, so the text is on black.
+With the cover above the text, that position is the bottom edge of the
+cover. With the cover at the left, it is the top of the title. The
+maximum is three quarters of the height. The dither of the ground depends on the palette:
+
+- **Spectra 6:** the Gatefold method, as on the 13.3" panel.
+- **7 colours:** the Pimoroni method. On this palette, the Gatefold
+  method puts green dots in a dark neutral area. The Pimoroni method
+  spreads the error in gamma-encoded values, so a dark tone gets too many
+  light dots. Before the dither, `ground` changes each value from sRGB to
+  linear light. The values start at the colour of the black ink. The
+  dither gives no dots to a darker value, and then the dots stop at a
+  hard line. A fixed pattern of noise rounds the values, because dark
+  values are smaller than one step of 8 bits.
+
+With no cover, the ground is black and the layout shows a white record.
+
+### The address screen on a small panel
+
+`address::Metrics` holds the sizes of the address screen. The 13.3" panel
+keeps its fixed sizes. A small panel gets sizes from its short side and
+its pixel density. It also gets a shorter help text, and its code is not
+wider than half of the panel. The lower limit of the address is 2.8 mm, so
+that the longest IPv4 address with a port stays on one line.
+
+A small panel also uses its room in a different way (`Metrics::tight`):
+
+- The white quiet zone of the code is a part of the margin. In landscape,
+  the text column gets the width that this gives.
+- In portrait, the code has the largest module size with which the code
+  and the text fit. The full quiet zone stays on the panel.
+- A no-break space keeps "5 minutes" on one line. `text::pieces` does not
+  break a line at a no-break space.
+
 ## Open items
 
 - **Gatefold method:** remove the cool cast and the white dots in dark areas.

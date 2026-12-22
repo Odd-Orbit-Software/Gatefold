@@ -57,19 +57,20 @@ panels.
      and the wiring.
    - `--panel MODEL` selects a profile for the simulator.
    - Checks on the 5.7": `panel info`, `panel test` and `photo show`.
-2. **The service on the 5.7".** Photos, the address screen and the
-   buttons. The web UI uses the size of the panel for its previews. It
-   hides the speed setting on a panel with one speed. Until step 3, the
-   service does not show now-playing scenes on a small panel.
-3. **Layouts for small panels.** Start with Standard, for each kind
-   (music, film, TV, audiobook and podcast), landscape and portrait.
-   Settings shows only the layouts that the panel supports. Add more
-   layouts later, one design round for each.
-4. **The other three controllers.** AC073TC1A, E640 and E673, each with a
-   transcript test. `tools/reference/capture_inky_one_controller.py`
-   already records these three.
-5. **Documentation.** The installation guide, the README and the handbook
-   name each panel and say which ones are tested.
+2. **The service on the 5.7".** Complete on the branch. Photos, the
+   address screen and the buttons. The web UI uses the size of the panel
+   for its previews. It hides the speed setting on a panel with one
+   speed.
+3. **Layouts for small panels.** Standard is complete on the branch, for
+   each kind (music, film, TV, audiobook and podcast), landscape and
+   portrait. Settings does not show the layouts for a small panel.
+   `docs/design/render.md` gives the sizes. Add more layouts later, one
+   design round for each.
+4. **The other three controllers.** Complete on the branch, but not
+   tested on a panel. AC073TC1A, E640 and E673, each with a transcript
+   test. `docs/design/panel.md` gives the sequences and the busy waits.
+5. **Documentation.** Complete on the branch. The installation guide and
+   the README name each panel and say which ones are tested.
 
 Each change to a panel layout or to the web UI goes through an impeccable
 review before it is complete.

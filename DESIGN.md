@@ -257,11 +257,12 @@ The UI is phone first. On a phone, a fixed tab bar (64 px plus the safe-area ins
 
 Content sits in one column with a maximum width of 1120 px (1320 px on the Now screen). The page padding is 16 px on a phone and 32 px on a desktop. The spacing scale is 4, 8, 12, 16, 24, 32 and 48 px. Settings groups are 48 px apart. Items in a group are 24 px apart.
 
-- **Now, phone:** the panel preview at full width in its real aspect (4 : 3 landscape, or 3 : 4 portrait to a maximum of 460 px). The status words, the catalogue number, the credits list and the actions are under it.
+- **Now, phone:** the panel preview at full width in its real aspect. The aspect is the shape of the panel: 4 : 3 landscape on the 13.3" panel, or 3 : 4 portrait to a maximum of 460 px. The status words, the catalogue number, the credits list and the actions are under it.
 - **Now, desktop:** two columns, the preview at about 2 : 1 against a label block of at least 300 px.
 - **Photos:** a grid of 2 columns, then 3 at 600 px, 4 at 900 px and 5 at 1100 px. Each tile is the picture in its real aspect, with the catalogue number and file name under it.
 - **Photo detail:** one column on a phone. At 900 px and wider, the crop tool is on the left and the head and controls are on the right (1.4 : 1).
 - **Settings:** at 900 px and wider, each group has a 260 px heading column and a body column, to a maximum width of 960 px.
+- **Settings on a smaller panel:** the page shows only the groups that the panel has. A panel with one speed has no Refresh speed group. A small panel has one now-playing layout, so the page has no layout pickers. The group "Now-playing layout" has the name "Now playing" there. It holds three switches: Change before the next track, Album mode and Series mode. The groups "Audiobook and podcast layout" and "Film and TV layout" are not on the page. The button action "Next now-playing layout" is not in the lists.
 
 ## Elevation & Depth
 
@@ -297,7 +298,7 @@ Solid and plain, like a shop label.
 - **Focus:** a 2 px Focus Blue outline, 2 px out.
 
 ### Segmented control and the speed switch
-A row of options in one 1.5 px black box, with 1 px black rules between them. The selected option is a black fill with white text. Hover is Inner Sleeve. Focus is a 2 px blue outline inside the option. The refresh speed switch is this control. Each option has three stacked lines: the RPM figure, a word (Best colour, Balanced, Fastest) and the time in seconds.
+A row of options in one 1.5 px black box, with 1 px black rules between them. The selected option is a black fill with white text. Hover is Inner Sleeve. Focus is a 2 px blue outline inside the option. The refresh speed switch is this control. Each option has three stacked lines: the RPM figure, a word (Best colour, Balanced, Fastest) and the time in seconds. A panel with one speed has no speed switch, and Settings does not show the Refresh speed group.
 
 ### Inputs / Fields
 - **Style:** white fill, 1.5 px black border, 2 px corners, 44 px high, 12 px side padding. A select has a black chevron at the right.
@@ -337,7 +338,7 @@ The picture in its real aspect, with a 1 px black border on an Inner Sleeve well
 - **Do** use red for error notices and for delete, and use a two-step confirm with a filled red second step.
 - **Do** give every photo a catalogue number (GF-0001) in the Catalogue type.
 - **Do** keep controls 44 px high or more, with 2 px corners.
-- **Do** show panel previews and photo tiles in their real panel aspect (4 : 3 or 3 : 4).
+- **Do** show panel previews and photo tiles in their real panel aspect. It comes from the size of the panel (`--panel-w` and `--panel-h`): 4 : 3 or 3 : 4 on the 13.3" panel.
 - **Do** stop the refresh record and the progress bar when the user prefers reduced motion.
 
 ### Don't:

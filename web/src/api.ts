@@ -130,6 +130,11 @@ export interface State {
     name: string;
     width: number;
     height: number;
+    /** The number of inks: 6 or 7. */
+    colours: number;
+    /** A small panel has one now-playing layout, Standard. */
+    one_layout: boolean;
+    /** One entry for each speed that the panel has. */
     refresh_times: { speed: Speed; cold: number; warm: number }[];
   };
   orientation: Orientation;

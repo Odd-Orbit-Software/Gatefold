@@ -738,11 +738,11 @@ input[type="time"]::-webkit-date-and-time-value {
 }
 
 .frame.landscape {
-  aspect-ratio: 4 / 3;
+  aspect-ratio: var(--panel-w, 4) / var(--panel-h, 3);
 }
 
 .frame.portrait {
-  aspect-ratio: 3 / 4;
+  aspect-ratio: var(--panel-h, 3) / var(--panel-w, 4);
   max-width: min(100%, 460px);
   margin-inline: auto;
   width: 100%;
@@ -991,11 +991,11 @@ input[type="time"]::-webkit-date-and-time-value {
 }
 
 .tile .pic.landscape {
-  aspect-ratio: 4 / 3;
+  aspect-ratio: var(--panel-w, 4) / var(--panel-h, 3);
 }
 
 .tile .pic.portrait {
-  aspect-ratio: 3 / 4;
+  aspect-ratio: var(--panel-h, 3) / var(--panel-w, 4);
 }
 
 .tile img {
@@ -1218,11 +1218,11 @@ input[type="time"]::-webkit-date-and-time-value {
 }
 
 .previews .pic.landscape {
-  aspect-ratio: 4 / 3;
+  aspect-ratio: var(--panel-w, 4) / var(--panel-h, 3);
 }
 
 .previews .pic.portrait {
-  aspect-ratio: 3 / 4;
+  aspect-ratio: var(--panel-h, 3) / var(--panel-w, 4);
 }
 
 .previews img {

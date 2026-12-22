@@ -16,8 +16,11 @@
 //! The driver sequences are adapted from Pimoroni's `inky` library
 //! (MIT License, Copyright (c) 2018 Pimoroni Ltd.).
 
+pub mod ac073tc1a;
+mod busy;
 pub mod buttons;
 pub mod colour;
+pub mod e6xx;
 pub mod eeprom;
 pub mod el133uf1;
 pub mod frame;
@@ -30,7 +33,9 @@ pub mod worker;
 
 use std::time::Duration;
 
+pub use ac073tc1a::Ac073tc1a;
 pub use colour::Colour;
+pub use e6xx::E6xx;
 pub use el133uf1::El133uf1;
 pub use frame::IndexedFrame;
 pub use profile::PanelProfile;
@@ -58,7 +63,8 @@ pub enum RefreshSpeed {
 impl RefreshSpeed {
     pub const ALL: [RefreshSpeed; 3] = [Self::Normal, Self::Medium, Self::Fast];
 
-    /// Value for the PLL register of the EL133UF1.
+    /// Value for the PLL register of the Spectra 6 controllers (EL133UF1,
+    /// E640 and E673).
     pub fn pll(self) -> u8 {
         match self {
             Self::Normal => 0x08,
@@ -153,5 +159,7 @@ pub fn open(profile: PanelProfile) -> Result<Box<dyn Panel>, PanelError> {
     Ok(match profile.driver {
         DriverKind::El133uf1 => Box::new(El133uf1::new(hal)),
         DriverKind::Uc8159 => Box::new(Uc8159::new(hal, profile)?),
+        DriverKind::Ac073tc1a => Box::new(Ac073tc1a::new(hal, profile)?),
+        DriverKind::E640 | DriverKind::E673 => Box::new(E6xx::new(hal, profile)?),
     })
 }
