@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use crate::PanelError;
+use crate::profile::DriverKind;
 
 /// An output line of the panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,13 +38,16 @@ pub trait Hal {
     fn sleep(&mut self, d: Duration);
 }
 
-/// GPIO pins (BCM) and devices of an EL133UF1 HAT.
+/// GPIO pins (BCM) and devices of an Inky Impression HAT.
 #[derive(Clone, Debug)]
 pub struct Wiring {
     pub gpio_chip: String,
     pub spi_device: String,
     pub cs0: u32,
-    pub cs1: u32,
+    /// The chip select of the second controller. Only the 13.3" has one.
+    /// On the smaller HATs, BCM 16 is button C: the driver must not claim
+    /// it as an output.
+    pub cs1: Option<u32>,
     pub dc: u32,
     pub reset: u32,
     pub busy: u32,
@@ -57,11 +61,32 @@ impl Default for Wiring {
             gpio_chip: "/dev/gpiochip0".into(),
             spi_device: "/dev/spidev0.0".into(),
             cs0: 26,
-            cs1: 16,
+            cs1: Some(16),
             dc: 22,
             reset: 27,
             busy: 17,
             spi_hz: 10_000_000,
+        }
+    }
+}
+
+impl Wiring {
+    /// The wiring of the HAT that uses this driver, from Pimoroni's drivers.
+    pub fn for_driver(driver: DriverKind) -> Self {
+        match driver {
+            DriverKind::El133uf1 => Self::default(),
+            DriverKind::Uc8159 => Self::one_controller(3_000_000),
+        }
+    }
+
+    /// A HAT with one controller: chip select on BCM 8. The overlay
+    /// `spi0-0cs` keeps the kernel away from this pin.
+    fn one_controller(spi_hz: u32) -> Self {
+        Self {
+            cs0: 8,
+            cs1: None,
+            spi_hz,
+            ..Self::default()
         }
     }
 }
@@ -91,13 +116,16 @@ mod linux {
         /// Claim the GPIO lines and open SPI. Idle levels match Pimoroni's
         /// driver: CS high, DC low, reset high.
         pub fn open(wiring: Wiring) -> Result<Self, PanelError> {
-            let gpio = Request::builder()
+            let mut lines = Request::builder();
+            lines
                 .on_chip(&wiring.gpio_chip)
                 .with_consumer("gatefold-panel")
                 .with_line(wiring.cs0)
-                .as_output(Value::Active)
-                .with_line(wiring.cs1)
-                .as_output(Value::Active)
+                .as_output(Value::Active);
+            if let Some(cs1) = wiring.cs1 {
+                lines.with_line(cs1).as_output(Value::Active);
+            }
+            let gpio = lines
                 .with_line(wiring.dc)
                 .as_output(Value::Inactive)
                 .with_line(wiring.reset)
@@ -119,12 +147,15 @@ mod linux {
             Ok(Self { wiring, gpio, spi })
         }
 
-        fn offset(&self, line: Line) -> u32 {
+        fn offset(&self, line: Line) -> Result<u32, PanelError> {
             match line {
-                Line::Cs0 => self.wiring.cs0,
-                Line::Cs1 => self.wiring.cs1,
-                Line::Dc => self.wiring.dc,
-                Line::Reset => self.wiring.reset,
+                Line::Cs0 => Ok(self.wiring.cs0),
+                Line::Cs1 => self
+                    .wiring
+                    .cs1
+                    .ok_or_else(|| PanelError::Gpio("this HAT has no second chip select".into())),
+                Line::Dc => Ok(self.wiring.dc),
+                Line::Reset => Ok(self.wiring.reset),
             }
         }
     }
@@ -133,7 +164,7 @@ mod linux {
         fn set(&mut self, line: Line, high: bool) -> Result<(), PanelError> {
             let value = if high { Value::Active } else { Value::Inactive };
             self.gpio
-                .set_value(self.offset(line), value)
+                .set_value(self.offset(line)?, value)
                 .map_err(|e| PanelError::Gpio(e.to_string()))
         }
 
@@ -202,5 +233,20 @@ impl Hal for RecordingHal {
 
     fn sleep(&mut self, d: Duration) {
         self.events.push(Event::Sleep(d));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_13_inch_claims_bcm_16() {
+        let big = Wiring::for_driver(DriverKind::El133uf1);
+        assert_eq!((big.cs0, big.cs1), (26, Some(16)));
+        let small = Wiring::for_driver(DriverKind::Uc8159);
+        assert_eq!((small.cs0, small.cs1), (8, None));
+        assert_eq!((small.dc, small.reset, small.busy), (22, 27, 17));
+        assert_eq!(small.spi_hz, 3_000_000);
     }
 }

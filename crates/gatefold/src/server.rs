@@ -1466,9 +1466,11 @@ async fn get_state(State(app): State<AppState>) -> Json<StateResponse> {
             name: app.profile.name,
             width: app.profile.width,
             height: app.profile.height,
-            refresh_times: gatefold_panel::RefreshSpeed::ALL
-                .iter()
-                .map(|&speed| {
+            refresh_times: app
+                .profile
+                .speeds()
+                .into_iter()
+                .map(|speed| {
                     let t = app.profile.refresh_times(speed);
                     RefreshTimeInfo {
                         speed: speed.name(),

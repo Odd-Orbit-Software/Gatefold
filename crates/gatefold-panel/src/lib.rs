@@ -7,11 +7,13 @@
 //! - [`PanelProfile`]: size, palette, refresh speeds and button pins of a panel.
 //! - [`eeprom`]: reads the Inky HAT EEPROM to select a profile.
 //! - [`El133uf1`]: the driver for the Inky Impression 13.3" (Spectra 6).
+//! - [`Uc8159`]: the driver for the 7-colour Inky Impression 5.7" and 4".
+//! - [`open`]: the driver for a profile, on the real GPIO and SPI.
 //! - [`Simulator`]: writes a PNG instead of driving hardware.
 //! - [`gfb`]: the `.gfb` frame file.
 //! - [`PanelWorker`]: the thread that owns the panel, with one frame slot.
 //!
-//! The EL133UF1 sequence is adapted from Pimoroni's `inky` library
+//! The driver sequences are adapted from Pimoroni's `inky` library
 //! (MIT License, Copyright (c) 2018 Pimoroni Ltd.).
 
 pub mod buttons;
@@ -23,6 +25,7 @@ pub mod gfb;
 pub mod hal;
 pub mod profile;
 pub mod simulator;
+pub mod uc8159;
 pub mod worker;
 
 use std::time::Duration;
@@ -32,9 +35,12 @@ pub use el133uf1::El133uf1;
 pub use frame::IndexedFrame;
 pub use profile::PanelProfile;
 pub use simulator::Simulator;
+pub use uc8159::Uc8159;
 pub use worker::{PanelWorker, ShowRequest};
 
-/// Refresh speed. The EL133UF1 sets it with the PLL register (0x30).
+/// Refresh speed. The EL133UF1 sets it with the PLL register (0x30). A panel
+/// with one speed, such as the 7-colour panels, ignores it (see
+/// [`PanelProfile::speeds`]).
 ///
 /// Measured on a Pi Zero 2 W on 2026-12-19: NORMAL 26.35 s, MEDIUM 12.12 s,
 /// FAST 7.81 s of panel time.
@@ -111,6 +117,8 @@ pub enum PanelError {
     },
     #[error("frame has colour code {0}, which this panel does not have")]
     BadColour(u8),
+    #[error("{0}")]
+    Unsupported(String),
     #[error("GPIO: {0}")]
     Gpio(String),
     #[error("SPI: {0}")]
@@ -133,4 +141,17 @@ pub trait Panel: Send {
         frame: &IndexedFrame,
         speed: RefreshSpeed,
     ) -> Result<RefreshStats, PanelError>;
+}
+
+/// Open the driver for `profile` on the GPIO and SPI of this computer, with
+/// the wiring of its HAT.
+#[cfg(target_os = "linux")]
+pub fn open(profile: PanelProfile) -> Result<Box<dyn Panel>, PanelError> {
+    use profile::DriverKind;
+
+    let hal = hal::LinuxHal::open(hal::Wiring::for_driver(profile.driver))?;
+    Ok(match profile.driver {
+        DriverKind::El133uf1 => Box::new(El133uf1::new(hal)),
+        DriverKind::Uc8159 => Box::new(Uc8159::new(hal, profile)?),
+    })
 }

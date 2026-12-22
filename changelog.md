@@ -1,5 +1,57 @@
 # Changelog
 
+## 1.6.0
+
+Gatefold can drive a second panel: the Inky Impression 5.7" with 7
+colours. This version contains the driver and the test commands only.
+The service does not have layouts for a small panel yet, so use the
+service only with the 13.3" panel.
+
+- **New driver.** The UC8159 driver is for the Inky Impression 5.7"
+  (600 × 448) and the first Inky Impression 4" (640 × 400). We tested it on a
+  5.7" panel. We do not have a 4" panel: for that size, the driver sends
+  the same bytes as Pimoroni's driver, and that is the only check.
+- **The busy line.** The driver waits until the panel completes a
+  refresh. On the 5.7" panel, a refresh takes 39 s. Pimoroni's driver
+  stops after 32 s.
+- **Orange.** The 7-colour panels have orange. Frames and frame files
+  keep their codes, so Gatefold does not process the photos of a 13.3"
+  panel again.
+- **Panel selection.** Gatefold reads the EEPROM of the HAT and selects
+  the driver, the pins and the buttons for that panel. On the small
+  panels, button C is BCM 16.
+- **Commands.** `gatefold panel list` prints the panel models. `panel
+  test`, `photo show` and `serve` have a new option, `--panel MODEL`. With
+  `--simulator`, it selects the size and the colours of the picture.
+  `panel test --pattern bands` shows one band for each colour of the
+  panel. A white square is in the top-left corner and a red square is in
+  the bottom-right corner.
+- **API.** `panel.refresh_times` in `/api/v1/state` has one entry for
+  each speed that the panel has. The 13.3" panel still has three.
+
+Checks on the desktop (simulator, no panel):
+
+- `cargo fmt`, clippy and the tests pass.
+- The transcript test compares the UC8159 driver with Pimoroni `inky`
+  2.8.0 for the two sizes. Each pin change, each SPI write and each reset
+  sleep is the same.
+- The simulator draws the bands for the 5.7" and the 13.3" profiles.
+
+Checks on the Pi with the 5.7" panel (2026-12-22):
+
+- `panel info` reads the EEPROM (variant 14) and selects the 5.7"
+  profile.
+- `panel test` and `photo show` completed six refreshes with no warning:
+  38.85 s or 38.86 s five times, and 33.91 s one time.
+- The owner pushed the four buttons: A = 5, B = 6, C = 16, D = 24.
+- The Pimoroni-method dither with seven colours gives the same pixels as
+  Pillow 13.0.0 on a 600 × 448 colour chart.
+
+- The owner looked at a colour chart on the panel: the colours look
+  good.
+
+Not checked: the 13.3" panel with this version.
+
 ## 1.5.0
 
 Off the shelf, the audiobook layout, has a new drawing. The book that

@@ -58,6 +58,13 @@ Pillow on the owner's Pi, on two 1600 × 1200 test images: 0 pixels were
 different. The test `pimoroni_dither.rs` compares the port with two small
 fixtures from Pillow.
 
+The palette of a 7-colour panel contains seven entries, in the order of
+the native codes. `inky` 2.8.0 cannot quantize an image for the UC8159
+with Pillow 13.0.0: `set_image` stops with `ValueError: empty palette`.
+Thus we compared the port with the public Pillow call, `Image.quantize`
+with the seven palette colours. On 2026-12-22, on the owner's second Pi,
+0 pixels were different on a 600 × 448 colour chart.
+
 **Why it is the default:** on the test images, the Pimoroni method gave
 smoother hue blends and more shadow detail than the Gatefold method. It gave
 no blotches. It is also two times faster on the Pi (0.62 s against 1.20 s for a
