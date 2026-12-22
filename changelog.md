@@ -64,6 +64,23 @@ now-playing layout, Standard.
   each speed that the panel has. The 13.3" panel still has three.
   `panel.colours` is the number of inks. `panel.one_layout` is `true` for
   a small panel.
+- **Fix: an upload of many photos.** The limit of 50 MB was for one
+  request, not for one file. An upload of many photos stopped when the
+  request went above the limit, and only the first photos went into the
+  crate. LibreWolf and Firefox then sent the request again, a maximum of
+  10 times. On the 5.7" Pi, one upload gave 10 copies of the first 6
+  photos. These are the changes:
+  - The limit of 50 MB is for each file. A request has no limit.
+  - The web UI sends each photo in its own request.
+  - Gatefold does not add a file that is already in the crate. It
+    compares the SHA-256 of the files. Thus a request that a browser
+    sends again does not make copies.
+  - The answer to `POST /api/v1/photos` has a `duplicate` field for each
+    photo. The status is `200` when all the files are already in the
+    crate. The message in the web UI gives the number of new photos.
+  - The log has a line for each upload, with the number of files, new
+    photos and duplicates. It has a warning when an upload stops.
+  - When an upload stops, the part of the file on the disk goes away.
 
 Checks on the desktop (simulator, no panel):
 
@@ -115,8 +132,27 @@ Checks on the Pi with the 5.7" panel (2026-12-22):
   75 % to 67 % of the height. The final picture went to the panel
   (38.85 s). The owner did not look at this picture before this entry.
 
+Checks of the upload fix (2026-12-22):
+
+- Desktop, before the fix: one `curl` request with 12 photos (61 MB) got
+  the answer `400` after the first photos went into the crate.
+- Desktop: the tests upload the same file two times. The second upload
+  adds nothing and its answer has the first photo. A test of the store
+  finds a file of a photo that has no saved SHA-256. A test sends one
+  request of 71 MB with 4 files, and one file that is too large.
+- Desktop: in the simulator, four uploads with some of the same files
+  gave 4 photos. The web UI showed the applicable message for each upload,
+  and the log had a line for each upload. The impeccable finish review
+  gave one fix for the text of a message. The fix is in this version.
+- On the Pi: LibreWolf 150 sent 12 photos (61 MB) to a temporary instance
+  with this version. It made 12 requests, and the crate had 12 photos.
+- On the Pi, before the fix: uploads of 6 photos (31 MB) from `curl`,
+  Chromium, Firefox 162 and LibreWolf 150 did not show the fault. They
+  were below the limit.
+
 Not checked:
 
+- An upload of many photos from the browser of the owner, with the fix.
 - The 13.3" panel with this version.
 - A real player on the 5.7" panel.
 - A push of a side button while the service runs on the 5.7" panel.

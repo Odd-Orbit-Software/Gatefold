@@ -689,6 +689,11 @@ pub struct PhotoMeta {
     /// URLs, so a browser can keep an image until the photo changes.
     #[serde(default)]
     pub prepared: u64,
+    /// The SHA-256 of the uploaded file, in hexadecimal. `None` for a photo
+    /// from before version 1.6: `find_duplicate` adds the value when it
+    /// needs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
 }
 
 // ------------------------------------------------------------------- store
@@ -707,6 +712,29 @@ struct State {
 }
 
 const LAST_NUMBER_FILE: &str = "last-number";
+
+/// The SHA-256 of a file, in hexadecimal. The function reads the file in
+/// parts, so a large photo does not go into memory.
+fn file_sha256(path: &Path) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = fs::File::open(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buffer[..n]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+/// Lower-case hexadecimal.
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
 
 impl Store {
     pub fn open(root: &Path) -> Result<Self> {
@@ -845,7 +873,7 @@ impl Store {
         Ok((id, dir))
     }
 
-    pub fn add_photo(&self, id: &str, name: &str) -> Result<PhotoMeta> {
+    pub fn add_photo(&self, id: &str, name: &str, sha256: Option<String>) -> Result<PhotoMeta> {
         let meta = PhotoMeta {
             id: id.to_string(),
             number: self.next_number()?,
@@ -862,10 +890,41 @@ impl Store {
             colourfulness: None,
             dither_used: None,
             prepared: 0,
+            sha256,
         };
         self.save_meta(&meta)?;
         self.lock().photos.insert(meta.id.clone(), meta.clone());
         Ok(meta)
+    }
+
+    /// The photo in the crate that has the same file as a new upload.
+    /// `sha256` and `size` are those of the new file.
+    ///
+    /// A photo from before version 1.6 has no saved SHA-256. For such a
+    /// photo, the function reads the file only if it has the same size as
+    /// the new file, and then saves the value.
+    pub fn find_duplicate(&self, sha256: &str, size: u64) -> Result<Option<PhotoMeta>> {
+        let mut unknown = Vec::new();
+        for meta in self.photos() {
+            match &meta.sha256 {
+                Some(known) if known == sha256 => return Ok(Some(meta)),
+                Some(_) => {}
+                None => unknown.push(meta),
+            }
+        }
+        for meta in unknown {
+            let original = self.photo_dir(&meta.id).join("original");
+            if fs::metadata(&original).map(|m| m.len()).ok() != Some(size) {
+                continue;
+            }
+            let found = file_sha256(&original)?;
+            let same = found == sha256;
+            let saved = self.update_photo(&meta.id, |m| m.sha256 = Some(found))?;
+            if same && let Some(saved) = saved {
+                return Ok(Some(saved));
+            }
+        }
+        Ok(None)
     }
 
     /// Change a photo's metadata. Returns the new metadata, or `None` if the
@@ -1077,12 +1136,60 @@ mod tests {
     }
 
     #[test]
+    fn finds_a_file_that_is_already_in_the_crate() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let sha = |data: &[u8]| {
+            use sha2::{Digest, Sha256};
+            hex(&Sha256::digest(data))
+        };
+        // A photo with a saved SHA-256.
+        let (new, new_dir) = store.new_photo_dir().unwrap();
+        fs::write(new_dir.join("original"), b"new photo").unwrap();
+        store
+            .add_photo(&new, "new.jpg", Some(sha(b"new photo")))
+            .unwrap();
+        // A photo from before version 1.6: no saved SHA-256.
+        let (old, old_dir) = store.new_photo_dir().unwrap();
+        fs::write(old_dir.join("original"), b"old photo").unwrap();
+        store.add_photo(&old, "old.jpg", None).unwrap();
+
+        let found = store.find_duplicate(&sha(b"new photo"), 9).unwrap();
+        assert_eq!(found.unwrap().id, new);
+        // The same size but different bytes: not a duplicate. The check
+        // saves the SHA-256 of the old photo.
+        assert!(
+            store
+                .find_duplicate(&sha(b"abc photo"), 9)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(store.photo(&old).unwrap().sha256, Some(sha(b"old photo")));
+        let found = store.find_duplicate(&sha(b"old photo"), 9).unwrap();
+        assert_eq!(found.unwrap().id, old);
+        // A different size: the function does not read the old file.
+        let (older, older_dir) = store.new_photo_dir().unwrap();
+        fs::write(older_dir.join("original"), b"an older photo").unwrap();
+        store.add_photo(&older, "older.jpg", None).unwrap();
+        assert!(store.find_duplicate(&sha(b"x"), 1).unwrap().is_none());
+        assert_eq!(store.photo(&older).unwrap().sha256, None);
+        // After a delete, the same file is new again.
+        assert!(store.delete_photo(&new).unwrap());
+        assert!(
+            store
+                .find_duplicate(&sha(b"new photo"), 9)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
     fn photo_lifecycle() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
         let (id, _) = store.new_photo_dir().unwrap();
         assert!(valid_id(&id));
-        store.add_photo(&id, "beach.jpg").unwrap();
+        store.add_photo(&id, "beach.jpg", None).unwrap();
         assert!(store.showable().is_empty(), "queued photos do not show");
         store
             .update_photo(&id, |m| m.status = PhotoStatus::Ready)
@@ -1110,7 +1217,7 @@ mod tests {
         let store = Store::open(dir.path()).unwrap();
         let add = |store: &Store| {
             let (id, _) = store.new_photo_dir().unwrap();
-            store.add_photo(&id, "x.jpg").unwrap()
+            store.add_photo(&id, "x.jpg", None).unwrap()
         };
         assert_eq!(add(&store).number, 1);
         let second = add(&store);

@@ -82,15 +82,22 @@ export function photosScreen(): Screen {
     bar.style.transform = 'scaleX(0)';
     uploads.append(row);
     try {
-      const added = await upload(ok, ({ loaded, total }) => {
+      const sent = await upload(ok, ({ loaded, total }) => {
         const f = total ? loaded / total : 0;
         bar.style.transform = `scaleX(${f})`;
         pct.textContent = `${Math.round(f * 100)} %`;
       });
-      toast(`${plural(added.length, 'photo')} added. Gatefold is preparing ${added.length === 1 ? 'it' : 'them'} for the panel.`);
+      // Gatefold does not add a file that is already in the crate.
+      const added = sent.filter(p => !p.duplicate).length;
+      const old = sent.length - added;
+      if (!old) toast(`${plural(added, 'photo')} added. Gatefold is preparing ${added === 1 ? 'it' : 'them'} for the panel.`);
+      else if (added) toast(`${plural(added, 'photo')} added. ${old} other ${old === 1 ? 'photo was' : 'photos were'} already in the crate.`);
+      else toast(old === 1 ? 'This photo is already in the crate.' : `These ${old} photos are already in the crate.`);
       void reload();
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'error');
+      // The photos before the error are in the crate.
+      void reload();
     } finally {
       row.remove();
     }

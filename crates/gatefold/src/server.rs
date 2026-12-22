@@ -954,9 +954,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/time-zones", get(time_zones))
         .route(
             "/api/v1/photos",
+            // No limit for the request: one request can have many photos.
+            // `upload_photos` has a limit for each file.
             get(list_photos)
                 .post(upload_photos)
-                .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES + 1024 * 1024)),
+                .layer(DefaultBodyLimit::disable()),
         )
         .route(
             "/api/v1/photos/{id}",
@@ -1758,6 +1760,34 @@ struct PhotoResponse {
     thumb: Option<String>,
 }
 
+/// The folder of a file that is not yet a photo of the crate. When the
+/// value goes away, the folder goes away, unless `keep` ran.
+struct PartialUpload(Option<PathBuf>);
+
+impl PartialUpload {
+    fn keep(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for PartialUpload {
+    fn drop(&mut self) {
+        if let Some(dir) = self.0.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+/// One photo in the answer to an upload.
+#[derive(Serialize)]
+struct UploadedPhoto {
+    #[serde(flatten)]
+    photo: PhotoResponse,
+    /// True if the file was already in the crate. The photo is then the one
+    /// in the crate, and the upload added nothing.
+    duplicate: bool,
+}
+
 fn photo_response(meta: PhotoMeta) -> PhotoResponse {
     let thumb = (meta.status == PhotoStatus::Ready)
         .then(|| format!("/api/v1/photos/{}/thumb.png", meta.id));
@@ -1778,11 +1808,23 @@ async fn get_photo(
 }
 
 /// `multipart/form-data` with one or more `file` fields.
+///
+/// The limit is `MAX_UPLOAD_BYTES` for each file. The request has no limit.
+/// Before version 1.6, the limit was for the request, and an upload of many
+/// photos stopped in the middle. Then some browsers sent the request again,
+/// and each time the first photos went into the crate again.
+///
+/// A file that is already in the crate adds nothing: the answer has the
+/// photo in the crate, with `duplicate: true`. Thus a request that a
+/// browser sends again does not make copies. A browser can send a request
+/// again by itself when it does not get the answer.
 async fn upload_photos(
     State(app): State<AppState>,
     mut form: Multipart,
-) -> ApiResult<(StatusCode, Json<Vec<PhotoResponse>>)> {
+) -> ApiResult<(StatusCode, Json<Vec<UploadedPhoto>>)> {
+    use sha2::{Digest, Sha256};
     let mut added = Vec::new();
+    let (mut bytes, mut duplicates) = (0usize, 0usize);
     while let Some(mut field) = form
         .next_field()
         .await
@@ -1793,11 +1835,15 @@ async fn upload_photos(
         }
         let name = clean_name(field.file_name().unwrap_or("photo"));
         let (id, dir) = app.store.new_photo_dir()?;
-        let result: ApiResult<()> = async {
+        // If the upload stops, or the browser goes away, the part of the
+        // file that is on the disk goes away too.
+        let mut partial = PartialUpload(Some(dir.clone()));
+        let result: ApiResult<(usize, String)> = async {
             let mut file = tokio::fs::File::create(dir.join("original"))
                 .await
                 .map_err(anyhow::Error::from)?;
             let mut size = 0usize;
+            let mut hasher = Sha256::new();
             while let Some(chunk) = field
                 .chunk()
                 .await
@@ -1813,6 +1859,7 @@ async fn upload_photos(
                         ),
                     ));
                 }
+                hasher.update(&chunk);
                 file.write_all(&chunk).await.map_err(anyhow::Error::from)?;
             }
             file.sync_all().await.map_err(anyhow::Error::from)?;
@@ -1822,24 +1869,67 @@ async fn upload_photos(
                     format!("{name} is empty"),
                 ));
             }
-            Ok(())
+            Ok((size, crate::store::hex(&hasher.finalize())))
         }
         .await;
-        if let Err(e) = result {
-            let _ = tokio::fs::remove_dir_all(&dir).await;
-            return Err(e);
+        let (size, sha256) = match result {
+            Ok(done) => done,
+            Err(e) => {
+                tracing::warn!(
+                    file = %name,
+                    added = added.len() - duplicates,
+                    duplicates,
+                    "the upload stopped: {}",
+                    e.1
+                );
+                if added.len() > duplicates {
+                    let _ = app.director.send(Msg::PhotosChanged);
+                }
+                return Err(e);
+            }
+        };
+        bytes += size;
+        // The check can read a file of the crate, so it does not run on a
+        // thread of the server.
+        let (store, hash) = (app.store.clone(), sha256.clone());
+        let existing =
+            tokio::task::spawn_blocking(move || store.find_duplicate(&hash, size as u64))
+                .await
+                .map_err(anyhow::Error::from)??;
+        if let Some(meta) = existing {
+            duplicates += 1;
+            added.push(UploadedPhoto {
+                photo: photo_response(meta),
+                duplicate: true,
+            });
+            continue;
         }
-        let meta = app.store.add_photo(&id, &name)?;
+        let meta = app.store.add_photo(&id, &name, Some(sha256))?;
+        partial.keep();
         app.queue.enqueue(&id)?;
-        added.push(photo_response(meta));
+        added.push(UploadedPhoto {
+            photo: photo_response(meta),
+            duplicate: false,
+        });
     }
-    let _ = app.director.send(Msg::PhotosChanged);
     if added.is_empty() {
         return Err(ApiError(
             StatusCode::BAD_REQUEST,
             "send the photos as multipart fields named \"file\"".into(),
         ));
     }
+    tracing::info!(
+        files = added.len(),
+        added = added.len() - duplicates,
+        duplicates,
+        bytes,
+        "photos uploaded"
+    );
+    if duplicates == added.len() {
+        // Nothing is new.
+        return Ok((StatusCode::OK, Json(added)));
+    }
+    let _ = app.director.send(Msg::PhotosChanged);
     Ok((StatusCode::CREATED, Json(added)))
 }
 
@@ -2121,16 +2211,24 @@ mod tests {
     }
 
     fn upload(name: &str, data: &[u8]) -> Request<Body> {
+        upload_many(&[(name.to_string(), data.to_vec())])
+    }
+
+    /// One request with a `file` field for each file.
+    fn upload_many(files: &[(String, Vec<u8>)]) -> Request<Body> {
         let boundary = "gatefold-test-boundary";
         let mut body = Vec::new();
-        body.extend_from_slice(
-            format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: image/png\r\n\r\n"
-            )
-            .as_bytes(),
-        );
-        body.extend_from_slice(data);
-        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        for (name, data) in files {
+            body.extend_from_slice(
+                format!(
+                    "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: image/png\r\n\r\n"
+                )
+                .as_bytes(),
+            );
+            body.extend_from_slice(data);
+            body.extend_from_slice(b"\r\n");
+        }
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
         Request::post("/api/v1/photos")
             .header(
                 "content-type",
@@ -2183,6 +2281,20 @@ mod tests {
         assert_eq!(code, StatusCode::CREATED, "{body}");
         let id = body[0]["id"].as_str().unwrap().to_string();
         assert_eq!(body[0]["name"], "beach.png", "the path part is removed");
+        assert_eq!(body[0]["duplicate"], false);
+
+        // A browser can send the same request again. The second upload of
+        // the same file adds nothing and answers with the first photo.
+        let (code, body) = call(&app, upload("beach copy.png", &png_bytes())).await;
+        assert_eq!(code, StatusCode::OK, "{body}");
+        assert_eq!(body[0]["id"], id.as_str());
+        assert_eq!(body[0]["duplicate"], true);
+        let (_, list) = call(
+            &app,
+            Request::get("/api/v1/photos").body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(list.as_array().unwrap().len(), 1);
 
         let mut shown = false;
         for _ in 0..600 {
@@ -2332,6 +2444,33 @@ mod tests {
         .await;
         assert_eq!(code, StatusCode::NO_CONTENT);
         assert_eq!(bearer(get("/api/v1/state")).await, StatusCode::UNAUTHORIZED);
+
+        // One request with many photos can be larger than the limit of one
+        // file. Before version 1.6, such a request stopped in the middle.
+        let before = {
+            let (_, list) = call(&app, get("/api/v1/photos")).await;
+            list.as_array().unwrap().len()
+        };
+        let part = MAX_UPLOAD_BYTES / 3 + 1024 * 1024;
+        let files: Vec<(String, Vec<u8>)> = (0u8..4)
+            .map(|i| (format!("large-{i}.jpg"), vec![i; part]))
+            .collect();
+        assert!(files.iter().map(|f| f.1.len()).sum::<usize>() > MAX_UPLOAD_BYTES + 1024 * 1024);
+        let (code, body) = call(&app, upload_many(&files)).await;
+        assert_eq!(code, StatusCode::CREATED, "{body}");
+        assert_eq!(body.as_array().unwrap().len(), 4);
+        let (_, list) = call(&app, get("/api/v1/photos")).await;
+        assert_eq!(list.as_array().unwrap().len(), before + 4);
+
+        // One file that is too large: the answer is an error, and no part
+        // of the file stays in the crate.
+        let too_large = vec![(String::from("huge.jpg"), vec![9u8; MAX_UPLOAD_BYTES + 1])];
+        let (code, body) = call(&app, upload_many(&too_large)).await;
+        assert_eq!(code, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
+        let folders = std::fs::read_dir(dir.path().join("data/photos"))
+            .unwrap()
+            .count();
+        assert_eq!(folders, before + 4);
 
         let _ = state.director.send(Msg::Shutdown);
         director.await.unwrap();
