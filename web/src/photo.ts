@@ -107,6 +107,9 @@ function methodReason(p: Photo, used: string, setting: DitherMode): string {
   if (p.dither) return `This photo uses ${used}, because you chose it for this photo.`;
   if (setting !== 'auto' || p.colourfulness === null) return `This photo uses ${used}, from the setting.`;
   const c = Math.round(p.colourfulness);
+  if (p.dither_used === 'gatefold' && c >= AUTO_LIMIT) {
+    return `Auto chose ${used}: Pimoroni shows some colours of this photo as white.`;
+  }
   return p.dither_used === 'gatefold'
     ? `Auto chose ${used}: this photo is muted (colourfulness ${c}, below ${AUTO_LIMIT}).`
     : `Auto chose ${used}: this photo is colourful (colourfulness ${c}, ${AUTO_LIMIT} or more).`;

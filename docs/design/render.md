@@ -158,6 +158,49 @@ photos.
 The shadow lift scales the three channels of a pixel by the same value. The
 hue and the saturation do not change.
 
+### Colours that the Pimoroni method loses (2026-12-22)
+
+On the 13.3" panel, a cover with pink art on a pink ground (sRGB 223, 142,
+218) was a white square. The cause is in the Pimoroni method:
+
+- The method selects the nearest ink by plain RGB distance. It clips each
+  value plus its error to the range 0 to 255.
+- The pink has more red and more blue than the white of the panel (208,
+  209, 210). Thus white is the nearest ink, and the error of the green
+  channel grows.
+- White is also the nearest ink for a pure magenta (255, 0, 255). The clip
+  removes the remaining error. The area stays white.
+
+On the desktop, the Pimoroni method made 98 % of this cover white. The same
+fault occurs for a pure cyan. The Gatefold method scales the tones into the
+range of the palette first, and it shows the pink as red, blue and white
+dots. The result is darker and more purple than the cover, because the
+panel has no magenta ink.
+
+`dither::pimoroni_colour_loss` measures the fault:
+
+1. It makes a copy of the picture, 96 pixels on the long side.
+2. It dithers the copy with the Pimoroni method.
+3. It compares the mean colour of each block of 8 × 8 pixels before and
+   after. The chroma of a block is its largest channel minus its smallest
+   channel.
+4. A block is lost if its chroma was 40 or more and the result keeps less
+   than 40 % of it.
+
+The result is the part of the blocks that are lost. `auto` uses the
+Gatefold method if this part is 0.15 or more, also for a colourful picture.
+This rule applies to photos and to covers. A selection of `pimoroni` by the
+owner stays.
+
+Measurements with the inks of the 13.3" panel:
+
+- The pink cover: 1.00. A second pink cover: 0.91.
+- Five usual covers and two photos: 0.00.
+- A colour chart: 0.31.
+
+With the inks of the 5.7" panel, the pink cover gave 0.00. The
+limit of 0.15 comes from these desktop measurements only.
+
 ## Palette photo (2026-12-19)
 
 A phone photo of the six bands at NORMAL speed, in daylight, gave these
@@ -200,12 +243,17 @@ small panel has room for much less.
 | 4" (7 colours) | 640 × 400 | 189 |
 | 4.0" (Spectra 6) | 600 × 400 | 180 |
 
+A small panel has four layouts for music: Tour Bill, Centre Label, Riso
+Print and Standard (`Layout::SMALL`). `Layout::on(profile)` gives the
+layout that a panel shows. For a layout that the panel does not have, it
+gives Standard. `scene.rs` sends films, TV episodes, audiobooks and
+podcasts to Standard. Each of the four layouts is a new design for the
+size. It is not the 13.3" layout at a smaller scale.
+
 ### Standard on a small panel
 
-`nowplaying::render` calls `small::standard` for a small panel, for each
-value of the layout. `scene.rs` sends films, TV episodes, audiobooks and
-podcasts to the same layout. The layout shows four items: the cover, the
-title, the artist and the state.
+`small::standard` shows four items: the cover, the title, the artist and
+the state.
 
 Each size is a part of the short side. Each text size has a lower limit
 in millimetres, because a 4" panel has smaller pixels than a 5.7" panel.
@@ -265,6 +313,74 @@ maximum is three quarters of the height. The dither of the ground depends on the
   values are smaller than one step of 8 bits.
 
 With no cover, the ground is black and the layout shows a white record.
+
+### Tour Bill, Centre Label and Riso Print on a small panel
+
+These three layouts are in `small_music.rs`. They use the sizes of
+Standard (`Sizes`). Each one keeps the one idea of its 13.3" layout.
+
+- **Tour Bill** is a gig poster. The ground is one ink from the cover.
+  The title is across the full width in the largest capitals that fit:
+  one line when that keeps the capitals large, two lines if not. The
+  cover is below it at the left. The artist is beside the cover in the
+  second ink, on one line. A long name becomes smaller, then gets two
+  lines. FROM (the album) and NEXT are rows at the bottom of that column.
+  A band at the foot has the service, and PAUSED at the right. In
+  portrait, the title has a maximum of three lines, the cover is in the
+  centre and the artist is below it. Portrait has no FROM.
+- **Centre Label** is a record half out of its sleeve, on one ink of the
+  cover. `record` draws the record for the size: the grooves are 3 to 6
+  pixels apart, and the label has no text. Two labels are at the right
+  of the record: the service, then NOW PLAYING or PAUSED. NOW PLAYING
+  has only an outline, and PAUSED is on a solid field. NEXT is below
+  them. The title is below the record at the right, with a rule and the
+  artist in capitals under it. In portrait, the two labels are in a row
+  above the sleeve. If the two do not fit there, NOW PLAYING goes away,
+  and PAUSED stays.
+- **Riso Print** is white paper. The cover is at the left, and a frame in
+  the second ink is out of register with it. The service and the state
+  are at the top of the column beside the cover. The title is below
+  them, with one ink to a line. Then come the artist and the album. NEXT
+  is at the bottom of the column. In portrait, the cover is above the
+  title and the artist.
+
+Three rules keep an item in the same position from track to track:
+
+- **The rows of Tour Bill** have one form for each panel (`RowForm`). The
+  form comes from the smallest room that the panel can give the rows:
+  the lowest title and an artist of two lines. `Large` has the value
+  below its label in the size of the artist. `Stacked` has it there in
+  the smallest size. `Inline` has it at the right of its label. The
+  5.7" and 7.3" panels use `Large`, and the 4" panels use `Inline`. An
+  inline value that is too long gets a second line if the rows then fit.
+  If they do not fit, it gets "…".
+- **A tall portrait panel** has a height of 1.5 times its width or more:
+  the 7.3" and the 4" panels. Tour Bill gives the title four lines there
+  and keeps a row for NEXT below the artist. Riso Print adds the album
+  and NEXT at the foot if the cover can keep the full width. Centre
+  Label shows NEXT below the record if the title leaves the room.
+- **No hole in portrait.** Tour Bill puts the cover in the centre of the
+  room between the title and the artist. Centre Label does the same
+  for the sleeve and the record if no NEXT shows below the record. Their
+  room is between the labels and the title.
+- **A long title in Riso Print** gets more room in steps
+  (`RisoColumn::fit`), and "…" is the last step. First the album goes
+  away. Then the artist becomes smaller and the title gets a fifth line.
+  Then the title can go down to the smallest title size of Standard
+  (3.9 mm). Then NEXT goes away.
+
+Riso Print has its own rule for the second ink on a small panel
+(`small_riso_inks`). A yellow frame is weak on white paper, and yellow
+text is not legible there. Thus yellow is the second ink only if the
+cover has yellow. Then the frame is yellow and the second title line is
+black. If the cover has one ink, the second ink is red for a blue cover
+and blue for the others. The 13.3" layout does not use this rule.
+
+The title of these layouts is not smaller than the title size of
+Standard (4.6 mm), but Riso Print can use the smallest title size. The
+box of a title is 4 pixels narrower than its column. The ink of a heavy
+letter can be 1 or 2 pixels wider than its advance, and the margin must
+stay empty.
 
 ### The address screen on a small panel
 

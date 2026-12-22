@@ -1402,6 +1402,9 @@ input[type="time"]::-webkit-date-and-time-value {
 .layout-opt {
   position: relative;
   display: grid;
+  /* The names stay in one line across a row of cards, also when the
+     descriptions have different lengths. */
+  align-content: start;
   gap: var(--s2);
   padding: var(--s2);
   border: 1.5px solid var(--hair);

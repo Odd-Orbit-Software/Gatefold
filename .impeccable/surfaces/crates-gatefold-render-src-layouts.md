@@ -61,9 +61,94 @@ and gave one more: text on coloured dots on the 4" and 7.3" panels. That
 fix and its two minor notes are in the build, with a test. Review renders: `.impeccable/review/panel/small`
 and `.impeccable/review/small-panel-web`.
 
+### More music layouts for small panels (2026-12-22)
+
+Decision of the owner: "lets work on some of the other layouts, they do
+not need to remain the same, they can be similar in spirit". Scope: Tour
+Bill, Centre Label and Riso Print for music, on the five small panels,
+landscape and portrait. Films, TV, audiobooks and podcasts stay in
+Standard. A small panel shows Standard for Cassette, Mixtape and Tape
+deck.
+
+Each layout keeps the one idea of its 13.3" layout and is a new
+arrangement for the size:
+
+- Tour Bill: a gig poster. One solid ink from the cover (black with no
+  cover, and then the slot of the cover is white). The title is the
+  hero: the largest capitals that fit across the full width, one or two
+  lines (three in portrait, four on a tall portrait panel). The cover is
+  below it at the left, with the artist in the second ink beside it. FROM
+  and NEXT are rows at the bottom of that column, with the last baseline
+  on the bottom edge of the cover. A band at the foot has the service,
+  and PAUSED at the right. Portrait: title, cover in the centre of its
+  room, artist at a fixed baseline, band. A tall portrait panel (height
+  1.5 × the width or more) also has a NEXT row below the artist. No FROM
+  in portrait.
+- The rows of Tour Bill have one form for each panel (`RowForm`), from
+  the smallest room that the panel can give: Large (value below its
+  label, in the artist size), Stacked (value below its label, in the
+  smallest size) or Inline (value at the right of its label). The text
+  of a track does not change the form. An inline value gets a second
+  line before it gets "…".
+- Centre Label: a record half out of its sleeve on one ink of the cover
+  (yellow with no cover). The record has grooves, a light and a label of
+  one ink with no text. Two labels at the right: the service (green),
+  then the state. NOW PLAYING is an outline label on the ground ink.
+  PAUSED is a solid red label (white on a red ground). NEXT is a block at
+  the bottom of that column, on the bottom edge of the sleeve, in the
+  artist size if it fits. The title is at the right below the record,
+  with a rule and the artist in capitals under it. Portrait: the two
+  labels in a row above the sleeve. If the two do not fit, NOW PLAYING
+  goes away and PAUSED stays. On a tall portrait panel, NEXT is below the
+  record. If no NEXT shows, the sleeve and the record are in the centre
+  of the room between the labels and the title.
+- Riso Print: white paper. The cover at the left with a frame in the
+  second ink, out of register. The service and the state at the top of
+  the column, the title with one ink to a line, the artist, the album, and
+  NEXT on the bottom edge of the cover. A long title keeps its letters:
+  first the album goes away, then the artist becomes smaller and the
+  title gets a fifth line, then the title becomes smaller, then NEXT
+  goes away. Portrait: cover above the title and the artist. A portrait
+  panel on which the cover keeps the full width also has the album and
+  NEXT at the foot.
+- The second ink of Riso Print is yellow only if the cover has yellow.
+  If not, it is red for a blue cover and blue for the others. With a
+  yellow second ink, the second title line is black.
+
+Rules that apply to the three:
+
+- The sizes are those of Standard (`Sizes`). The title is 4.6 mm or more
+  and the smallest text is 3.1 mm or more.
+- Text is solid ink. No grey, no account name, states as words.
+- The margin stays empty, but the band of Tour Bill goes to the edges.
+- "…" is the last step for a text that is too long.
+- A hole is a fault: a cover or a record is in the centre of its room
+  when no other item fills the room.
+- The web Settings page shows the four layouts for a small panel, with a
+  drawing and a description for the small arrangement of Tour Bill,
+  Centre Label, Riso Print and Standard. The button action "Next
+  now-playing layout" goes through the four.
+
+Finish reviews (desktop renders only, `.impeccable/review/panel/small-music/`):
+
+- Round 1 (`round1/`): fix. Five material fixes: the Riso title was cut
+  on 600 × 400, holes on tall portrait panels, Riso lost its signatures
+  with a yellow second ink, the Tour Bill rows changed form with the
+  text, NEXT was at the smallest size in an empty column. All applied.
+- Round 2 (`round2/`): fix. Two material fixes: the hole of Centre Label
+  in portrait with no next track, and the album cut on the 600 × 400
+  Tour Bill. The two are applied.
+- Round 3 (the current files): ship. The two fixes are complete and the
+  batch has no material regression. Not in the evidence: an album that
+  is too long for two lines. In the inline rows, the second line is for
+  all the rows or for none.
+- To judge on a real panel: the green service label on a red ground, and
+  the yellow Riso frame next to a yellow cover.
+
 Unresolved:
 
-- Other layouts for small panels.
+- The other layouts (Cassette, Mixtape, Tape deck, and the layouts for
+  spoken word and video) for small panels.
 - Orange as a layout ink.
 - The 4" and 7.3" sizes on a real panel. The owner has only the 5.7".
 

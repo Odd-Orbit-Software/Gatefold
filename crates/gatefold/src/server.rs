@@ -557,7 +557,8 @@ async fn director_loop(
                                 Orientation::Portrait => Orientation::Landscape,
                             };
                         } else if let Some(np) = &playing {
-                            new.next_layout(np.item.kind);
+                            // False: the panel has one layout for this kind.
+                            done = new.next_layout(np.item.kind, &lp.profile);
                         } else {
                             done = false;
                         }
@@ -1422,9 +1423,13 @@ struct PanelInfo {
     height: u32,
     /// The number of inks: 6 or 7.
     colours: usize,
-    /// True for a small panel: it has one now-playing layout, Standard,
-    /// and the layout settings have no effect.
-    one_layout: bool,
+    /// True for a small panel, 7.3" and smaller. It has one layout,
+    /// Standard, for audiobooks, podcasts, films and TV: their layout
+    /// settings have no effect.
+    small: bool,
+    /// The music layouts that the panel has, as the values of the `layout`
+    /// setting. The panel shows Standard for a layout that is not here.
+    music_layouts: Vec<&'static str>,
     /// Expected refresh times in seconds, one entry for each speed that the
     /// panel has.
     refresh_times: Vec<RefreshTimeInfo>,
@@ -1475,7 +1480,11 @@ async fn get_state(State(app): State<AppState>) -> Json<StateResponse> {
             width: app.profile.width,
             height: app.profile.height,
             colours: app.profile.palette.len(),
-            one_layout: gatefold_render::is_small(&app.profile),
+            small: gatefold_render::is_small(&app.profile),
+            music_layouts: gatefold_render::nowplaying::Layout::for_panel(&app.profile)
+                .iter()
+                .map(|l| l.slug())
+                .collect(),
             refresh_times: app
                 .profile
                 .speeds()

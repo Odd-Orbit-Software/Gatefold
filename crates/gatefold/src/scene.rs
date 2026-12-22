@@ -328,15 +328,7 @@ fn flat_track(i: &MediaItem, series: bool) -> Track {
 }
 
 pub fn layout(l: Layout) -> nowplaying::Layout {
-    match l {
-        Layout::TourBill => nowplaying::Layout::TourBill,
-        Layout::CentreLabel => nowplaying::Layout::CentreLabel,
-        Layout::RisoPrint => nowplaying::Layout::RisoPrint,
-        Layout::Standard => nowplaying::Layout::Standard,
-        Layout::Cassette => nowplaying::Layout::Cassette,
-        Layout::Mixtape => nowplaying::Layout::Mixtape,
-        Layout::TapeDeck => nowplaying::Layout::TapeDeck,
-    }
+    l.render()
 }
 
 /// Draw the scene. This is slow (about 1 s on a Pi Zero 2 W): call it from a
@@ -359,9 +351,10 @@ pub fn render(
     });
     let tone = match &art {
         Some(img) => {
-            let method = settings
-                .dither
-                .resolve(gatefold_render::tone::colourfulness(img));
+            let method = settings.dither.resolve(
+                gatefold_render::tone::colourfulness(img),
+                gatefold_render::dither::pimoroni_colour_loss(img, &profile.palette),
+            );
             ArtTone {
                 method: method.render(),
                 lift: method.shadow_lift(),
@@ -376,7 +369,8 @@ pub fn render(
         _ => None,
     };
     let shown = current_view(np, settings);
-    // A small panel has one layout, Standard, for each kind of item.
+    // A small panel has four music layouts. For each other kind of item,
+    // it has one layout, Standard.
     let spoken_or_video = matches!(
         np.item.kind,
         MediaKind::Movie | MediaKind::TvEpisode | MediaKind::Audiobook | MediaKind::PodcastEpisode
@@ -733,6 +727,37 @@ mod tests {
     fn the_due_date_is_one_week_later() {
         assert_eq!(due_date(jiff::civil::date(2026, 12, 20)), "27 DEC 2026");
         assert_eq!(due_date(jiff::civil::date(2026, 12, 28)), "4 JAN 2027");
+    }
+
+    #[test]
+    fn a_pink_cover_shows_on_the_spectra_panel() {
+        use crate::store::DitherMode;
+        use gatefold_panel::Colour;
+        // Pink art on a pink ground: the Pimoroni method makes it white.
+        let cover = image::RgbImage::from_fn(300, 300, |x, y| {
+            if (100..200).contains(&x) && (100..200).contains(&y) {
+                image::Rgb([200, 80, 190])
+            } else {
+                image::Rgb([223, 142, 218])
+            }
+        });
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgb8(cover)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let profile = PanelProfile::inky_impression_13();
+        let red = |dither: DitherMode| {
+            let s = Settings {
+                dither,
+                ..Settings::default()
+            };
+            let np = playing(item("t", 200_000), vec![], None);
+            let f = render(&np, Some(&png), &s, &profile).unwrap();
+            let n = f.pixels().iter().filter(|&&c| c == Colour::Red.code());
+            n.count() as f32 / f.pixels().len() as f32
+        };
+        assert!(red(DitherMode::Auto) > 0.05);
+        assert!(red(DitherMode::Pimoroni) < 0.02);
     }
 
     #[test]

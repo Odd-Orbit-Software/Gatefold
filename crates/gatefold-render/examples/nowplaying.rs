@@ -8,8 +8,10 @@
 //! - `--size=WxH@INCHES`: a panel of this size with the Spectra 6 inks, for
 //!   a size that has no profile yet. Example: `--size=800x480@7.3`.
 //! - `--media=spoken` or `--media=video`: the kind of item.
+//! - `--dither=gatefold`: the Gatefold dither method for the cover. The
+//!   default is the Pimoroni method.
 //!
-//! A small panel has one layout, so the example writes Standard only.
+//! A small panel has four layouts, so the example writes those four.
 
 use gatefold_panel::PanelProfile;
 use gatefold_render::nowplaying::{ArtTone, Layout, Media, Scene, Track, render};
@@ -90,14 +92,26 @@ fn main() {
         },
     };
     let layouts: &[Layout] = if gatefold_render::is_small(&profile) {
-        &[Layout::Standard]
+        &[
+            Layout::TourBill,
+            Layout::CentreLabel,
+            Layout::RisoPrint,
+            Layout::Standard,
+        ]
     } else {
         &Layout::ALL
     };
     for &layout in layouts {
         for (o, name) in [(Orientation::Landscape, "l"), (Orientation::Portrait, "p")] {
             let t = std::time::Instant::now();
-            let frame = render(&scene, layout, &profile, o, ArtTone::default());
+            let tone = match opt("dither").as_deref() {
+                Some("gatefold") => ArtTone {
+                    method: gatefold_render::Dither::FloydSteinberg,
+                    lift: 0.0,
+                },
+                _ => ArtTone::default(),
+            };
+            let frame = render(&scene, layout, &profile, o, tone);
             let ms = t.elapsed().as_millis();
             let img = preview(&frame, &profile, o);
             let path = out.join(format!("{tag}-{}-{name}.png", layout.slug()));

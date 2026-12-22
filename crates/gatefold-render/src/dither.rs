@@ -247,6 +247,81 @@ pub fn pimoroni(img: &RgbImage, palette: &[PaletteEntry]) -> IndexedFrame {
     IndexedFrame::from_codes(w as u32, h as u32, codes).expect("size matches")
 }
 
+/// The long side of the small copy that [`pimoroni_colour_loss`] reads.
+const LOSS_SIDE: u32 = 96;
+/// The side of one block of the small copy.
+const LOSS_BLOCK: u32 = 8;
+/// A block with less chroma than this (largest channel minus smallest, of
+/// the mean sRGB value) has no colour to lose.
+const LOSS_MIN_CHROMA: f32 = 40.0;
+/// A block is lost when the result keeps less than this part of its chroma.
+const LOSS_KEPT: f32 = 0.4;
+
+/// The part (0 to 1) of an image where the Pimoroni method loses the colour:
+/// the area has a colour, and the result is almost neutral.
+///
+/// The Pimoroni method clips each value plus its error to 0–255 and selects
+/// the nearest ink by plain RGB distance. A light pink or magenta has more
+/// red and more blue than the panel white. The error of the green channel
+/// grows, but white stays the nearest ink also for a pure magenta
+/// (255, 0, 255), and the clip removes the rest of the error. The area
+/// becomes flat white. A cover with pink art on a pink ground was a white
+/// square on the 13.3" panel (2026-12-22).
+///
+/// This dithers a copy of at most 96 pixels on its long side, and compares
+/// the mean colour of each 8 × 8 block before and after.
+pub fn pimoroni_colour_loss(img: &RgbImage, palette: &[PaletteEntry]) -> f32 {
+    let (w, h) = img.dimensions();
+    if w == 0 || h == 0 {
+        return 0.0;
+    }
+    let step = (w.max(h) as f32 / LOSS_SIDE as f32).max(1.0);
+    let (sw, sh) = (
+        ((w as f32 / step) as u32).max(1),
+        ((h as f32 / step) as u32).max(1),
+    );
+    let small = RgbImage::from_fn(sw, sh, |x, y| {
+        let at = |v: u32, max: u32| (((v as f32 + 0.5) * step) as u32).min(max - 1);
+        *img.get_pixel(at(x, w), at(y, h))
+    });
+    let out = pimoroni(&small, palette);
+    let ink = |code: u8| {
+        palette
+            .iter()
+            .find(|e| e.colour.code() == code)
+            .map_or([0; 3], |e| e.rgb)
+    };
+    let bw = sw.div_ceil(LOSS_BLOCK) as usize;
+    let bh = sh.div_ceil(LOSS_BLOCK) as usize;
+    // For each block: the sums of the input, the sums of the result, and the
+    // number of pixels.
+    let mut blocks = vec![([0u32; 3], [0u32; 3], 0u32); bw * bh];
+    for (i, (px, &code)) in small.pixels().zip(out.pixels()).enumerate() {
+        let (x, y) = (i as u32 % sw, i as u32 / sw);
+        let b = &mut blocks[(y / LOSS_BLOCK) as usize * bw + (x / LOSS_BLOCK) as usize];
+        for (sum, v) in b.0.iter_mut().zip(px.0) {
+            *sum += v as u32;
+        }
+        for (sum, v) in b.1.iter_mut().zip(ink(code)) {
+            *sum += v as u32;
+        }
+        b.2 += 1;
+    }
+    let chroma = |sum: &[u32; 3], n: u32| {
+        let max = *sum.iter().max().expect("three channels");
+        let min = *sum.iter().min().expect("three channels");
+        (max - min) as f32 / n as f32
+    };
+    let lost = blocks
+        .iter()
+        .filter(|(from, to, n)| {
+            let before = chroma(from, *n);
+            before >= LOSS_MIN_CHROMA && chroma(to, *n) < before * LOSS_KEPT
+        })
+        .count();
+    lost as f32 / blocks.len() as f32
+}
+
 /// Per-channel tables from an sRGB value to linear light, scaled into the
 /// range from the palette black to the palette white.
 fn tone_luts(lut: &[f32; 256], pal: &[PalColour], entries: &[PaletteEntry]) -> [[f32; 256]; 3] {
@@ -382,6 +457,43 @@ mod tests {
             "white share {}",
             whites / n
         );
+    }
+
+    #[test]
+    fn the_pimoroni_method_loses_a_light_pink() {
+        let pal = palette();
+        // The ground of a cover that was a white square on the panel.
+        let pink = RgbImage::from_pixel(200, 200, Rgb([223, 142, 218]));
+        let share = |frame: &IndexedFrame, ink: Colour| {
+            let n = frame.pixels().iter().filter(|&&c| c == ink.code()).count();
+            n as f32 / frame.pixels().len() as f32
+        };
+        assert!(share(&dither(&pink, &pal, Dither::Pimoroni), Colour::White) > 0.9);
+        assert!(pimoroni_colour_loss(&pink, &pal) > 0.9);
+        // The Gatefold method keeps the colour as red and blue dots.
+        let kept = dither(&pink, &pal, Dither::FloydSteinberg);
+        assert!(share(&kept, Colour::Red) > 0.1);
+        assert!(share(&kept, Colour::Blue) > 0.1);
+    }
+
+    #[test]
+    fn usual_colours_have_no_colour_loss() {
+        let pal = palette();
+        for rgb in [
+            [0, 0, 0],
+            [128, 128, 128],
+            [255, 255, 255],
+            [200, 30, 30],
+            [30, 30, 200],
+            [30, 140, 60],
+            [230, 200, 40],
+            [120, 80, 40],
+            [225, 170, 140],
+        ] {
+            let flat = RgbImage::from_pixel(160, 120, Rgb(rgb));
+            assert_eq!(pimoroni_colour_loss(&flat, &pal), 0.0, "{rgb:?}");
+        }
+        assert_eq!(pimoroni_colour_loss(&RgbImage::new(0, 0), &pal), 0.0);
     }
 
     #[test]

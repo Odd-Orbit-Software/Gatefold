@@ -95,6 +95,33 @@ impl Layout {
         Self::TapeDeck,
     ];
 
+    /// The layouts that a small panel has (see [`crate::is_small`]).
+    pub const SMALL: [Layout; 4] = [
+        Self::TourBill,
+        Self::CentreLabel,
+        Self::RisoPrint,
+        Self::Standard,
+    ];
+
+    /// The layouts that this panel has.
+    pub fn for_panel(profile: &PanelProfile) -> &'static [Layout] {
+        if crate::is_small(profile) {
+            &Self::SMALL
+        } else {
+            &Self::ALL
+        }
+    }
+
+    /// The layout that this panel shows for this layout. A panel shows
+    /// Standard for a layout that it does not have.
+    pub fn on(self, profile: &PanelProfile) -> Layout {
+        if Self::for_panel(profile).contains(&self) {
+            self
+        } else {
+            Self::Standard
+        }
+    }
+
     pub fn slug(self) -> &'static str {
         match self {
             Self::TourBill => "tour-bill",
@@ -124,8 +151,14 @@ pub fn render(
         portrait: matches!(orientation, Orientation::Portrait),
     };
     if crate::is_small(profile) {
-        // A small panel has one layout.
-        crate::small::standard(&mut d, scene);
+        // A small panel has four layouts. They have the spirit of the
+        // 13.3" layouts, but they are not copies at a smaller scale.
+        match layout.on(profile) {
+            Layout::TourBill => crate::small_music::tour_bill(&mut d, scene),
+            Layout::CentreLabel => crate::small_music::centre_label(&mut d, scene),
+            Layout::RisoPrint => crate::small_music::riso_print(&mut d, scene),
+            _ => crate::small::standard(&mut d, scene),
+        }
         return d.canvas.into_frame(orientation);
     }
     match layout {
@@ -757,6 +790,13 @@ fn centre_label(d: &mut Draw, scene: &Scene) {
 /// sits behind the cover, a small distance out of register. The title is in
 /// both inks, also out of register.
 fn riso_print(d: &mut Draw, scene: &Scene) {
+    let (main, second) = riso_inks(scene);
+    riso_print_with(d, scene, main, second);
+}
+
+/// The two inks of a riso print, from the cover: the main ink for text and
+/// the second ink for the frame.
+pub(crate) fn riso_inks(scene: &Scene) -> (Colour, Colour) {
     let ranked: Vec<Colour> = scene
         .art
         .as_ref()
@@ -785,6 +825,10 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
             Colour::Green => Colour::Yellow,
             _ => Colour::Yellow,
         });
+    (main, second)
+}
+
+fn riso_print_with(d: &mut Draw, scene: &Scene, main: Colour, second: Colour) {
     let m = 72;
     let off = 22;
     let head = Style::new(Font::Bold, 30.0).tracked(0.14);
@@ -885,7 +929,15 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
 /// The title in two inks, one ink to a line: the main ink, then the
 /// second ink, as two passes of a riso print. Yellow is too light for text
 /// on white, and a title of one line stays in the main ink.
-fn two_ink_lines(d: &mut Draw, f: &Fitted, x: i32, w: i32, top: f32, main: Colour, second: Colour) {
+pub(crate) fn two_ink_lines(
+    d: &mut Draw,
+    f: &Fitted,
+    x: i32,
+    w: i32,
+    top: f32,
+    main: Colour,
+    second: Colour,
+) {
     if second == Colour::Yellow || f.lines.len() < 2 {
         d.lines(f, x, w, top, 0.9, Align::Left, main);
         return;

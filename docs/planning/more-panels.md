@@ -63,9 +63,12 @@ panels.
    speed.
 3. **Layouts for small panels.** Standard is complete on the branch, for
    each kind (music, film, TV, audiobook and podcast), landscape and
-   portrait. Settings does not show the layouts for a small panel.
-   `docs/design/render.md` gives the sizes. Add more layouts later, one
-   design round for each.
+   portrait. Tour Bill, Centre Label and Riso Print are complete on the
+   branch for music. Settings shows these four layouts for a small panel.
+   `docs/design/render.md` gives the sizes and the arrangements. The
+   layouts that remain are Cassette, Mixtape and Tape deck, and the
+   layouts for spoken word and video. Add them later, one design round
+   for each.
 4. **The other three controllers.** Complete on the branch, but not
    tested on a panel. AC073TC1A, E640 and E673, each with a transcript
    test. `docs/design/panel.md` gives the sequences and the busy waits.
@@ -84,6 +87,8 @@ review before it is complete.
 - The limit for the smallest text is a real size, not a number of pixels.
 - A small layout shows fewer items. Standard shows the cover, the title,
   the artist and the state.
+- A small layout keeps the one idea of its 13.3" layout. It can have a
+  different arrangement.
 
 ## Open items
 

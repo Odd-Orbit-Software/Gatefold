@@ -132,8 +132,13 @@ export interface State {
     height: number;
     /** The number of inks: 6 or 7. */
     colours: number;
-    /** A small panel has one now-playing layout, Standard. */
-    one_layout: boolean;
+    /**
+     * A small panel, 7.3" and smaller. It has one layout, Standard, for
+     * audiobooks, podcasts, films and TV.
+     */
+    small: boolean;
+    /** The music layouts that the panel has. It shows Standard for the others. */
+    music_layouts: Layout[];
     /** One entry for each speed that the panel has. */
     refresh_times: { speed: Speed; cold: number; warm: number }[];
   };

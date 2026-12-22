@@ -5,8 +5,9 @@
 Gatefold can use the smaller Inky Impression panels. We tested the 5.7"
 panel with 7 colours: the service shows photos, now playing and the
 address screen on it. The two 4" panels and the two 7.3" panels have
-drivers, but nobody tested them on a panel. A small panel has one
-now-playing layout, Standard.
+drivers, but nobody tested them on a panel. A small panel has four
+layouts for music: Tour Bill, Centre Label, Riso Print and Standard. It
+shows the other kinds in Standard.
 
 - **New driver.** The UC8159 driver is for the Inky Impression 5.7"
   (600 × 448) and the first Inky Impression 4" (640 × 400). We tested it on a
@@ -38,9 +39,9 @@ now-playing layout, Standard.
 - **Standard for small panels.** A small panel is a panel with a long
   side of less than 1200 pixels. It shows the cover, the title, the artist
   and the state (the service, or PAUSED and the service) on a dark blur of
-  the cover. It does not show the next track. Music, films, TV episodes,
-  audiobooks and podcasts all use this layout. The layout settings have no
-  effect on a small panel.
+  the cover. It does not show the next track. Films, TV episodes,
+  audiobooks and podcasts always use this layout on a small panel: their
+  layout settings have no effect there.
   - On a 4:3 panel and in portrait, the cover is above the text. A long
     title gets two lines of almost the same width.
   - On a wider panel (3:2 and wider) in landscape, the cover is at the
@@ -51,19 +52,48 @@ now-playing layout, Standard.
   - The ground becomes black where the text starts. PAUSED is bold and the
     service has the text weight. A long service name gets less letter
     space before it gets "…".
+- **Tour Bill, Centre Label and Riso Print for small panels.** Each one
+  keeps the idea of its 13.3" layout in a new arrangement for the size.
+  A small panel shows Standard for Cassette and case, Mixtape and Tape
+  deck.
+  - Tour Bill: the title is across the full width in very large capitals
+    on one ink from the cover. The cover is below it, with the artist in
+    a second ink. FROM and NEXT are rows beside the cover. Their form
+    comes from the panel size, not from the text. A band at the foot has
+    the service and PAUSED.
+  - Centre Label: a record half out of its sleeve on one ink of the
+    cover. The service and the state are on two labels: NOW PLAYING has
+    an outline and PAUSED has a solid field. The title is below the
+    record at the right, with a rule and the artist under it.
+  - Riso Print: white paper, a frame out of register with the cover, and
+    a title with one ink to a line. The artist, the album and NEXT are in
+    the same column. A long title loses the album, then some size, then
+    NEXT, before it gets "…". Yellow is the second ink only if the cover
+    has yellow.
+  - In portrait, the three layouts show the cover, the title, the
+    artist, the service and the state. The 4" and 7.3" panels are tall
+    in portrait, so they also show the next track when they have room.
+  - The button action **Next now-playing layout** goes through the four
+    layouts of a small panel. It has no effect there for an audiobook, a
+    podcast, a film or a TV episode.
 - **The address screen on a small panel.** It has smaller text and a
   shorter help text. The address is always on one line with no "…". The
   code uses the room that the text does not use.
 - **Text.** A line does not break at a no-break space.
 - **Web UI.** The pictures of the frame and the crop window have the shape
   of the panel. On a panel with one speed, Settings does not show
-  **Refresh speed**. On a small panel, Settings does not show the layouts,
-  and a button does not get the action **Next now-playing layout**. The
-  text says "seven" for the inks of a 7-colour panel.
+  **Refresh speed**. On a small panel, **Now-playing layout** shows the
+  four layouts that the panel has. Tour Bill and Centre Label have their
+  own drawing and description there, and Riso Print and Standard have
+  their own description. Settings does not show the layouts
+  for audiobooks, podcasts, films and TV. The text says "seven" for the
+  inks of a 7-colour panel. The names of the layouts are on one line
+  across a row of cards.
 - **API.** `panel.refresh_times` in `/api/v1/state` has one entry for
   each speed that the panel has. The 13.3" panel still has three.
-  `panel.colours` is the number of inks. `panel.one_layout` is `true` for
-  a small panel.
+  `panel.colours` is the number of inks. `panel.small` is `true` for a
+  small panel. `panel.music_layouts` has the music layouts that the panel
+  has.
 - **Fix: an upload of many photos.** The limit of 50 MB was for one
   request, not for one file. An upload of many photos stopped when the
   request went above the limit, and only the first photos went into the
@@ -81,6 +111,17 @@ now-playing layout, Standard.
   - The log has a line for each upload, with the number of files, new
     photos and duplicates. It has a warning when an upload stops.
   - When an upload stops, the part of the file on the disk goes away.
+- **Fix: a pink cover was a white square.** On the 13.3" panel, the
+  Pimoroni colour method shows a light pink, a magenta or a cyan area as
+  flat white. A cover with pink art on a pink ground thus had no picture.
+  **Auto** now measures this fault for each cover and each photo. If the
+  fault is in 15 % or more of the picture, Auto uses the Gatefold
+  method. The Gatefold method shows the pink as red, blue and white dots.
+  The result is darker and more purple than the cover, because the panel
+  has no magenta ink. If you selected **Pimoroni**, your selection stays. Gatefold does
+  not prepare the photos in the crate again for this fix. To prepare a
+  photo again, select a method on its page. The page of a photo tells you
+  when Auto selected Gatefold for this reason.
 
 Checks on the desktop (simulator, no panel):
 
@@ -107,6 +148,49 @@ Checks on the desktop (simulator, no panel):
 - The service ran in the simulator as a 5.7" panel. It prepared three
   photos. Screenshots of the web UI at 1280 and 390 pixels show the new
   shapes and the Settings page without the speeds and the layouts.
+
+Checks of Tour Bill, Centre Label and Riso Print for small panels
+(2026-12-22). All of them are desktop checks. No real panel showed these
+layouts:
+
+- `cargo fmt`, clippy and the tests pass. The tests draw the three
+  layouts for the five small panels in the two orientations. They make
+  sure of these items:
+  - Long texts stay out of the margin.
+  - A usual title and a long Riso Print title keep all their letters.
+  - The two labels of Centre Label fit in portrait.
+  - The rows of Tour Bill have one form for each panel.
+  - The 600 × 400 Tour Bill shows the last word of a usual album.
+  - Centre Label has no hole in portrait.
+  - The second ink of Riso Print shows on white.
+- We looked at pictures of the three layouts for the five small panels,
+  in the two orientations. The four scenes were: short texts, long texts
+  with a paused player, no next track, and no cover.
+- The service ran in the simulator as a 5.7" panel. `/api/v1/state` gave
+  the four music layouts. Screenshots of the Settings page at 1280 and
+  390 pixels show four cards with the small drawings.
+- The first impeccable finish review gave five fixes. The second review
+  gave two more fixes. Centre Label had a hole in portrait with no next
+  track. The 600 × 400 Tour Bill showed a usual album with "…". All the
+  fixes are in this version. A third review found the two fixes complete,
+  with no new fault.
+- The cross-build for the Pi completes.
+
+Checks of the pink cover fix (2026-12-22):
+
+- Desktop: a test dithers a flat field of the pink (223, 142, 218) with
+  the inks of the 13.3" panel. The Pimoroni method gives more than 90 %
+  white, the measured loss is more than 0.9, and the Gatefold method
+  gives red and blue dots. A second test gives no loss for nine usual
+  colours. A third test draws a scene with a pink cover: Auto gives red
+  ink in the cover, and Pimoroni does not.
+- Desktop: the cover of the track that showed the fault is a public
+  cover. With the Pimoroni method, 98 % of its pixels were white. With
+  the new Auto rule, the picture of Tour Bill for the 13.3" panel shows
+  the art.
+- On the Pi with the 13.3" panel: we read the log only. That Pi has
+  version 1.5.0, and its log has no warning about the cover. This
+  version did not run there.
 
 Checks on the Pi with the 5.7" panel (2026-12-22):
 
@@ -153,7 +237,11 @@ Checks of the upload fix (2026-12-22):
 Not checked:
 
 - An upload of many photos from the browser of the owner, with the fix.
-- The 13.3" panel with this version.
+- The 13.3" panel with this version. This includes the pink cover on the
+  panel.
+- Tour Bill, Centre Label and Riso Print on a real panel, and the picker
+  and the button with these layouts on the Pi.
+- The limit of 0.15 for the colour loss, with photos on a panel.
 - A real player on the 5.7" panel.
 - A push of a side button while the service runs on the 5.7" panel.
 - The two 4" panels and the two 7.3" panels: nobody tested them on a

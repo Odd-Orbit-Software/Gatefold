@@ -93,7 +93,8 @@ impl Speed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum DitherMode {
-    /// Choose for each photo from its colourfulness.
+    /// Choose for each photo from its colourfulness, and from the colours
+    /// that the Pimoroni method cannot show.
     #[default]
     Auto,
     Pimoroni,
@@ -104,15 +105,24 @@ pub enum DitherMode {
 /// photos on the panel in daylight (2026-12-19): muted 26 (Gatefold better),
 /// 33 and 52 (Pimoroni better). Read docs/design/render.md.
 pub const AUTO_MUTED_BELOW: f32 = 30.0;
+/// From this colour loss, `Auto` uses the Gatefold method also for a
+/// colourful picture. The Pimoroni method makes a light pink, a magenta or a
+/// cyan area flat white on a Spectra 6 panel. Read
+/// `gatefold_render::dither::pimoroni_colour_loss`. The limit is from desktop
+/// measurements (a pink cover gave 1.0, usual covers gave 0.0), not from the
+/// panel.
+pub const AUTO_LOSS_FROM: f32 = 0.15;
 /// The shadow lift for the Pimoroni method. The Gatefold method keeps the
 /// shadows without it.
 pub const PIMORONI_SHADOW_LIFT: f32 = 0.6;
 
 impl DitherMode {
-    /// The method for a photo with this colourfulness: never `Auto`.
-    pub fn resolve(self, colourfulness: f32) -> DitherMode {
+    /// The method for a picture with this colourfulness and this colour
+    /// loss of the Pimoroni method: never `Auto`.
+    pub fn resolve(self, colourfulness: f32, colour_loss: f32) -> DitherMode {
         match self {
             Self::Auto if colourfulness < AUTO_MUTED_BELOW => Self::Gatefold,
+            Self::Auto if colour_loss >= AUTO_LOSS_FROM => Self::Gatefold,
             Self::Auto => Self::Pimoroni,
             m => m,
         }
@@ -144,6 +154,32 @@ pub enum Layout {
     Cassette,
     Mixtape,
     TapeDeck,
+}
+
+impl Layout {
+    pub const ALL: [Layout; 7] = [
+        Self::TourBill,
+        Self::CentreLabel,
+        Self::RisoPrint,
+        Self::Standard,
+        Self::Cassette,
+        Self::Mixtape,
+        Self::TapeDeck,
+    ];
+
+    /// The layout of the render crate for this setting.
+    pub fn render(self) -> gatefold_render::nowplaying::Layout {
+        use gatefold_render::nowplaying::Layout as L;
+        match self {
+            Self::TourBill => L::TourBill,
+            Self::CentreLabel => L::CentreLabel,
+            Self::RisoPrint => L::RisoPrint,
+            Self::Standard => L::Standard,
+            Self::Cassette => L::Cassette,
+            Self::Mixtape => L::Mixtape,
+            Self::TapeDeck => L::TapeDeck,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -521,9 +557,20 @@ fn after<T: Copy + PartialEq>(all: &[T], v: T) -> T {
 }
 
 impl Settings {
-    /// Change to the next layout for this kind of item (a button).
-    pub fn next_layout(&mut self, kind: gatefold_providers::MediaKind) {
+    /// Change to the next layout for this kind of item (a button). The
+    /// layouts are those that the panel has. Returns false if the panel
+    /// has no other layout for this kind.
+    pub fn next_layout(
+        &mut self,
+        kind: gatefold_providers::MediaKind,
+        profile: &gatefold_panel::PanelProfile,
+    ) -> bool {
         use gatefold_providers::MediaKind as K;
+        use gatefold_render::nowplaying::Layout as Shown;
+        if gatefold_render::is_small(profile) && !matches!(kind, K::Track | K::Other) {
+            // A small panel has one layout, Standard, for these kinds.
+            return false;
+        }
         let np = &mut self.now_playing;
         match kind {
             K::Audiobook => {
@@ -568,20 +615,17 @@ impl Settings {
                 }
             }
             K::Track | K::Other => {
-                self.layout = after(
-                    &[
-                        Layout::TourBill,
-                        Layout::CentreLabel,
-                        Layout::RisoPrint,
-                        Layout::Standard,
-                        Layout::Cassette,
-                        Layout::Mixtape,
-                        Layout::TapeDeck,
-                    ],
-                    self.layout,
-                )
+                // Start from the layout that is on the panel. A small
+                // panel shows Standard for a layout that it does not have.
+                let all = Shown::for_panel(profile);
+                let next = after(all, self.layout.render().on(profile));
+                self.layout = Layout::ALL
+                    .into_iter()
+                    .find(|l| l.render() == next)
+                    .unwrap_or_default();
             }
         }
+        true
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -1017,21 +1061,36 @@ mod tests {
     }
 
     #[test]
+    fn auto_selects_the_method_that_can_show_the_picture() {
+        use DitherMode::{Auto, Gatefold, Pimoroni};
+        assert_eq!(Auto.resolve(20.0, 0.0), Gatefold);
+        assert_eq!(Auto.resolve(50.0, 0.0), Pimoroni);
+        // A colourful picture that the Pimoroni method makes white.
+        assert_eq!(Auto.resolve(50.0, 1.0), Gatefold);
+        assert_eq!(Auto.resolve(50.0, AUTO_LOSS_FROM), Gatefold);
+        assert_eq!(Auto.resolve(50.0, 0.1), Pimoroni);
+        // The owner's selection stays.
+        assert_eq!(Pimoroni.resolve(50.0, 1.0), Pimoroni);
+        assert_eq!(Gatefold.resolve(50.0, 0.0), Gatefold);
+    }
+
+    #[test]
     fn next_layout_cycles_for_each_kind() {
         use gatefold_providers::MediaKind as K;
         let mut s = Settings::default();
-        s.next_layout(K::Track);
+        let large = &gatefold_panel::PanelProfile::inky_impression_13();
+        assert!(s.next_layout(K::Track, large));
         assert_eq!(s.layout, Layout::CentreLabel);
         for _ in 0..6 {
-            s.next_layout(K::Track);
+            s.next_layout(K::Track, large);
         }
         assert_eq!(s.layout, Layout::TourBill);
-        s.next_layout(K::TvEpisode);
+        s.next_layout(K::TvEpisode, large);
         assert_eq!(s.now_playing.tv, VideoLayout::OneSheet);
         // The button changes the layout of the kind that plays only.
         assert_eq!(s.now_playing.video, VideoLayout::Tube);
-        s.next_layout(K::Movie);
-        s.next_layout(K::Movie);
+        s.next_layout(K::Movie, large);
+        s.next_layout(K::Movie, large);
         assert_eq!(s.now_playing.video, VideoLayout::Rental);
         // Settings from before 1.5.0 have one layout for the two kinds.
         let old: NowPlayingConfig = serde_json::from_str(r#"{"video": "rental"}"#).unwrap();
@@ -1055,13 +1114,42 @@ mod tests {
             serde_json::to_string(&VideoLayout::Tube).unwrap(),
             "\"tube\""
         );
-        s.next_layout(K::Audiobook);
-        s.next_layout(K::Audiobook);
+        s.next_layout(K::Audiobook, large);
+        s.next_layout(K::Audiobook, large);
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Library);
         for _ in 0..5 {
-            s.next_layout(K::Audiobook);
+            s.next_layout(K::Audiobook, large);
         }
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);
+        // A small panel has four music layouts. It shows Standard for a
+        // layout that it does not have, and the button starts from there.
+        let small = &gatefold_panel::PanelProfile::inky_impression_57();
+        let mut s = Settings::default();
+        let mut seen = vec![s.layout];
+        for _ in 0..4 {
+            assert!(s.next_layout(K::Track, small));
+            seen.push(s.layout);
+        }
+        assert_eq!(
+            seen,
+            [
+                Layout::TourBill,
+                Layout::CentreLabel,
+                Layout::RisoPrint,
+                Layout::Standard,
+                Layout::TourBill
+            ]
+        );
+        s.layout = Layout::Mixtape;
+        assert!(s.next_layout(K::Track, small));
+        assert_eq!(s.layout, Layout::TourBill);
+        // It has one layout for the other kinds: the button does nothing.
+        let before = s.clone();
+        for kind in [K::Audiobook, K::PodcastEpisode, K::Movie, K::TvEpisode] {
+            assert!(!s.next_layout(kind, small));
+        }
+        assert_eq!(s, before);
+        let s = Settings::default();
         assert_eq!(
             s.buttons.action(gatefold_panel::buttons::Button::C),
             ButtonAction::None

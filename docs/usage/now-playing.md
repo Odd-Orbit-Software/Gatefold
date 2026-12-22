@@ -5,11 +5,10 @@ the artist. Audiobooks, podcasts, films and TV episodes have their own
 layouts. Select the layouts in **Settings**. Each layout has a landscape
 version and a portrait version.
 
-A small panel (7.3" and smaller) has one layout, **Standard**, for music,
-audiobooks, podcasts, films and TV episodes. It shows the cover, the
-title, the artist and the service. It does not show the next track.
-**Settings** does not show the layouts for a small panel. The rest of
-this page is for the 13.3" panel.
+A small panel (7.3" and smaller) has four layouts for music. Refer to
+[Music on a small panel](#music-on-a-small-panel). It shows audiobooks,
+podcasts, films and TV episodes in **Standard**. The other sections of
+this page are for the 13.3" panel.
 
 ## Music
 
@@ -84,6 +83,34 @@ starts.
 - For a compilation, the frame shows the artist of the album, for example
   "Various Artists", when the service gives it.
 - In album mode, the frame does not show NEXT and THEN.
+
+### Music on a small panel
+
+A small panel (7.3" and smaller) has four of the music layouts. Each one
+has an arrangement for the size of the panel. Select a layout in
+**Settings → Now-playing layout**.
+
+| Layout | What it shows on a small panel |
+|---|---|
+| **Tour Bill** | A gig poster. The ground is one ink from the cover. The title is across the frame in very large capitals. The cover is below it, with the artist in a second ink. FROM (the album) and NEXT are rows beside the cover. A band at the foot shows the service, and PAUSED after you pause the player. This is the default. |
+| **Centre Label** | A record half out of its sleeve, on one ink from the cover. The cover is on the sleeve. Two labels show the service and NOW PLAYING or PAUSED. PAUSED is on a solid label. The title is in very large capitals below the record, with the artist under a rule. NEXT is at the right of the record. |
+| **Riso Print** | Two inks on white. A frame in the second ink is a small distance out of register with the cover. The service is at the top of the text. The lines of the title change between the two inks. The artist, the album and NEXT are below the title. |
+| **Standard** | The cover on a dark blur of the cover. The title, the artist and the service are below it or beside it. It does not show the next track. |
+
+![The four music layouts on a 5.7" panel](../images/panel-small-music.jpg)
+
+- In portrait, each layout shows the cover, the title, the artist, the
+  service and PAUSED. On the 5.7" panel, portrait does not show the album
+  and the next track. The 4" and 7.3" panels are taller: Tour Bill, Riso
+  Print and Centre Label show the next track there when they have room.
+- For a very long title, Riso Print removes smaller items before the
+  title loses letters. The album goes away first.
+- If the layout setting is Cassette and case, Mixtape or Tape deck, a
+  small panel shows Standard.
+- Audiobooks, podcasts, films and TV episodes use Standard on a small
+  panel. Series mode and album mode work as on the 13.3" panel.
+- The button action **Next now-playing layout** goes through the four
+  layouts while music plays.
 
 ## Audiobooks and podcasts
 

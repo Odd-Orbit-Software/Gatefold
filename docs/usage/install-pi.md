@@ -31,7 +31,8 @@ release binary does not run on older versions of Raspberry Pi OS.
   sends the same data as the Pimoroni driver. Nobody saw the result on a
   panel, so problems are possible.
 - The 13.3" panel has all the now-playing layouts. A smaller panel has
-  one layout, Standard.
+  four layouts for music: Tour Bill, Centre Label, Riso Print and
+  Standard. It shows audiobooks, podcasts, films and TV in Standard.
 - A refresh of the 5.7" panel takes about 40 seconds.
 
 ## 1. Write the SD card

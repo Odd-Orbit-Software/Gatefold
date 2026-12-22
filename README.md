@@ -38,7 +38,8 @@ panel:
 | Inky Impression 4" | Spectra 6 or 7 colours | No |
 
 The pictures on this page are from the 13.3" panel. A smaller panel has
-one now-playing layout, Standard. For a panel that is not tested, Gatefold
+four layouts for music, each in an arrangement for its size. It shows
+the other kinds in Standard. For a panel that is not tested, Gatefold
 sends the same data as the Pimoroni driver, but nobody saw the result on a
 panel. If you have one, tell us what you see.
 

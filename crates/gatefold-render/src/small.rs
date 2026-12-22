@@ -4,8 +4,10 @@
 //! A small panel is not a 13.3" panel at a smaller scale. Its pixels have
 //! almost the same real size, so it has room for much less. The rules:
 //!
-//! - One layout, Standard, for each kind of item.
-//! - Four items only: the cover, the title, the artist and the state.
+//! - Standard, in this module, shows each kind of item. Music has three
+//!   more layouts (see [`crate::small_music`]).
+//! - Standard has four items only: the cover, the title, the artist and
+//!   the state.
 //! - Each position is a part of the panel size. Each text size has a lower
 //!   limit in millimetres, because a 4" panel has smaller pixels than a
 //!   5.7" panel.
@@ -141,7 +143,7 @@ fn noise(x: u32, y: u32) -> f32 {
 /// Make the lines of a centred title almost equal in width: "… and Back /
 /// Again" becomes two lines of similar length. The size and the number of
 /// lines do not change.
-fn balance(f: Fitted, text: &str, max_width: f32) -> Fitted {
+pub(crate) fn balance(f: Fitted, text: &str, max_width: f32) -> Fitted {
     let n = f.lines.len();
     let cut = |f: &Fitted| f.lines.last().is_some_and(|l| l.ends_with('…'));
     if n < 2 || cut(&f) {
@@ -172,7 +174,7 @@ const TIGHT: f32 = 0.02;
 
 /// The number of lines that `state_line` draws: 2 when PAUSED goes on its
 /// own line, and 1 in all other conditions.
-fn state_rows(scene: &Scene, px: f32, tw: i32, two_lines: bool) -> usize {
+pub(crate) fn state_rows(scene: &Scene, px: f32, tw: i32, two_lines: bool) -> usize {
     if !scene.paused || !two_lines {
         return 1;
     }
@@ -191,7 +193,7 @@ fn state_rows(scene: &Scene, px: f32, tw: i32, two_lines: bool) -> usize {
 /// it is still too wide and `two_lines` is true, PAUSED goes on its own
 /// line above the service. Returns the baseline of the first line.
 #[allow(clippy::too_many_arguments)]
-fn state_line(
+pub(crate) fn state_line(
     d: &mut Draw,
     scene: &Scene,
     px: f32,
@@ -200,6 +202,7 @@ fn state_line(
     base: f32,
     align: Align,
     two_lines: bool,
+    ink: Colour,
 ) -> f32 {
     let service = caps(&scene.service);
     let max = tw as f32;
@@ -221,7 +224,7 @@ fn state_line(
             .find(|(_, t)| text::width(*t, &service) <= max)
             .unwrap_or(styles(TIGHT));
         let t = text::ellipsize(text_style, &service, max);
-        d.line(text_style, &t, x, tw, base, align, Colour::White);
+        d.line(text_style, &t, x, tw, base, align, ink);
         return base;
     }
     let rest = format!(" · {service}");
@@ -231,8 +234,8 @@ fn state_line(
         let total = first + text::width(text_style, &rest);
         if total <= max {
             let left = start(total);
-            shape(bold, "PAUSED").draw(&mut d.canvas, left, base, Colour::White);
-            shape(text_style, &rest).draw(&mut d.canvas, left + first, base, Colour::White);
+            shape(bold, "PAUSED").draw(&mut d.canvas, left, base, ink);
+            shape(text_style, &rest).draw(&mut d.canvas, left + first, base, ink);
             return base;
         }
     }
@@ -244,9 +247,9 @@ fn state_line(
             .find(|(_, t)| text::width(*t, &service) <= max)
             .unwrap_or(styles(TIGHT));
         let t = text::ellipsize(fits, &service, max);
-        d.line(fits, &t, x, tw, base, align, Colour::White);
+        d.line(fits, &t, x, tw, base, align, ink);
         let first = base - px * 1.5;
-        d.line(bold, "PAUSED", x, tw, first, align, Colour::White);
+        d.line(bold, "PAUSED", x, tw, first, align, ink);
         return first;
     }
     // One line only: PAUSED stays, and the service loses its end.
@@ -254,8 +257,8 @@ fn state_line(
     let first = text::width(bold, "PAUSED");
     let t = text::ellipsize(text_style, &rest, (max - first).max(0.0));
     let left = start(first + text::width(text_style, &t));
-    shape(bold, "PAUSED").draw(&mut d.canvas, left, base, Colour::White);
-    shape(text_style, &t).draw(&mut d.canvas, left + first, base, Colour::White);
+    shape(bold, "PAUSED").draw(&mut d.canvas, left, base, ink);
+    shape(text_style, &t).draw(&mut d.canvas, left + first, base, ink);
     base
 }
 
@@ -306,7 +309,17 @@ pub(crate) fn standard(d: &mut Draw, scene: &Scene) {
         paint_ground(d, scene, (text_top - above_title) / h as f32);
         let cover = cover_in(scene, slot, true);
         d.cover(scene, cover, Colour::Black);
-        state_line(d, scene, s.small, x, tw, bottom, Align::Left, true);
+        state_line(
+            d,
+            scene,
+            s.small,
+            x,
+            tw,
+            bottom,
+            Align::Left,
+            true,
+            Colour::White,
+        );
         if let Some(f) = &artist {
             d.lines_up(f, x, tw, artist_base, 1.2, Align::Left, Colour::White);
         }
@@ -356,7 +369,17 @@ pub(crate) fn standard(d: &mut Draw, scene: &Scene) {
     }
     // A second state line has room only in portrait.
     let bottom = (h - m) as f32;
-    state_line(d, scene, s.small, m, tw, bottom, Align::Centre, d.portrait);
+    state_line(
+        d,
+        scene,
+        s.small,
+        m,
+        tw,
+        bottom,
+        Align::Centre,
+        d.portrait,
+        Colour::White,
+    );
 }
 
 /// The side of the cover when it is above the text, and the height of the
@@ -383,7 +406,7 @@ fn stacked_cover(w: i32, h: i32, s: &Sizes, portrait: bool) -> (u32, f32) {
 
 /// The top of a block of lines that has its last baseline at `base`.
 /// `Draw::lines_up` puts a block at the same position.
-fn block_top(f: &Fitted, base: f32, leading: f32) -> f32 {
+pub(crate) fn block_top(f: &Fitted, base: f32, leading: f32) -> f32 {
     let n = f.lines.len().max(1) as f32;
     base - f.style.px * leading * (n - 1.0) - f.style.cap_height()
 }
@@ -483,10 +506,9 @@ mod tests {
             for o in [Orientation::Landscape, Orientation::Portrait] {
                 for art in [None, Some(art.clone())] {
                     for paused in [false, true] {
-                        // The layout argument has no effect on a small panel.
                         let f = render(
                             &scene(art.clone(), paused),
-                            Layout::TourBill,
+                            Layout::Standard,
                             &p,
                             o,
                             ArtTone::default(),

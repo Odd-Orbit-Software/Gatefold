@@ -63,6 +63,29 @@ const LAYOUTS: { value: Layout; name: string; desc: string; art: string }[] = [
   },
 ];
 
+/**
+ * A small panel (7.3" and smaller) draws these two layouts in a different
+ * arrangement, so each has its own drawing and its own description.
+ */
+const SMALL_LAYOUTS: Partial<Record<Layout, { desc: string; art: string }>> = {
+  'tour-bill': {
+    desc: 'A gig poster: one ink from the cover, and a huge title across the frame. The album and the next track are beside the cover.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#c3312d"/><rect x="6" y="6" width="62" height="10" fill="#fff"/><rect x="6" y="20" width="26" height="26" fill="#2747b3"/><rect x="36" y="20" width="30" height="5" fill="#e6c02a"/><rect x="36" y="31" width="9" height="2" fill="#fff"/><rect x="36" y="35" width="26" height="3" fill="#fff"/><rect x="36" y="41" width="9" height="2" fill="#fff"/><rect x="36" y="45" width="18" height="3" fill="#fff"/><rect y="50" width="80" height="10" fill="#141414"/><rect x="6" y="53.5" width="22" height="3" fill="#fff"/></svg>`,
+  },
+  'centre-label': {
+    desc: 'A record half out of its sleeve, with grooves and a shine. The title is very large below it, with the artist under a rule.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#e6c02a"/><circle cx="38" cy="20" r="15" fill="#141414"/><circle cx="38" cy="20" r="12.5" fill="none" stroke="#fff" stroke-width="0.4"/><circle cx="38" cy="20" r="10" fill="none" stroke="#fff" stroke-width="0.4"/><path d="M43 14.5 L49 8 L51.5 10.5 L44.5 16 Z" fill="#fff"/><circle cx="38" cy="20" r="6" fill="#c3312d"/><circle cx="38" cy="20" r="1" fill="#e6c02a"/><rect x="5" y="4" width="32" height="32" fill="#e6c02a" stroke="#141414" stroke-width="1"/><rect x="7" y="6" width="28" height="28" fill="#2747b3" stroke="#141414" stroke-width="0.8"/><rect x="61" y="4" width="14" height="4.5" fill="#2c7a41" stroke="#141414" stroke-width="0.6"/><rect x="57" y="11" width="18" height="4.5" fill="#c3312d" stroke="#141414" stroke-width="0.6"/><rect x="17" y="40" width="58" height="9" fill="#141414"/><rect x="5" y="51" width="70" height="1.2" fill="#141414"/><rect x="41" y="54" width="34" height="3" fill="#141414"/></svg>`,
+  },
+  'riso-print': {
+    desc: 'Spot inks on white. The cover frame is a little out of register, and the title changes ink at each line.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="8" y="10" width="38" height="38" fill="#2747b3"/><rect x="6" y="8" width="38" height="38" fill="none" stroke="#c3312d" stroke-width="1.5"/><rect x="50" y="8" width="16" height="2" fill="#141414"/><rect x="50" y="14" width="24" height="7" fill="#2747b3"/><rect x="50" y="23" width="19" height="7" fill="#c3312d"/><rect x="50" y="34" width="20" height="3" fill="#141414"/><rect x="50" y="45" width="7" height="3" fill="#2747b3"/><rect x="59" y="45.5" width="13" height="2" fill="#141414"/></svg>`,
+  },
+  standard: {
+    desc: 'The cover on a dark blur of the cover. The title and the artist are below it, or beside it on a wide frame.',
+    art: STANDARD_ART,
+  },
+};
+
 const LISTING_ART = (slab: string) =>
   `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="4" y="4" width="40" height="40" fill="#2747b3"/><rect x="48" y="4" width="28" height="6" fill="${slab}"/><rect x="48" y="14" width="26" height="6" fill="#141414"/><rect x="48" y="23" width="18" height="6" fill="#141414"/><rect x="48" y="33" width="28" height="1.5" fill="#141414"/><rect x="48" y="37" width="20" height="3" fill="#141414"/><rect y="49" width="80" height="11" fill="#141414"/><rect x="4" y="52" width="16" height="4" fill="#fff"/></svg>`;
 
@@ -474,7 +497,7 @@ const PLAYER_NAMES: Partial<Record<ButtonAction, string>> = {
 
 /** Why an action did not work. The server refuses these for one reason each. */
 const WHY_NOT: Partial<Record<ButtonAction, string>> = {
-  next_layout: 'Next now-playing layout works only when something plays.',
+  next_layout: 'Next now-playing layout works only when something plays, and only when the frame has more than one layout for it.',
   show_address: 'The frame has no network address now. Check its Wi-Fi.',
 };
 
@@ -528,8 +551,13 @@ export function settingsScreen(section?: string): Screen {
 
   function renderLive(s: Settings): void {
     // Frame
-    // A small panel has one now-playing layout, Standard.
-    const oneLayout = data.state?.panel.one_layout ?? false;
+    // A small panel has four layouts for music. For each other kind of item
+    // it has one layout, Standard.
+    const small = data.state?.panel.small ?? false;
+    const has = data.state?.panel.music_layouts;
+    const layouts = LAYOUTS.filter(l => !has || has.includes(l.value)).map(l => (small ? { ...l, ...SMALL_LAYOUTS[l.value] } : l));
+    // The panel shows Standard for a layout that it does not have.
+    const shownLayout: Layout = layouts.some(l => l.value === s.layout) ? s.layout : 'standard';
     const frame = group('Frame', 'How the frame hangs on the wall.');
     frame.body.append(
       field(
@@ -665,9 +693,7 @@ export function settingsScreen(section?: string): Screen {
       const sel = h(
         'select',
         { id, onchange: () => void save({ buttons: { [letter]: sel.value as ButtonAction } }, buttons) },
-        // With one layout, "Next now-playing layout" has no effect. It stays
-        // in the list only for a button that already has it.
-        BUTTON_ACTIONS.filter(a => a.value !== 'next_layout' || !oneLayout || s.buttons[letter] === a.value).map(a => h('option', { value: a.value, selected: s.buttons[letter] === a.value }, a.name)),
+        BUTTON_ACTIONS.map(a => h('option', { value: a.value, selected: s.buttons[letter] === a.value }, a.name)),
       );
       const pushed = last && last.button.toLowerCase() === letter && Date.now() / 1000 - last.at < PUSH_LIT;
       buttons.body.append(
@@ -714,19 +740,19 @@ export function settingsScreen(section?: string): Screen {
       field('Films and TV', speedSwitch('speed-video', 'Refresh speed for films and TV', s.refresh.video, v => void save({ refresh: { video: v } }, speed))),
     );
 
-    // Layout. A small panel has one layout, so it has no layout to set.
-    const layout = oneLayout
-      ? group('Now playing', 'When something plays, the frame shows its cover, its title and its artist. A panel of this size has one layout. Link a service in Services.')
+    // Layout
+    const layout = small
+      ? group('Now-playing layout', `What the frame shows when music plays. A panel of this size has ${layouts.length} layouts for music. It shows audiobooks, podcasts, films and TV in Standard. Link a service in Services.`)
       : group('Now-playing layout', 'What the frame shows when music plays. Link a service in Services.');
-    const picker = oneLayout ? [] : [
+    const picker = [
       h(
         'div',
         { class: 'layouts', role: 'radiogroup', 'aria-label': 'Now-playing layout' },
-        LAYOUTS.map(l =>
+        layouts.map(l =>
           h(
             'label',
             { class: 'layout-opt' },
-            h('input', { type: 'radio', name: 'layout', value: l.value, checked: s.layout === l.value, onchange: () => void save({ layout: l.value }, layout) }),
+            h('input', { type: 'radio', name: 'layout', value: l.value, checked: shownLayout === l.value, onchange: () => void save({ layout: l.value }, layout) }),
             svg(l.art),
             h('span', { class: 'name' }, l.name, svg(icons.check, 'check')),
             h('span', { class: 'desc' }, l.desc),
@@ -769,9 +795,10 @@ export function settingsScreen(section?: string): Screen {
     );
 
     const video = group('Film and TV layout', 'What the frame shows for films and for TV episodes. Each has its own layout.');
-    // With one layout, series mode is in the now-playing group.
-    const seriesGroup = oneLayout ? layout : video;
-    if (!oneLayout) {
+    // A small panel has no film and TV group: series mode is in the
+    // now-playing group.
+    const seriesGroup = small ? layout : video;
+    if (!small) {
       video.body.append(
         field('Films', layoutChoice('layout-video', 'Film layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video))),
         field('TV episodes', layoutChoice('layout-tv', 'TV layout', VIDEO_LAYOUTS, s.now_playing.tv, v => void save({ now_playing: { tv: v } }, video))),
@@ -806,7 +833,7 @@ export function settingsScreen(section?: string): Screen {
     );
 
     // A panel with one speed has no speed to set.
-    const groups = [frame, show, quiet, buttons, panelSpeeds().length > 1 ? speed : null, layout, oneLayout ? null : spoken, oneLayout ? null : video, colour];
+    const groups = [frame, show, quiet, buttons, panelSpeeds().length > 1 ? speed : null, layout, small ? null : spoken, small ? null : video, colour];
     replace(live, ...groups.flatMap(g => (g ? [g.el] : [])));
   }
 
