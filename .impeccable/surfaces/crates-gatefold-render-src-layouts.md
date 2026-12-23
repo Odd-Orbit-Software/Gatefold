@@ -183,6 +183,143 @@ Unresolved:
 - Orange as a layout ink.
 - The 4" and 7.3" sizes on a real panel. The owner has only the 5.7".
 
+### Films, TV, audiobooks and podcasts on small panels (2026-12-23)
+
+Decision of the owner: "and then we can work on the layouts for video,
+audiobooks, and podcasts for the small screen". Scope of this round: the
+default layout of each kind, on the five small panels, landscape and
+portrait. These are Tube (films and TV), Listing (audiobooks and
+podcasts) and Admit One (podcasts). For the other eight layouts and for
+Riso Print of these kinds, a small panel shows Standard. Those layouts
+are for later rounds.
+
+Each layout keeps the one idea of its 13.3" layout and is a new
+arrangement for the size:
+
+- Tube: a portable television in a room, with the picture on its screen.
+  White wall, red floor. The name of the show or the film is the hero,
+  in tall condensed capitals. A TV episode has SERIES and EPISODE in a
+  yellow box with a hard shadow, and the episode title below it. A film
+  has the year, the runtime and the rating. The state and the service
+  are two labels: the state has an outline, the service is on black.
+  - Landscape: the television is at the left and is not wider than 52 %
+    of the panel. The text column is at its right, and its last line is
+    above the line of the floor. The two labels are on the floor, at the
+    bottom right.
+  - Portrait: the television is in the centre, on a band of floor. The
+    name, the box, the episode title and the labels are below it, at the
+    left.
+- Listing: a radio-guide listing. The cover is large at the left. A slab
+  of one ink from the cover has the series and the part, or the show and
+  the episode number. The title is the hero, in heavy capitals. The
+  credits are under a heavy rule: READ BY and WRITTEN BY for a book, FROM
+  and OUT for an episode. A black band at the foot has the kind of item
+  at the left and the service at the right.
+  - Portrait: the slab is across the top. The cover is below it with the
+    credits beside it. The title is at the foot, above the band.
+- Admit One: an admission ticket on a ground of one ink from the cover
+  (yellow with no cover). The stub has EPISODE and a very large number,
+  or the month and the day for a show with no numbers. A perforation
+  divides the stub from the main part. The main part has the show art,
+  the name of the show beside it, and the episode title as the hero. A
+  rule and a foot line show PODCAST and the service. The publisher does
+  not show.
+  - Portrait: the stub is across the top, and the title is at the foot,
+    above the rule.
+
+Rules of this round:
+
+- The title is the hero. A credit, a row or a label gets smaller or goes
+  away before the title loses letters. In the Listing, a credit stays
+  only if the title is complete. The title must also keep 80 % or more
+  of the size that it has with fewer credits.
+- A long name gets more lines before it gets "…". The name in Tube gets
+  to five lines in landscape and four in portrait. It also gets the
+  smallest title size.
+- Lines come before size for the episode title in Tube. It is on one
+  line if it keeps 85 % of the row size. If not, it gets two balanced
+  lines at the largest size that fits.
+- In Admit One, the name of the show is not larger than 75 % of the
+  size of the episode title. A name of two words or more has two lines
+  beside the art. The show art becomes smaller and gives its room to the
+  title, if the title is then 10 % larger or more.
+- In the Listing, a title with spare room above the credits becomes
+  larger, to the limit of the width. This does not remove a credit. If
+  room for a line stays, the title gets one more line, with 90 % of its
+  size or more. A title of four lines or more must keep 95 %.
+- In portrait, the television in Tube keeps 45 % of the width if the
+  headline can give it the room.
+- The service name keeps its letters. In the foot line, the letter space
+  gets smaller first. Then the kind word gets smaller. Then it gets its
+  short form: PAUSED only, or no word for an item that plays. "…" in the
+  service name is the last step.
+- PAUSED is a word, in the same place as the usual state. It never goes
+  away.
+- No hole. In portrait, the last line of the title has a constant
+  position at the foot. The cover or the show art is in the centre of
+  the room above it. On a tall panel, the television in Tube stays at
+  the size that the width gives. The room that it does not use is wall
+  above it.
+- A slab with no text is a thin bar of the ink. It is not an empty
+  label.
+- With no picture, the screen of the television and the cover fields
+  show the name in capitals, at a size for the field.
+- The television is not wider than a 4:3 set. A wide still fills the
+  screen of that set.
+
+Finish review 1 (2026-12-23): disposition "fix" with three material
+fixes. All three are in the build, each with a test:
+
+1. Tube: a long episode title went to the smallest size before it got a
+   second line.
+2. Admit One: the name of the show was as large as the episode title,
+   or larger, for a long title and on the 4" panels.
+3. Listing, 7.3" landscape with one credit: 110 px was empty between the
+   title and the rule. The title was not at the limit of the width.
+
+These notes of the review are in the build:
+
+- The television in portrait has a smallest size.
+- A long title in Admit One gets the room of the art.
+- The Settings card of Tube has text that is true for a film.
+
+These notes stay open:
+
+- With no picture, the field repeats the name that is in the text.
+- On the 7.3" in portrait, the Listing has empty room above and below
+  the cover.
+
+Finish review 2 (2026-12-23): fixes 1 and 2 complete, fix 3 partial,
+and two new material fixes. The two are in the build, each with a test:
+
+1. Admit One in landscape on the 4" and 7.3" panels: the smaller name of
+   the show left a hole beside the art. The art now gives room to the
+   title, and the name has two lines.
+2. Listing in landscape with one credit: a title at the limit of the
+   width had room for one more line. It now gets that line.
+
+Finish review 3 (2026-12-23): disposition "ship". The two fixes of
+review 2 are complete, with no new material fix. One of its notes is in
+the build. A title of four lines or more gets one more line only with
+95 % of its size (before, 90 %). Thus a long title on the 7.3" panel
+keeps four lines at the limit of the width. These notes stay open:
+
+- 5.7" landscape Listing, podcast with one credit: 71 px stays between
+  the title and the rule. The title has no word for one more line.
+- 7.3" landscape Admit One: the name of the show stops at 1.8 times the
+  title size, and room stays below it. With a long title, the art stays
+  large.
+
+Review renders: `.impeccable/review/panel/small-media`.
+
+- The sheets are `all-PANEL-l.png` and `all-PANEL-p.png`.
+- The rows are usual, long, paused, bare and no art.
+- The columns are TV in Tube, film in Tube, book in Listing, podcast in
+  Admit One and podcast in Listing.
+- `wide.png` is Tube with a 16:9 still.
+
+Settings: `.impeccable/review/small-panel-web`.
+
 ## Direction contract
 
 THESIS: The frame is a printed object for each track, not a now-playing screen; it refuses the category default of a centred cover floating on a glowing blur (kept only as the Standard option, done honestly).

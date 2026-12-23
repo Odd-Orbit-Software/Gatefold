@@ -1423,13 +1423,16 @@ struct PanelInfo {
     height: u32,
     /// The number of inks: 6 or 7.
     colours: usize,
-    /// True for a small panel, 7.3" and smaller. It has one layout,
-    /// Standard, for audiobooks, podcasts, films and TV: their layout
-    /// settings have no effect.
+    /// True for a small panel, 7.3" and smaller. It has fewer layouts.
     small: bool,
     /// The music layouts that the panel has, as the values of the `layout`
     /// setting. The panel shows Standard for a layout that is not here.
     music_layouts: Vec<&'static str>,
+    /// The same for films and TV episodes, for audiobooks and for
+    /// podcasts.
+    video_layouts: &'static [crate::store::VideoLayout],
+    audiobook_layouts: &'static [crate::store::AudiobookLayout],
+    podcast_layouts: &'static [crate::store::PodcastLayout],
     /// Expected refresh times in seconds, one entry for each speed that the
     /// panel has.
     refresh_times: Vec<RefreshTimeInfo>,
@@ -1485,6 +1488,9 @@ async fn get_state(State(app): State<AppState>) -> Json<StateResponse> {
                 .iter()
                 .map(|l| l.slug())
                 .collect(),
+            video_layouts: crate::store::VideoLayout::for_panel(&app.profile),
+            audiobook_layouts: crate::store::AudiobookLayout::for_panel(&app.profile),
+            podcast_layouts: crate::store::PodcastLayout::for_panel(&app.profile),
             refresh_times: app
                 .profile
                 .speeds()

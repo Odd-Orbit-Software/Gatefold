@@ -81,6 +81,11 @@ pub fn render(
         tone,
         portrait: matches!(orientation, Orientation::Portrait),
     };
+    if crate::is_small(profile) {
+        // A small panel has one layout for a film or an episode.
+        crate::small_video::tube(&mut d, v);
+        return d.canvas.into_frame(orientation);
+    }
     match layout {
         Layout::Tube => tube(&mut d, v),
         Layout::OneSheet => one_sheet(&mut d, v),
@@ -96,7 +101,7 @@ fn display(px: f32) -> Style {
     Style::new(Font::Display, px).tracked(0.005)
 }
 
-fn clean(v: &Option<String>) -> Option<String> {
+pub(crate) fn clean(v: &Option<String>) -> Option<String> {
     v.as_ref()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
@@ -111,7 +116,7 @@ fn ink_of(v: &Video, fallback: Colour) -> Colour {
 }
 
 /// "52 MIN", "2 H 11 MIN", "2 H".
-fn runtime(v: &Video) -> Option<String> {
+pub(crate) fn runtime(v: &Video) -> Option<String> {
     let m = v.runtime_min.filter(|m| *m > 0)?;
     Some(match (m / 60, m % 60) {
         (0, m) => format!("{m} MIN"),
@@ -131,7 +136,7 @@ fn season_episode(v: &Video) -> Option<String> {
 }
 
 /// The big name: the show of an episode, or the film title.
-fn headline(v: &Video) -> String {
+pub(crate) fn headline(v: &Video) -> String {
     match v.kind {
         Kind::Episode => clean(&v.show).unwrap_or_else(|| v.title.clone()),
         Kind::Film => v.title.clone(),
@@ -139,13 +144,13 @@ fn headline(v: &Video) -> String {
 }
 
 /// The episode title, when the headline is the show.
-fn episode_title(v: &Video) -> Option<String> {
+pub(crate) fn episode_title(v: &Video) -> Option<String> {
     (v.kind == Kind::Episode && clean(&v.show).is_some())
         .then(|| v.title.trim().to_string())
         .filter(|t| !t.is_empty())
 }
 
-fn state(v: &Video, playing: &'static str) -> &'static str {
+pub(crate) fn state(v: &Video, playing: &'static str) -> &'static str {
     if v.paused { "PAUSED" } else { playing }
 }
 
@@ -210,7 +215,7 @@ fn traced(data: &[u8]) -> Vec<(Part, Rings)> {
 }
 
 /// The width and the height of the tube, in the pixels of the mockup.
-const TUBE: (f32, f32) = (285.0, 265.0);
+pub(crate) const TUBE: (f32, f32) = (285.0, 265.0);
 /// The straight part of the cabinet, between the corners of the tube. The
 /// set becomes wider there.
 const STRAIGHT: (f32, f32) = (250.0, 425.0);
@@ -219,10 +224,10 @@ const AERIAL: f32 = 289.0;
 
 /// Where the television is, and how much wider than the mockup it is.
 #[derive(Clone, Copy)]
-struct Set {
-    pl: Place,
+pub(crate) struct Set {
+    pub(crate) pl: Place,
     /// Pixels of the mockup added to the width.
-    extra: f32,
+    pub(crate) extra: f32,
 }
 
 impl Set {
@@ -282,7 +287,7 @@ fn fill_rings(rings: &[Vec<(f32, f32)>], set: Set, mut paint: impl FnMut(i32, i3
 /// The portable television, with the poster on its screen. The stripe on
 /// its side is the floor in the shine of the case, so it has the ink of
 /// the floor.
-fn television(d: &mut Draw, v: &Video, set: Set, floor: Colour) {
+pub(crate) fn television(d: &mut Draw, v: &Video, set: Set, floor: Colour) {
     for (part, rings) in traced(TV) {
         if part == Part::Screen {
             // The picture, in the shape of the tube.
@@ -865,7 +870,7 @@ fn trace(d: &mut Draw, face: &Face, pts: &[(f32, f32)], t: f32, c: Colour) {
 }
 
 /// A style of `font` with capitals `cap` px tall.
-fn with_cap(font: Font, cap: f32) -> Style {
+pub(crate) fn with_cap(font: Font, cap: f32) -> Style {
     let s = Style::new(font, 100.0);
     Style::new(font, (100.0 * cap / s.cap_height()).max(8.0))
 }
@@ -1077,10 +1082,10 @@ fn shell_top(x: f32, y: f32) -> Option<Colour> {
 
 /// Where the scene of the mockup (1200 × 896) is on the panel.
 #[derive(Clone, Copy)]
-struct Place {
-    k: f32,
-    ox: f32,
-    oy: f32,
+pub(crate) struct Place {
+    pub(crate) k: f32,
+    pub(crate) ox: f32,
+    pub(crate) oy: f32,
 }
 
 impl Place {

@@ -64,7 +64,7 @@ const LAYOUTS: { value: Layout; name: string; desc: string; art: string }[] = [
 ];
 
 /**
- * A small panel (7.3" and smaller) draws these two layouts in a different
+ * A small panel (7.3" and smaller) draws these layouts in a different
  * arrangement, so each has its own drawing and its own description.
  */
 const SMALL_LAYOUTS: Partial<Record<Layout, { desc: string; art: string }>> = {
@@ -85,6 +85,38 @@ const SMALL_LAYOUTS: Partial<Record<Layout, { desc: string; art: string }>> = {
     art: STANDARD_ART,
   },
 };
+
+/**
+ * The same for the layouts of the other kinds: the description for a small
+ * panel, where the arrangement or the content is different.
+ */
+const SMALL_AUDIOBOOK: Partial<Record<AudiobookLayout, string>> = {
+  listing: 'A radio-guide listing: the series and part, a large title, and who reads it. The writer shows too if the title leaves room.',
+  standard: 'The cover on a dark blur of the cover. The title and the author are below it, or beside it on a wide frame.',
+};
+const SMALL_PODCAST: Partial<Record<PodcastLayout, string>> = {
+  listing: 'The same listing as for audiobooks: the show and the episode number, a large title, and the publisher. The date shows too if the title leaves room.',
+  standard: 'The cover on a dark blur of the cover. The title and the show are below it, or beside it on a wide frame.',
+};
+const SMALL_VIDEO_ART: Partial<Record<VideoLayout, () => string>> = {
+  tube: () => TUBE_ART(50, -4),
+};
+const SMALL_VIDEO: Partial<Record<VideoLayout, string>> = {
+  tube: 'A portable television with a picture of the film or the episode on its screen. The title is in tall capitals. A TV episode has its series and its episode number in a yellow box.',
+  standard: 'The poster on a dark blur of the poster. The title is below it, or beside it on a wide frame.',
+};
+
+/** The layouts of `all` that the panel has, with the descriptions for a small panel. */
+function forPanel<T extends string, O extends { value: T; desc: string }>(all: O[], has: T[] | undefined, small: Partial<Record<T, string>> | null): O[] {
+  return all.filter(l => !has || has.includes(l.value)).map(l => (small && small[l.value] ? { ...l, desc: small[l.value] as string } : l));
+}
+
+/**
+ * The Tube. On a small panel, the labels are on the floor and the text is
+ * above the line of the floor.
+ */
+const TUBE_ART = (tagY: number, textY: number) =>
+  `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect y="43" width="80" height="17" fill="#c3312d"/><path d="M27 6 L34 19 M42 11 L36 19" stroke="#141414" stroke-width="1.6"/><path d="M27 6 L34 19 M42 11 L36 19" stroke="#2747b3" stroke-width="0.7"/><rect x="5" y="23" width="4" height="19" rx="1.5" fill="#141414"/><rect x="7" y="19" width="39" height="27" rx="2" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="8" y="21" width="3" height="24" fill="#141414"/><rect x="11" y="21" width="1.6" height="24" fill="#c3312d"/><rect x="13.500" y="21" width="31" height="23.500" rx="1.500" fill="#2747b3" stroke="#141414" stroke-width="0.8"/><rect x="15.500" y="23" width="20" height="19.500" rx="3" fill="#2c7a41" stroke="#141414" stroke-width="1.6"/><circle cx="40.300" cy="26" r="2" fill="#fff" stroke="#141414" stroke-width="0.8"/><circle cx="40.300" cy="31.500" r="2" fill="#fff" stroke="#141414" stroke-width="0.8"/><path d="M38 36 H42.600 M38 38 H42.600 M38 40 H42.600" stroke="#141414" stroke-width="0.9"/><path d="M12 46 L11 49 M42 46 L43 49" stroke="#141414" stroke-width="1.6"/><g transform="translate(0 ${textY})"><rect x="50" y="20" width="26" height="9" fill="#141414"/><rect x="50" y="32" width="19" height="6" fill="#e6c02a" stroke="#141414" stroke-width="0.8"/><rect x="50" y="41" width="12" height="3" fill="#141414"/><rect x="64" y="40.500" width="5" height="4" fill="#c3312d"/></g><rect x="52" y="${tagY}" width="14" height="5" fill="#fff" stroke="#141414" stroke-width="0.8"/><rect x="66" y="${tagY}" width="10" height="5" fill="#141414"/></svg>`;
 
 const LISTING_ART = (slab: string) =>
   `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="4" y="4" width="40" height="40" fill="#2747b3"/><rect x="48" y="4" width="28" height="6" fill="${slab}"/><rect x="48" y="14" width="26" height="6" fill="#141414"/><rect x="48" y="23" width="18" height="6" fill="#141414"/><rect x="48" y="33" width="28" height="1.5" fill="#141414"/><rect x="48" y="37" width="20" height="3" fill="#141414"/><rect y="49" width="80" height="11" fill="#141414"/><rect x="4" y="52" width="16" height="4" fill="#fff"/></svg>`;
@@ -179,7 +211,7 @@ const VIDEO_LAYOUTS: { value: VideoLayout; name: string; desc: string; art: stri
     value: 'tube',
     name: 'Tube',
     desc: 'A portable television with a picture of the film or the episode on its screen. The title is very large beside it, with the series and the episode in a yellow box.',
-    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect y="43" width="80" height="17" fill="#c3312d"/><path d="M27 6 L34 19 M42 11 L36 19" stroke="#141414" stroke-width="1.6"/><path d="M27 6 L34 19 M42 11 L36 19" stroke="#2747b3" stroke-width="0.7"/><rect x="5" y="23" width="4" height="19" rx="1.5" fill="#141414"/><rect x="7" y="19" width="39" height="27" rx="2" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="8" y="21" width="3" height="24" fill="#141414"/><rect x="11" y="21" width="1.6" height="24" fill="#c3312d"/><rect x="13.500" y="21" width="31" height="23.500" rx="1.500" fill="#2747b3" stroke="#141414" stroke-width="0.8"/><rect x="15.500" y="23" width="20" height="19.500" rx="3" fill="#2c7a41" stroke="#141414" stroke-width="1.6"/><circle cx="40.300" cy="26" r="2" fill="#fff" stroke="#141414" stroke-width="0.8"/><circle cx="40.300" cy="31.500" r="2" fill="#fff" stroke="#141414" stroke-width="0.8"/><path d="M38 36 H42.600 M38 38 H42.600 M38 40 H42.600" stroke="#141414" stroke-width="0.9"/><path d="M12 46 L11 49 M42 46 L43 49" stroke="#141414" stroke-width="1.6"/><rect x="50" y="20" width="26" height="9" fill="#141414"/><rect x="50" y="32" width="19" height="6" fill="#e6c02a" stroke="#141414" stroke-width="0.8"/><rect x="50" y="41" width="12" height="3" fill="#141414"/><rect x="64" y="40.500" width="5" height="4" fill="#c3312d"/><rect x="52" y="4" width="14" height="5" fill="#fff" stroke="#141414" stroke-width="0.8"/><rect x="66" y="4" width="10" height="5" fill="#141414"/></svg>`,
+    art: TUBE_ART(4, 0),
   },
   {
     value: 'one-sheet',
@@ -551,8 +583,7 @@ export function settingsScreen(section?: string): Screen {
 
   function renderLive(s: Settings): void {
     // Frame
-    // A small panel has four layouts for music. For each other kind of item
-    // it has one layout, Standard.
+    // A small panel has fewer layouts for each kind of item.
     const small = data.state?.panel.small ?? false;
     const has = data.state?.panel.music_layouts;
     const layouts = LAYOUTS.filter(l => !has || has.includes(l.value)).map(l => (small ? { ...l, ...SMALL_LAYOUTS[l.value] } : l));
@@ -742,7 +773,7 @@ export function settingsScreen(section?: string): Screen {
 
     // Layout
     const layout = small
-      ? group('Now-playing layout', `What the frame shows when music plays. A panel of this size has ${layouts.length} layouts for music. It shows audiobooks, podcasts, films and TV in Standard. Link a service in Services.`)
+      ? group('Now-playing layout', `What the frame shows when music plays. A panel of this size has ${layouts.length} layouts for music. Link a service in Services.`)
       : group('Now-playing layout', 'What the frame shows when music plays. Link a service in Services.');
     const picker = [
       h(
@@ -787,29 +818,35 @@ export function settingsScreen(section?: string): Screen {
       ),
     );
 
+    // The layouts that the panel has for the other kinds. The panel shows
+    // Standard for a layout that it does not have.
+    const panel = data.state?.panel;
+    const audiobookLayouts = forPanel(AUDIOBOOK_LAYOUTS, panel?.audiobook_layouts, small ? SMALL_AUDIOBOOK : null);
+    const podcastLayouts = forPanel(PODCAST_LAYOUTS, panel?.podcast_layouts, small ? SMALL_PODCAST : null);
+    const videoLayouts = forPanel(VIDEO_LAYOUTS, panel?.video_layouts, small ? SMALL_VIDEO : null).map(l => {
+      const art = small ? SMALL_VIDEO_ART[l.value] : undefined;
+      return art ? { ...l, art: art() } : l;
+    });
+    const shown = <T extends string>(opts: { value: T }[], v: T): T => (opts.some(l => l.value === v) ? v : ('standard' as T));
+
     // Spoken word
     const spoken = group('Audiobook and podcast layout', 'What the frame shows for audiobooks and podcast episodes.');
     spoken.body.append(
-      field('Audiobooks', layoutChoice('layout-audiobook', 'Audiobook layout', AUDIOBOOK_LAYOUTS, s.now_playing.audiobook, v => void save({ now_playing: { audiobook: v } }, spoken))),
-      field('Podcasts', layoutChoice('layout-podcast', 'Podcast layout', PODCAST_LAYOUTS, s.now_playing.podcast, v => void save({ now_playing: { podcast: v } }, spoken))),
+      field('Audiobooks', layoutChoice('layout-audiobook', 'Audiobook layout', audiobookLayouts, shown(audiobookLayouts, s.now_playing.audiobook), v => void save({ now_playing: { audiobook: v } }, spoken))),
+      field('Podcasts', layoutChoice('layout-podcast', 'Podcast layout', podcastLayouts, shown(podcastLayouts, s.now_playing.podcast), v => void save({ now_playing: { podcast: v } }, spoken))),
     );
 
     const video = group('Film and TV layout', 'What the frame shows for films and for TV episodes. Each has its own layout.');
-    // A small panel has no film and TV group: series mode is in the
-    // now-playing group.
-    const seriesGroup = small ? layout : video;
-    if (!small) {
-      video.body.append(
-        field('Films', layoutChoice('layout-video', 'Film layout', VIDEO_LAYOUTS, s.now_playing.video, v => void save({ now_playing: { video: v } }, video))),
-        field('TV episodes', layoutChoice('layout-tv', 'TV layout', VIDEO_LAYOUTS, s.now_playing.tv, v => void save({ now_playing: { tv: v } }, video))),
-      );
-    }
-    seriesGroup.body.append(
+    video.body.append(
+      field('Films', layoutChoice('layout-video', 'Film layout', videoLayouts, shown(videoLayouts, s.now_playing.video), v => void save({ now_playing: { video: v } }, video))),
+      field('TV episodes', layoutChoice('layout-tv', 'TV layout', videoLayouts, shown(videoLayouts, s.now_playing.tv), v => void save({ now_playing: { tv: v } }, video))),
+    );
+    video.body.append(
       switchRow(
         'Series mode',
         'For a TV show, the frame shows the show and its series number, for example Series 2, not each episode. It changes only at a new series or a new show.',
         s.now_playing.series_mode,
-        v => void save({ now_playing: { series_mode: v } }, seriesGroup),
+        v => void save({ now_playing: { series_mode: v } }, video),
       ),
     );
 
@@ -833,7 +870,7 @@ export function settingsScreen(section?: string): Screen {
     );
 
     // A panel with one speed has no speed to set.
-    const groups = [frame, show, quiet, buttons, panelSpeeds().length > 1 ? speed : null, layout, small ? null : spoken, small ? null : video, colour];
+    const groups = [frame, show, quiet, buttons, panelSpeeds().length > 1 ? speed : null, layout, spoken, video, colour];
     replace(live, ...groups.flatMap(g => (g ? [g.el] : [])));
   }
 

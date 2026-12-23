@@ -99,7 +99,7 @@ curl -X POST http://127.0.0.1:8080/api/v1/actions/button/b
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/v1/state` | Panel, orientation, photo on the panel, last refresh, photo counts, quiet state, last button push. `panel` has the model, the size, the number of inks (`colours`), `small`, `music_layouts` and `refresh_times`. `small` is `true` for a panel of 7.3" or less: it has one layout, Standard, for audiobooks, podcasts, films and TV. `music_layouts` has the values of the `layout` setting that the panel has. The panel shows Standard for a value that is not in the list. `refresh_times` has one entry for each speed of the panel |
+| `GET /api/v1/state` | Panel, orientation, photo on the panel, last refresh, photo counts, quiet state, last button push. `panel` has the model, the size, the number of inks (`colours`), `small`, the four layout lists and `refresh_times`. `small` is `true` for a panel of 7.3" or less: it has fewer layouts, and each one has an arrangement for the size. `music_layouts` has the values of the `layout` setting that the panel has. `video_layouts`, `audiobook_layouts` and `podcast_layouts` do the same for the layout settings of films and TV, audiobooks and podcasts. The panel shows Standard for a value that is not in its list. `refresh_times` has one entry for each speed of the panel |
 | `GET /api/v1/events` | Server-sent events. Gatefold sends a `change` event after each change. Then read the state again |
 | `GET /api/v1/settings` | All settings |
 | `PATCH /api/v1/settings` | Change settings. Send a partial JSON object |

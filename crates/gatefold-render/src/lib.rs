@@ -24,6 +24,8 @@ pub mod nowplaying;
 pub mod shapes;
 pub mod small;
 mod small_music;
+mod small_spoken;
+mod small_video;
 pub mod spoken;
 pub mod text;
 pub mod tone;

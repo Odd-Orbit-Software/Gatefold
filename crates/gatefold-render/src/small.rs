@@ -167,10 +167,10 @@ pub(crate) fn balance(f: Fitted, text: &str, max_width: f32) -> Fitted {
 
 /// The letter space of the state line, as a part of the type size. The
 /// line uses the first value with which it fits.
-const TRACKS: [f32; 3] = [0.12, 0.06, TIGHT];
+pub(crate) const TRACKS: [f32; 3] = [0.12, 0.06, TIGHT];
 /// With this value, AUDIOBOOKSHELF fits in the narrowest column (4.0",
 /// landscape).
-const TIGHT: f32 = 0.02;
+pub(crate) const TIGHT: f32 = 0.02;
 
 /// The number of lines that `state_line` draws: 2 when PAUSED goes on its
 /// own line, and 1 in all other conditions.

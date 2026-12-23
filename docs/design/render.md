@@ -246,9 +246,21 @@ small panel has room for much less.
 A small panel has four layouts for music: Tour Bill, Centre Label, Riso
 Print and Standard (`Layout::SMALL`). `Layout::on(profile)` gives the
 layout that a panel shows. For a layout that the panel does not have, it
-gives Standard. `scene.rs` sends films, TV episodes, audiobooks and
-podcasts to Standard. Each of the four layouts is a new design for the
-size. It is not the 13.3" layout at a smaller scale.
+gives Standard. Each layout is a new design for the size. It is not the
+13.3" layout at a smaller scale.
+
+The other kinds have their lists in `store.rs`, each with `SMALL`,
+`for_panel(profile)` and `on(profile)`:
+
+| Setting | Layouts of a small panel |
+|---|---|
+| `VideoLayout` (films and TV) | Tube, Standard |
+| `AudiobookLayout` | Listing, Standard |
+| `PodcastLayout` | Ticket (Admit One), Listing, Standard |
+
+`scene.rs` uses `on(profile)` before it selects the scene. Thus a setting
+of Rental tape or On air gives Standard on a small panel. The button
+action for the next layout goes through the list of the panel.
 
 ### Standard on a small panel
 
@@ -381,6 +393,112 @@ Standard (4.6 mm), but Riso Print can use the smallest title size. The
 box of a title is 4 pixels narrower than its column. The ink of a heavy
 letter can be 1 or 2 pixels wider than its advance, and the margin must
 stay empty.
+
+### Tube, Listing and Admit One on a small panel
+
+`video::render` and `spoken::render` send a small panel to
+`small_video.rs` and `small_spoken.rs`. The layouts use the sizes of
+Standard (`Sizes`).
+
+**Tube** (`small_video::tube`) is a portable television in a room, with
+a white wall and a red floor. It uses the traced television of the 13.3"
+layout (`video::television`). The set is not wider than a 4:3 set, and a
+wide still fills the screen of that set.
+
+- Landscape: `landscape` gives the scale of the television, the line of
+  the floor and the text column. The television is at the left and is
+  not wider than 52 % of the panel. The tip of the aerial stays in the
+  margin. The floor has room for the feet and for the labels below them,
+  and is 24 % of the height or more. The text column is at the right of
+  the television, and its last line is above the line of the floor.
+- Portrait: the television is in the centre, on a band of floor. The
+  text is below the band, at the left. The text of the item gives the
+  size of the television. On a tall panel, the width gives the size, and
+  the room that the television does not use is wall above it. If the
+  text leaves the television less than 45 % of the width (`TV_LEAST`),
+  the headline becomes lower to give it room. The headline is not lower
+  than 12 % of the height.
+- The name of the show or the film is the headline, in tall capitals.
+  `Headline` uses the condensed bold face with a vertical stretch of
+  1.75 to 2.3. In landscape it has a maximum of three lines in 36 % of the
+  height. A name that is too long gets five lines in the full height of
+  the wall and the smallest title size. In portrait it has two lines,
+  then four.
+- A TV episode has a yellow box with a hard shadow (`series_box`). The
+  box shows "SERIES 2 · EPISODE 5", or "S2 · E5" in a narrow column. The
+  episode title is below it (`episode_row`). Lines come before size. The
+  title is on one line if it keeps 85 % of the row size. If not, it gets
+  two balanced lines at the largest size that fits. It gets the smallest
+  size only on two lines.
+- A film has one row of facts: the year and the runtime (`facts`), with
+  the rating on a red label after them. A narrow row shows the runtime
+  only. If that does not fit, it shows the year only.
+- Two labels show the state and the service (`labels`). NOW WATCHING has
+  an outline. PAUSED has the same place. The service is on black. In
+  landscape they are on the floor at the bottom right.
+
+**Listing** (`small_spoken::listing`) is a radio-guide listing.
+
+- A black band at the foot is 15 % of the short side. It shows AUDIOBOOK
+  or PODCAST at the left and the service at the right (`foot_fit`).
+- Landscape: the cover has all the height above the band. A slab of one
+  ink from the cover is at the top of the column beside it. The slab
+  shows the series and the part, or the show and the episode number. A
+  narrow slab has these on two lines (`slab_is_narrow`), so the number
+  stays. A slab with no text is a thin bar of the ink.
+- The title is below the slab, in heavy capitals, with a maximum of six
+  lines. The credits are at the foot of the column under a heavy rule.
+  They are READ BY and WRITTEN BY for a book, and FROM and OUT for an
+  episode.
+- `column_fit` fits the title with two credits, with one and with none.
+  The title is the hero. A credit stays only if the title is complete
+  with it. The title must also keep 80 % or more (`CREDIT_KEEPS`) of the
+  size that it has with fewer credits. These steps use a largest title
+  of 2.4 times the title size. Then a title with spare room becomes
+  larger, to 3.4 times the title size (`TITLE_GROWS`), so the column has
+  no hole. A title at the limit of the width can still have room below
+  it. Then it gets one more line (`stacked_fit`), if it keeps 90 % of
+  its size. A title of four lines or more must keep 95 %.
+- Portrait: the slab is across the top. The cover is 58 % of the width
+  or less, with the credits beside it. The second credit shows only if
+  the two are not higher than the cover. The last line of the title has
+  a constant position above the band. The cover is in the centre of the
+  room between the slab and the title.
+
+**Admit One** (`small_spoken::ticket`) is an admission ticket for a
+podcast episode. The ground is one ink from the cover, or yellow. The
+ticket is white with a black outline.
+
+- A perforation divides the stub from the main part. In landscape the
+  stub is the left 27 % of the ticket. In portrait it is the top 27 %.
+- `stub_words` gives the text of the stub. With an episode number, it is
+  EPISODE, the number and the short date. With no number, it is the
+  month, the day and the year. With no number and no date, it is PODCAST
+  and ADMIT ONE.
+- The main part has the show art with the name of the show beside it.
+  The episode title is the hero, with a maximum of five lines. A rule
+  and a foot line show PODCAST and the service. The publisher does not
+  show.
+- The name of the show is not larger than 75 % of the size of the
+  episode title (`show_most`). A name of two words or more gets two
+  lines beside the art, if it keeps its size.
+- The show art has four sizes (`ART_SIDES`). It keeps its largest size
+  if the title is then complete and has 1.45 times the title size or
+  more. For a longer title, the art becomes smaller and gives its room
+  to the title. The art also becomes smaller if the title is then 10 %
+  larger or more (`ART_GIVES`).
+- Portrait: the last line of the title has a constant position above the
+  rule. The show art is in the centre of the room above the title.
+
+The foot line of Listing and Admit One keeps the service name
+(`foot_fit`). The letter space becomes smaller first. Then the kind word
+becomes smaller (`KIND_SCALES`). Then the kind word gets its short form:
+PAUSED only, or no word for an item that plays. "…" in the service name
+is the last step.
+
+With no picture, `art_or_title` shows the name in capitals in the field.
+For a small field, the inset and the smallest text size are parts of the
+side of the field.
 
 ### The address screen on a small panel
 

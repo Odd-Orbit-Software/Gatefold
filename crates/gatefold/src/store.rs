@@ -550,6 +550,55 @@ pub enum VideoLayout {
     RisoPrint,
 }
 
+/// The layouts that a panel has for one kind of item. A small panel has
+/// fewer layouts, and it shows Standard for a layout that it does not
+/// have.
+macro_rules! layouts_for_panel {
+    ($kind:ident, [$($all:ident),+], [$($small:ident),+]) => {
+        impl $kind {
+            pub const ALL: &'static [$kind] = &[$($kind::$all),+];
+            /// The layouts that a small panel has (7.3" and smaller).
+            pub const SMALL: &'static [$kind] = &[$($kind::$small),+];
+
+            /// The layouts that this panel has.
+            pub fn for_panel(profile: &gatefold_panel::PanelProfile) -> &'static [$kind] {
+                if gatefold_render::is_small(profile) {
+                    Self::SMALL
+                } else {
+                    Self::ALL
+                }
+            }
+
+            /// The layout that this panel shows for this setting.
+            pub fn on(self, profile: &gatefold_panel::PanelProfile) -> $kind {
+                if Self::for_panel(profile).contains(&self) {
+                    self
+                } else {
+                    $kind::Standard
+                }
+            }
+        }
+    };
+}
+
+layouts_for_panel!(
+    AudiobookLayout,
+    [
+        Listing, Shelf, Library, Paperback, OpenBook, Standard, RisoPrint
+    ],
+    [Listing, Standard]
+);
+layouts_for_panel!(
+    PodcastLayout,
+    [Ticket, Listing, OnAir, ArchiveTape, Standard, RisoPrint],
+    [Ticket, Listing, Standard]
+);
+layouts_for_panel!(
+    VideoLayout,
+    [Tube, OneSheet, Rental, Standard, RisoPrint],
+    [Tube, Standard]
+);
+
 /// The value after `v` in `all`, from the start after the end.
 fn after<T: Copy + PartialEq>(all: &[T], v: T) -> T {
     let i = all.iter().position(|x| *x == v).unwrap_or(0);
@@ -558,8 +607,8 @@ fn after<T: Copy + PartialEq>(all: &[T], v: T) -> T {
 
 impl Settings {
     /// Change to the next layout for this kind of item (a button). The
-    /// layouts are those that the panel has. Returns false if the panel
-    /// has no other layout for this kind.
+    /// layouts are those that the panel has, and the button starts from
+    /// the layout that is on the panel.
     pub fn next_layout(
         &mut self,
         kind: gatefold_providers::MediaKind,
@@ -567,51 +616,22 @@ impl Settings {
     ) -> bool {
         use gatefold_providers::MediaKind as K;
         use gatefold_render::nowplaying::Layout as Shown;
-        if gatefold_render::is_small(profile) && !matches!(kind, K::Track | K::Other) {
-            // A small panel has one layout, Standard, for these kinds.
-            return false;
-        }
         let np = &mut self.now_playing;
         match kind {
             K::Audiobook => {
-                np.audiobook = after(
-                    &[
-                        AudiobookLayout::Listing,
-                        AudiobookLayout::Shelf,
-                        AudiobookLayout::Library,
-                        AudiobookLayout::Paperback,
-                        AudiobookLayout::OpenBook,
-                        AudiobookLayout::Standard,
-                        AudiobookLayout::RisoPrint,
-                    ],
-                    np.audiobook,
-                )
+                let all = AudiobookLayout::for_panel(profile);
+                np.audiobook = after(all, np.audiobook.on(profile));
             }
             K::PodcastEpisode => {
-                np.podcast = after(
-                    &[
-                        PodcastLayout::Ticket,
-                        PodcastLayout::Listing,
-                        PodcastLayout::OnAir,
-                        PodcastLayout::ArchiveTape,
-                        PodcastLayout::Standard,
-                        PodcastLayout::RisoPrint,
-                    ],
-                    np.podcast,
-                )
+                let all = PodcastLayout::for_panel(profile);
+                np.podcast = after(all, np.podcast.on(profile));
             }
             K::Movie | K::TvEpisode => {
-                let all = [
-                    VideoLayout::Tube,
-                    VideoLayout::OneSheet,
-                    VideoLayout::Rental,
-                    VideoLayout::Standard,
-                    VideoLayout::RisoPrint,
-                ];
+                let all = VideoLayout::for_panel(profile);
                 if kind == K::TvEpisode {
-                    np.tv = after(&all, np.tv);
+                    np.tv = after(all, np.tv.on(profile));
                 } else {
-                    np.video = after(&all, np.video);
+                    np.video = after(all, np.video.on(profile));
                 }
             }
             K::Track | K::Other => {
@@ -1143,12 +1163,38 @@ mod tests {
         s.layout = Layout::Mixtape;
         assert!(s.next_layout(K::Track, small));
         assert_eq!(s.layout, Layout::TourBill);
-        // It has one layout for the other kinds: the button does nothing.
-        let before = s.clone();
-        for kind in [K::Audiobook, K::PodcastEpisode, K::Movie, K::TvEpisode] {
-            assert!(!s.next_layout(kind, small));
+        // It has two layouts for a film, a TV episode and an audiobook, and
+        // three for a podcast. A layout that it does not have counts as
+        // Standard.
+        let mut s = Settings::default();
+        assert!(s.next_layout(K::Movie, small));
+        assert_eq!(s.now_playing.video, VideoLayout::Standard);
+        assert_eq!(s.now_playing.tv, VideoLayout::Tube);
+        assert!(s.next_layout(K::Movie, small));
+        assert_eq!(s.now_playing.video, VideoLayout::Tube);
+        s.now_playing.tv = VideoLayout::Rental;
+        assert!(s.next_layout(K::TvEpisode, small));
+        assert_eq!(s.now_playing.tv, VideoLayout::Tube);
+        assert!(s.next_layout(K::Audiobook, small));
+        assert_eq!(s.now_playing.audiobook, AudiobookLayout::Standard);
+        assert!(s.next_layout(K::Audiobook, small));
+        assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);
+        let mut seen = vec![s.now_playing.podcast];
+        for _ in 0..3 {
+            assert!(s.next_layout(K::PodcastEpisode, small));
+            seen.push(s.now_playing.podcast);
         }
-        assert_eq!(s, before);
+        assert_eq!(
+            seen,
+            [
+                PodcastLayout::Ticket,
+                PodcastLayout::Listing,
+                PodcastLayout::Standard,
+                PodcastLayout::Ticket
+            ]
+        );
+        assert_eq!(PodcastLayout::OnAir.on(small), PodcastLayout::Standard);
+        assert_eq!(PodcastLayout::OnAir.on(large), PodcastLayout::OnAir);
         let s = Settings::default();
         assert_eq!(
             s.buttons.action(gatefold_panel::buttons::Button::C),

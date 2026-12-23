@@ -240,10 +240,14 @@ impl Draw<'_> {
             return self.art(art, r, ink);
         }
         self.canvas.fill(r, ink);
-        let inset = (r.w.min(r.h) as i32 / 12).clamp(30, 60);
+        // A small field (on a small panel) has a smaller inset and smaller
+        // letters.
+        let side = r.w.min(r.h) as i32;
+        let inset = (side / 12).clamp(30, 60).min(side / 9);
         let w = r.w as i32 - 2 * inset;
         let h = r.h as f32 * 0.7;
-        let max = (r.w.min(r.h) as f32 * 0.24).min(200.0);
+        let max = (side as f32 * 0.24).min(200.0);
+        let min = (side as f32 * 0.13).min(40.0);
         let f = fit_box(
             Style::new(Font::Display, max).tracked(0.005),
             &caps(title),
@@ -251,7 +255,7 @@ impl Draw<'_> {
             h,
             3,
             0.9,
-            40.0,
+            min,
         );
         let fg = crate::ink::text_on(ink);
         self.lines_up(

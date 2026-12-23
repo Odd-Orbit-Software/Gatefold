@@ -234,21 +234,26 @@ fn track(item: &MediaItem) -> Track {
 /// Standard or Riso Print for a film, a TV episode, an audiobook or a
 /// podcast, if the owner selected one of them. These are the music
 /// layouts, with the words of the other kind.
-fn flat_layout(kind: MediaKind, settings: &Settings) -> Option<nowplaying::Layout> {
+fn flat_layout(
+    kind: MediaKind,
+    settings: &Settings,
+    profile: &PanelProfile,
+) -> Option<nowplaying::Layout> {
     use nowplaying::Layout::{RisoPrint, Standard};
     let np = &settings.now_playing;
+    // A small panel shows Standard for a layout that it does not have.
     match kind {
-        MediaKind::Movie | MediaKind::TvEpisode => match np.video_for(kind) {
+        MediaKind::Movie | MediaKind::TvEpisode => match np.video_for(kind).on(profile) {
             VideoLayout::Standard => Some(Standard),
             VideoLayout::RisoPrint => Some(RisoPrint),
             _ => None,
         },
-        MediaKind::Audiobook => match np.audiobook {
+        MediaKind::Audiobook => match np.audiobook.on(profile) {
             AudiobookLayout::Standard => Some(Standard),
             AudiobookLayout::RisoPrint => Some(RisoPrint),
             _ => None,
         },
-        MediaKind::PodcastEpisode => match np.podcast {
+        MediaKind::PodcastEpisode => match np.podcast.on(profile) {
             PodcastLayout::Standard => Some(Standard),
             PodcastLayout::RisoPrint => Some(RisoPrint),
             _ => None,
@@ -369,18 +374,7 @@ pub fn render(
         _ => None,
     };
     let shown = current_view(np, settings);
-    // A small panel has four music layouts. For each other kind of item,
-    // it has one layout, Standard.
-    let spoken_or_video = matches!(
-        np.item.kind,
-        MediaKind::Movie | MediaKind::TvEpisode | MediaKind::Audiobook | MediaKind::PodcastEpisode
-    );
-    let flat = if gatefold_render::is_small(profile) && spoken_or_video {
-        Some(nowplaying::Layout::Standard)
-    } else {
-        flat_layout(np.item.kind, settings)
-    };
-    if let Some(flat) = flat {
+    if let Some(flat) = flat_layout(np.item.kind, settings, profile) {
         let scene = Scene {
             now: flat_track(&np.item, shown == View::Series),
             next: None,
@@ -426,7 +420,7 @@ pub fn render(
             service: np.provider_name.to_string(),
             paused: np.paused,
         };
-        let layout = match settings.now_playing.video_for(np.item.kind) {
+        let layout = match settings.now_playing.video_for(np.item.kind).on(profile) {
             VideoLayout::Tube => video::Layout::Tube,
             VideoLayout::OneSheet => video::Layout::OneSheet,
             VideoLayout::Rental => video::Layout::Rental,
@@ -466,7 +460,7 @@ pub fn render(
             )),
         };
         let layout = match kind {
-            spoken::Kind::Audiobook => match settings.now_playing.audiobook {
+            spoken::Kind::Audiobook => match settings.now_playing.audiobook.on(profile) {
                 AudiobookLayout::Listing => spoken::Layout::Listing,
                 AudiobookLayout::Shelf => spoken::Layout::Shelf,
                 AudiobookLayout::Library => spoken::Layout::Library,
@@ -474,7 +468,7 @@ pub fn render(
                 AudiobookLayout::OpenBook => spoken::Layout::OpenBook,
                 AudiobookLayout::Standard | AudiobookLayout::RisoPrint => spoken::Layout::Listing,
             },
-            spoken::Kind::Podcast => match settings.now_playing.podcast {
+            spoken::Kind::Podcast => match settings.now_playing.podcast.on(profile) {
                 PodcastLayout::Ticket => spoken::Layout::Ticket,
                 PodcastLayout::Listing => spoken::Layout::Listing,
                 PodcastLayout::OnAir => spoken::Layout::OnAir,
@@ -815,26 +809,50 @@ mod tests {
         // The two layouts draw for each kind. No other layout is flat.
         let profile = PanelProfile::inky_impression_13();
         let mut s = Settings::default();
-        assert_eq!(flat_layout(MediaKind::Movie, &s), None);
-        assert_eq!(flat_layout(MediaKind::Track, &s), None);
+        assert_eq!(flat_layout(MediaKind::Movie, &s, &profile), None);
+        assert_eq!(flat_layout(MediaKind::Track, &s, &profile), None);
         s.now_playing.video = VideoLayout::Standard;
         s.now_playing.tv = VideoLayout::RisoPrint;
         s.now_playing.audiobook = AudiobookLayout::RisoPrint;
         s.now_playing.podcast = PodcastLayout::Standard;
         assert_eq!(
-            flat_layout(MediaKind::Movie, &s),
+            flat_layout(MediaKind::Movie, &s, &profile),
             Some(nowplaying::Layout::Standard)
         );
         assert_eq!(
-            flat_layout(MediaKind::TvEpisode, &s),
+            flat_layout(MediaKind::TvEpisode, &s, &profile),
             Some(nowplaying::Layout::RisoPrint)
         );
+        // A small panel has no Riso Print for these kinds, and no Rental
+        // tape: it shows Standard. Tube stays.
+        let small = PanelProfile::inky_impression_57();
+        assert_eq!(
+            flat_layout(MediaKind::TvEpisode, &s, &small),
+            Some(nowplaying::Layout::Standard)
+        );
+        let mut t = Settings::default();
+        assert_eq!(flat_layout(MediaKind::Movie, &t, &small), None);
+        assert_eq!(flat_layout(MediaKind::Audiobook, &t, &small), None);
+        assert_eq!(flat_layout(MediaKind::PodcastEpisode, &t, &small), None);
+        t.now_playing.video = VideoLayout::Rental;
+        t.now_playing.audiobook = AudiobookLayout::Shelf;
+        t.now_playing.podcast = PodcastLayout::OnAir;
+        for kind in [
+            MediaKind::Movie,
+            MediaKind::Audiobook,
+            MediaKind::PodcastEpisode,
+        ] {
+            assert_eq!(
+                flat_layout(kind, &t, &small),
+                Some(nowplaying::Layout::Standard)
+            );
+        }
         let pod = MediaItem {
             kind: MediaKind::PodcastEpisode,
             ..item("p", 1)
         };
         for i in [film.clone(), episode.clone(), book.clone(), pod.clone()] {
-            assert!(flat_layout(i.kind, &s).is_some());
+            assert!(flat_layout(i.kind, &s, &profile).is_some());
             let f = render(&playing(i, vec![], None), None, &s, &profile).unwrap();
             assert_eq!((f.width(), f.height()), (profile.width, profile.height));
         }

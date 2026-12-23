@@ -5,10 +5,11 @@ the artist. Audiobooks, podcasts, films and TV episodes have their own
 layouts. Select the layouts in **Settings**. Each layout has a landscape
 version and a portrait version.
 
-A small panel (7.3" and smaller) has four layouts for music. Refer to
-[Music on a small panel](#music-on-a-small-panel). It shows audiobooks,
-podcasts, films and TV episodes in **Standard**. The other sections of
-this page are for the 13.3" panel.
+A small panel (7.3" and smaller) has fewer layouts, and each one has an
+arrangement for the size of the panel. Refer to
+[Music on a small panel](#music-on-a-small-panel) and to
+[The other kinds on a small panel](#the-other-kinds-on-a-small-panel).
+The other sections of this page are for the 13.3" panel.
 
 ## Music
 
@@ -107,10 +108,36 @@ has an arrangement for the size of the panel. Select a layout in
   title loses letters. The album goes away first.
 - If the layout setting is Cassette and case, Mixtape or Tape deck, a
   small panel shows Standard.
-- Audiobooks, podcasts, films and TV episodes use Standard on a small
-  panel. Series mode and album mode work as on the 13.3" panel.
+- Series mode and album mode work as on the 13.3" panel.
 - The button action **Next now-playing layout** goes through the four
   layouts while music plays.
+
+### The other kinds on a small panel
+
+A small panel has these layouts for audiobooks, podcasts, films and TV
+episodes. Select them in **Settings → Audiobook and podcast layout** and
+in **Settings → Film and TV layout**.
+
+| Layout | For | What it shows on a small panel |
+|---|---|---|
+| **Tube** | Films and TV episodes | A portable television with the picture on its screen, on a red floor. The name of the show or the film is in tall capitals beside it. A TV episode shows SERIES and EPISODE in a yellow box, with the episode title below it. A film shows the year, the runtime and the rating. Two labels on the floor show NOW WATCHING or PAUSED, and the service. This is the default. |
+| **Listing** | Audiobooks and podcasts | A radio-guide listing. The cover is at the left. A slab of one ink from the cover shows the series and the part, or the show and the episode number. The title is in large capitals. READ BY and WRITTEN BY, or FROM and OUT, are under a rule. A black band at the foot shows AUDIOBOOK or PODCAST, and the service. This is the default for audiobooks. |
+| **Admit One** | Podcasts | An admission ticket on one ink from the cover. The stub shows the episode number. If the show has no numbers, the stub shows the date. The main part shows the show art, the show and the episode title. A line at the foot shows PODCAST and the service. This is the default for podcasts. |
+| **Standard** | All four kinds | The cover or the poster on a dark blur of the picture. The title, the author or the show, and the service are below it or beside it. |
+
+![Tube, Listing and Admit One on a 5.7" panel](../images/panel-small-media.jpg)
+
+- In portrait, the television, the cover or the stub is at the top, and
+  the title is below it.
+- The title is the most important item. For a long title, a layout
+  removes smaller items before the title loses letters. In Listing, the
+  second credit goes away first, then the first credit.
+- After you pause the player, the label or the foot line shows PAUSED.
+- A small panel does not have each layout of the 13.3" panel. Examples
+  are Rental tape, Off the shelf and On air. If a layout setting is one
+  of these, the panel shows Standard.
+- The button action **Next now-playing layout** goes through the layouts
+  of the kind of item that plays.
 
 ## Audiobooks and podcasts
 

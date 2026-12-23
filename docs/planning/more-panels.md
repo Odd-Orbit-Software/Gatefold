@@ -64,11 +64,18 @@ panels.
 3. **Layouts for small panels.** Standard is complete on the branch, for
    each kind (music, film, TV, audiobook and podcast), landscape and
    portrait. Tour Bill, Centre Label and Riso Print are complete on the
-   branch for music. Settings shows these four layouts for a small panel.
+   branch for music. Tube (films and TV), Listing (audiobooks and
+   podcasts) and Admit One (podcasts) are complete on the branch.
+   Settings shows only the layouts that a small panel has.
    `docs/design/render.md` gives the sizes and the arrangements. The
-   layouts that remain are Cassette, Mixtape and Tape deck, and the
-   layouts for spoken word and video. Add them later, one design round
-   for each.
+   layouts that remain are:
+   - Music: Cassette, Mixtape and Tape deck.
+   - Films and TV: Lobby one-sheet and Rental tape.
+   - Audiobooks: Off the shelf, Library book, Paperback and Open book.
+   - Podcasts: On air and Archive tape.
+   - Riso Print for films, TV, audiobooks and podcasts.
+
+   Add them later, one design round for each.
 4. **The other three controllers.** Complete on the branch, but not
    tested on a panel. AC073TC1A, E640 and E673, each with a transcript
    test. `docs/design/panel.md` gives the sequences and the busy waits.

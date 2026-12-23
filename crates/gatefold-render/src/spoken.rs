@@ -99,6 +99,15 @@ pub fn render(
         tone,
         portrait: matches!(orientation, Orientation::Portrait),
     };
+    if crate::is_small(profile) {
+        // A small panel has the Listing for each kind, and the Ticket for
+        // an episode.
+        match (layout, s.kind) {
+            (Layout::Ticket, Kind::Podcast) => crate::small_spoken::ticket(&mut d, s),
+            _ => crate::small_spoken::listing(&mut d, s),
+        }
+        return d.canvas.into_frame(orientation);
+    }
     match (layout, s.kind) {
         (Layout::Shelf, Kind::Audiobook) => shelf(&mut d, s),
         (Layout::Ticket, Kind::Podcast) => ticket(&mut d, s),
@@ -168,7 +177,7 @@ pub(crate) fn number(v: &Option<String>) -> Option<String> {
 }
 
 /// The publisher, when it is not the show name again.
-fn publisher(s: &Spoken) -> Option<String> {
+pub(crate) fn publisher(s: &Spoken) -> Option<String> {
     clean(&s.publisher).filter(|p| Some(p.to_lowercase()) != clean(&s.by).map(|b| b.to_lowercase()))
 }
 
@@ -181,7 +190,7 @@ pub(crate) fn cover_title(s: &Spoken) -> String {
     }
 }
 
-fn kind_word(s: &Spoken) -> String {
+pub(crate) fn kind_word(s: &Spoken) -> String {
     let k = match s.kind {
         Kind::Audiobook => "AUDIOBOOK",
         Kind::Podcast => "PODCAST",

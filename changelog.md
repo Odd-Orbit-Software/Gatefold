@@ -76,6 +76,33 @@ shows the other kinds in Standard.
   - The button action **Next now-playing layout** goes through the four
     layouts of a small panel. It has no effect there for an audiobook, a
     podcast, a film or a TV episode.
+- **Tube, Listing and Admit One for small panels.** Films, TV episodes,
+  audiobooks and podcasts have their default layouts on a small panel.
+  Before, a small panel showed Standard for these kinds. Each layout
+  keeps the idea of its 13.3" layout in a new arrangement for the size.
+  - Tube (films and TV): a portable television on a red floor, with the
+    picture on its screen. The name is in tall capitals beside it. A TV
+    episode shows SERIES and EPISODE in a yellow box and the episode
+    title. A film shows the year, the runtime and the rating. Two labels
+    on the floor show the state and the service.
+  - Listing (audiobooks and podcasts): the cover is at the left. A slab
+    of one ink from the cover shows the series and the part, or the show
+    and the episode number. The title is large. The credits are under a
+    rule. A black band at the foot shows the kind of item and the
+    service.
+  - Admit One (podcasts): an admission ticket on one ink from the cover.
+    The stub shows the episode number, or the date. The main part shows
+    the show art, the show and the episode title.
+  - The title is the most important item. A credit or a row goes away
+    before the title loses letters. The service name keeps its letters.
+  - The other layouts of these kinds (for example Rental tape, Off the
+    shelf and On air) show Standard on a small panel.
+  - Settings shows the groups "Audiobook and podcast layout" and "Film
+    and TV layout" on a small panel, with the layouts that the panel
+    has. The button action "Next now-playing layout" goes through these
+    layouts.
+  - API: `panel` in `/api/v1/state` has `video_layouts`,
+    `audiobook_layouts` and `podcast_layouts`.
 - **The address screen on a small panel.** It has smaller text and a
   shorter help text. The address is always on one line with no "…". The
   code uses the room that the text does not use.
@@ -238,6 +265,62 @@ the desktop:
   then smaller. For an artist of 33 letters, the title has 118 px, not
   152 px. A title that ends with "…" gets the rules of a title that lost
   letters.
+
+Checks of Tube, Listing and Admit One for small panels (2026-12-23),
+all on the desktop:
+
+- The tests draw the three layouts for the five small panels, in the two
+  orientations, with and without a picture, playing and paused.
+- The tests make sure of these points for each small panel:
+  - The television, its aerial and the labels of Tube have their room in
+    landscape.
+  - A usual name in Tube keeps all its letters. A very long name keeps
+    them with more lines.
+  - A long episode title in Tube gets two lines before it gets the
+    smallest size.
+  - A usual title and a long title in the Listing keep all their
+    letters. The title and the credits are not higher than their column.
+  - A title with one credit uses the room of its column.
+  - The slab of the Listing keeps the number of the part.
+  - The foot band keeps all the letters of AUDIOBOOKSHELF, and PAUSED.
+  - The show in Admit One is smaller than the episode title.
+  - A title on a set number of lines fits in its width and its height.
+  - The stub of Admit One shows the number, the date, or ADMIT ONE.
+- The tests of the settings make sure that a small panel shows Standard
+  for a layout that it does not have. They also make sure that the
+  button action goes through the layouts of the panel.
+- We looked at pictures of the three layouts for four small panels
+  (600 × 448, 640 × 400, 600 × 400 and 800 × 480), in the two
+  orientations. The five scenes were: usual texts, long texts, a paused
+  player, few fields, and no picture. We also looked at Tube with a 16:9
+  still.
+- The service ran in the simulator as a 5.7" panel. `/api/v1/state` gave
+  `video_layouts`, `audiobook_layouts` and `podcast_layouts`.
+  Screenshots of the Settings page at 1280 and 390 pixels show the two
+  groups with the layouts of the panel.
+- The first impeccable finish review gave three fixes. A long episode
+  title in Tube was small before it got a second line. The show in Admit
+  One was as large as the episode title. The Listing on the 7.3" panel
+  had a hole with one credit. All three fixes are in this version.
+- The second review found two of the fixes complete and gave two more
+  fixes. Admit One had a hole beside the show art on the 4" and 7.3"
+  panels. A short title in the Listing had room for one more line. The
+  two fixes are in this version, each with a test.
+- The third review passed the two fixes and found no new fault. The
+  Tube pictures had the same pixels as in the second review. Its notes
+  that stay open are in the surface brief.
+- After the third review, one rule of the Listing changed, from a note
+  of that review. A title that gets more than four lines must keep 95 %
+  of its size. One picture changed: the long podcast title on the 7.3"
+  panel in landscape. No review saw that picture.
+- `sh scripts/check.sh` completes with no error. The cross-build for
+  the Pi completes.
+
+Checks on the Pi with the 5.7" panel (2026-12-23):
+
+- The service started with this build and found the panel. The web UI
+  gave an answer.
+- We did not look at these layouts on the panel.
 
 Checks on the Pi with the 5.7" panel (2026-12-22):
 

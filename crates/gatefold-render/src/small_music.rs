@@ -47,7 +47,7 @@ fn headline(text: &str, width: f32, height: f32, lines: usize, min_px: f32) -> F
 
 /// True if the last line of the text has "…": a part of the text is not
 /// there.
-fn cut(f: &Fitted) -> bool {
+pub(crate) fn cut(f: &Fitted) -> bool {
     f.lines.last().is_some_and(|l| l.ends_with('…'))
 }
 
@@ -406,7 +406,7 @@ fn record(d: &mut Draw, cx: f32, cy: f32, r: f32, label: Colour, hole: Colour) {
 }
 
 /// The width of a label with the smallest letter space.
-fn tag_width(text: &str, px: f32) -> i32 {
+pub(crate) fn tag_width(text: &str, px: f32) -> i32 {
     let style = Style::new(Font::Bold, px);
     let pad = (px * 0.6).round() as i32;
     text::width(style, text).ceil() as i32 + 2 * pad
@@ -416,7 +416,7 @@ fn tag_width(text: &str, px: f32) -> i32 {
 /// label is at the left or at the right of the width `w` from `x`. Returns
 /// its box.
 #[allow(clippy::too_many_arguments)]
-fn tag(
+pub(crate) fn tag(
     d: &mut Draw,
     text: &str,
     px: f32,
