@@ -122,6 +122,16 @@ shows the other kinds in Standard.
   not prepare the photos in the crate again for this fix. To prepare a
   photo again, select a method on its page. The page of a photo tells you
   when Auto selected Gatefold for this reason.
+- **Fix: the tape hid NEXT in Cassette and case.** On the 13.3" panel
+  in landscape, the text column had no limit for its height. A title of
+  two lines with an artist of two lines moved NEXT down, and the tape hid
+  the lower part of it. The owner saw this for "Frost Is All Over". The
+  column now has a limit. A long artist goes on one line, not more than
+  15 % smaller, if the title is then larger. If the block is still too
+  high, the title becomes smaller. If the title then loses letters, the
+  artist gets one line at a smaller size, and then NEXT goes away. These
+  two steps apply only if they show the full title. A track that fitted
+  shows as before.
 
 Checks on the desktop (simulator, no panel):
 
@@ -191,6 +201,43 @@ Checks of the pink cover fix (2026-12-22):
 - On the Pi with the 13.3" panel: we read the log only. That Pi has
   version 1.5.0, and its log has no warning about the cover. This
   version did not run there.
+
+Checks of the Cassette and case fix (2026-12-22 and 2026-12-23), all on
+the desktop:
+
+- A test fits the text column for six titles and three artists, with
+  and without a next track. Two columns are those of the 13.3" panel:
+  812 × 402 in landscape and 556 × 728 in portrait. A third column of
+  700 × 340 is smaller than those of the panel. The block is never
+  higher than its column. A second test makes sure that a usual track keeps its title
+  size, its artist line and NEXT.
+- We made a title of three lines with an artist of two lines. With the
+  rule before the fix, its block was 31 px higher than the column in
+  landscape. NEXT was then near the tape. We looked at the picture before
+  and after the fix.
+- A usual track gives the same pixels as before the fix, in the two
+  orientations. The long track gives the same pixels in portrait.
+- A third test makes sure that a title that is too long for the column
+  keeps the artist of two lines and NEXT.
+- The first impeccable finish review found no fault in the picture and
+  gave one fix for the steps. The fix is in this version.
+- The owner sent a photo of the 13.3" panel (2026-12-23): "Frost Is All
+  Over" by "The Mary Wallopers, Radie Peat", next "Crowns Of England".
+  The tape hid the lower part of NEXT. The render with the code of 1.5.0
+  shows the same picture: the block is 448 px high in a column of 402 px.
+  With the fix, the block is 374 px high. The title keeps its size
+  (152 px), the artist is on one line (60 px, not 66 px), and NEXT is
+  above the tape. A fourth test makes sure of this for that track.
+- The portrait picture of that track has the same pixels as before the
+  fix.
+- A fifth test makes sure that a track that fitted keeps its artist of
+  two lines.
+- The second impeccable finish review (2026-12-23) passed the fix. It
+  gave no fix that is necessary. It gave two notes that stay open. An
+  artist that is too long for one line keeps two lines, and the title is
+  then smaller. For an artist of 33 letters, the title has 118 px, not
+  152 px. A title that ends with "…" gets the rules of a title that lost
+  letters.
 
 Checks on the Pi with the 5.7" panel (2026-12-22):
 

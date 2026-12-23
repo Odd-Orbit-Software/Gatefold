@@ -22,7 +22,7 @@ use crate::canvas::{Canvas, Rect};
 use crate::ink::text_on;
 use crate::nowplaying::{Align, Draw, Scene, Track, cover_ink};
 use crate::shapes::{self, moulding};
-use crate::text::{self, Font, Style, caps, fit_box, fit_line, shape};
+use crate::text::{self, Fitted, Font, Style, block_height, caps, fit_box, fit_line, shape};
 use crate::{Fit, fit as fit_image, tone};
 use image::RgbImage;
 
@@ -377,42 +377,113 @@ fn stamp(d: &mut Draw, text: &str, x: i32, y: i32, a: Align, fill: Colour, groun
     r
 }
 
-/// The title, the artist and the next track, from `top`, in a column.
-/// Returns the bottom of the text.
-fn title_block(d: &mut Draw, scene: &Scene, col: Rect, max_px: f32, fg: Colour) -> f32 {
-    let tf = fit_box(
-        display(max_px),
-        &caps(&scene.now.title),
-        col.w as f32,
-        col.h as f32 * 0.62,
-        3,
-        0.9,
-        56.0,
-    );
-    let mut base = d.lines(&tf, col.x, col.w as i32, col.y as f32, 0.9, Align::Left, fg);
-    if let Some(artist) = clean(&scene.now.artist) {
-        let af = fit_box(
-            Style::new(Font::Bold, (max_px * 0.42).clamp(34.0, 66.0)),
-            &artist,
-            col.w as f32,
-            150.0,
-            2,
-            1.05,
-            34.0,
-        );
-        base = d.lines(&af, col.x, col.w as i32, base + 34.0, 1.05, Align::Left, fg);
+/// The title, the artist and the next track in a column, from its top.
+struct TitleBlock {
+    title: Fitted,
+    artist: Option<Fitted>,
+    next: Option<(Style, String)>,
+}
+
+impl TitleBlock {
+    /// From the title to the artist, and from there to the next track.
+    const GAPS: (f32, f32) = (34.0, 30.0);
+
+    /// A long artist on one line is not smaller than this part of its size.
+    const ARTIST_ONE_LINE: f32 = 0.85;
+
+    /// The block for a column of `w` × `h`. The block is never higher than
+    /// the column: the tape is below it. The title has 62 % of the height.
+    /// It has less when the artist and the next track need more than the
+    /// remaining height. An artist of two lines goes on one line, a small
+    /// quantity smaller, if that gives a larger title. If the title then
+    /// loses letters, the artist gets one line at any size, and then the
+    /// next track goes away. A step applies only if it shows the full
+    /// title. If no step does, the block of the first step stays: a title
+    /// that is too long for the column does not remove the artist or the
+    /// next track.
+    fn fit(scene: &Scene, w: f32, h: f32, max_px: f32) -> Self {
+        let title = caps(&scene.now.title);
+        let artist = clean(&scene.now.artist);
+        let artist_style = Style::new(Font::Bold, (max_px * 0.42).clamp(34.0, 66.0));
+        let artist_in = |lines: usize, min_px: f32| {
+            artist
+                .as_ref()
+                .map(|a| fit_box(artist_style, a, w, 150.0, lines, 1.05, min_px))
+        };
+        let next = scene.next.as_ref().map(|n| {
+            let line = format!("NEXT · {}", n.title);
+            fit_line(Style::new(Font::Bold, 38.0), &line, w, 30.0)
+        });
+        let cut = |f: &Fitted| f.lines.last().is_some_and(|l| l.ends_with('…'));
+        let block = |artist: Option<Fitted>, with_next: bool| {
+            let mut b = Self {
+                title: Fitted {
+                    style: display(max_px),
+                    lines: Vec::new(),
+                },
+                artist,
+                next: next.clone().filter(|_| with_next),
+            };
+            let room = (h * 0.62).min(h - b.under());
+            b.title = fit_box(display(max_px), &title, w, room, 3, 0.9, 56.0);
+            b
+        };
+
+        let first = block(artist_in(2, 34.0), true);
+        // The same artist on one line, if it stays near its size.
+        let near = artist_in(1, artist_style.px * Self::ARTIST_ONE_LINE)
+            .filter(|a| !cut(a) && first.artist.as_ref().is_some_and(|f| f.lines.len() > 1))
+            .map(|a| block(Some(a), true))
+            .filter(|b| {
+                !cut(&b.title) && (cut(&first.title) || b.title.style.px > first.title.style.px)
+            });
+        if let Some(b) = near {
+            return b;
+        }
+        if !cut(&first.title) {
+            return first;
+        }
+        for with_next in [true, false] {
+            let b = block(artist_in(1, 34.0), with_next);
+            if !cut(&b.title) {
+                return b;
+            }
+        }
+        first
     }
-    if let Some(next) = &scene.next {
-        let (s, t) = fit_line(
-            Style::new(Font::Bold, 38.0),
-            &format!("NEXT · {}", next.title),
-            col.w as f32,
-            30.0,
-        );
-        base += 30.0 + s.cap_height();
-        d.line(s, &t, col.x, col.w as i32, base, Align::Left, fg);
+
+    /// The height of the artist and the next track, with their gaps.
+    fn under(&self) -> f32 {
+        let artist = self
+            .artist
+            .as_ref()
+            .map_or(0.0, |a| Self::GAPS.0 + block_height(a, 1.05));
+        let next = self
+            .next
+            .as_ref()
+            .map_or(0.0, |(s, _)| Self::GAPS.1 + s.cap_height());
+        artist + next
     }
-    base
+
+    /// From the top of the title to the last baseline.
+    #[cfg(test)]
+    fn height(&self) -> f32 {
+        block_height(&self.title, 0.9) + self.under()
+    }
+
+    /// Draw the block in `col`. Returns the last baseline.
+    fn draw(&self, d: &mut Draw, col: Rect, fg: Colour) -> f32 {
+        let (x, w) = (col.x, col.w as i32);
+        let mut base = d.lines(&self.title, x, w, col.y as f32, 0.9, Align::Left, fg);
+        if let Some(a) = &self.artist {
+            base = d.lines(a, x, w, base + Self::GAPS.0, 1.05, Align::Left, fg);
+        }
+        if let Some((s, t)) = &self.next {
+            base += Self::GAPS.1 + s.cap_height();
+            d.line(*s, t, x, w, base, Align::Left, fg);
+        }
+        base
+    }
 }
 
 // ----------------------------------------------------------- Cassette and case
@@ -921,7 +992,7 @@ pub(crate) fn cassette_case(d: &mut Draw, scene: &Scene) {
         (col.bottom() - st.bottom() - 34) as u32,
     );
     let max_px = if d.portrait { 120.0 } else { 160.0 };
-    title_block(d, scene, text, max_px, fg);
+    TitleBlock::fit(scene, text.w as f32, text.h as f32, max_px).draw(d, text, fg);
 
     // The tape, out of its case.
     let tape_y = h - m - (tape_w as f32 * TAPE_SHAPE) as i32;
@@ -1534,4 +1605,162 @@ pub(crate) fn tape_deck(d: &mut Draw, scene: &Scene) {
 
     deck(d, scene, deck_r, ground);
     outline_stamp(d, &caps(&scene.service), stamp_c, fg, 420.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::nowplaying::Media;
+
+    fn scene(title: &str, artist: &str, next: Option<&str>) -> Scene {
+        let track = |t: &str, a: Option<&str>| Track {
+            title: t.into(),
+            artist: a.map(str::to_string),
+            album: None,
+        };
+        Scene {
+            now: track(title, Some(artist)),
+            next: next.map(|n| track(n, None)),
+            then: None,
+            art: None,
+            service: "Navidrome".into(),
+            paused: true,
+            media: Media::Music,
+        }
+    }
+
+    const TITLES: [&str; 6] = [
+        "Low",
+        "One Two Three Four Five Six Seven Eight Nine",
+        "Harbour Lights",
+        "Love Will Tear Us Apart Again",
+        "One Two Three Four Five Six",
+        "The Night We Drove All the Way to the Coast and Back Again and Then Did It Again",
+    ];
+    const ARTISTS: [&str; 3] = [
+        "Lankum",
+        "The Mary Wallopers, Lankum, Radie Peat, John Francis Flynn",
+        "Orla and the Late Ferries with the Quiet Weather Orchestra and Marlow Fen and Friends",
+    ];
+
+    #[test]
+    fn the_title_block_of_cassette_stays_above_the_tape() {
+        // The columns of the 13.3" panel: 812 × 402 in landscape and
+        // 556 × 728 in portrait. In landscape, the block was higher than
+        // the column by 46 px at most: a title of two lines at the full
+        // size with an artist of two lines.
+        for (w, h, max_px) in [
+            (812.0, 402.0, 160.0),
+            (556.0, 728.0, 120.0),
+            (700.0, 340.0, 160.0),
+        ] {
+            for title in TITLES {
+                for artist in ARTISTS {
+                    for next in [None, Some("Building Up and Tearing England Down")] {
+                        let b = TitleBlock::fit(&scene(title, artist, next), w, h, max_px);
+                        assert!(
+                            b.height() <= h,
+                            "{w} × {h}: {title} / {artist}: {} px",
+                            b.height()
+                        );
+                        for line in &b.title.lines {
+                            assert!(text::width(b.title.style, line) <= w);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_track_of_the_owner_shows_its_next_track_above_the_tape() {
+        // The owner saw this track on the 13.3" panel in landscape: the
+        // tape hid the lower half of NEXT. The title has two lines at the
+        // full size, and the artist has two lines.
+        let (w, h, max_px) = (812.0, 402.0, 160.0);
+        let s = scene(
+            "Frost Is All Over",
+            "The Mary Wallopers, Radie Peat",
+            Some("Crowns Of England"),
+        );
+        // The rule before the fix: an artist of two lines at the full
+        // size, and no limit for the height. The block is then higher
+        // than the column.
+        let mut before = TitleBlock::fit(&s, w, h, max_px);
+        before.artist = Some(fit_box(
+            Style::new(Font::Bold, 66.0),
+            "The Mary Wallopers, Radie Peat",
+            w,
+            150.0,
+            2,
+            1.05,
+            34.0,
+        ));
+        assert_eq!(before.artist.as_ref().map(|a| a.lines.len()), Some(2));
+        assert!(before.height() > h + 40.0, "{} px", before.height());
+
+        // Now the artist is on one line, not much smaller, and the title
+        // keeps its size.
+        let b = TitleBlock::fit(&s, w, h, max_px);
+        assert!(b.height() <= h, "{} px", b.height());
+        assert_eq!(b.title.lines, ["FROST IS ALL", "OVER"]);
+        assert_eq!(b.title.style.px, before.title.style.px);
+        let artist = b.artist.as_ref().expect("an artist");
+        assert_eq!(artist.lines, ["The Mary Wallopers, Radie Peat"]);
+        assert!(artist.style.px >= 66.0 * TitleBlock::ARTIST_ONE_LINE);
+        assert_eq!(
+            b.next.as_ref().map(|n| n.1.as_str()),
+            Some("NEXT · Crowns Of England")
+        );
+    }
+
+    #[test]
+    fn a_track_that_fitted_keeps_its_artist_of_two_lines() {
+        // The block of this track is not higher than the column. One
+        // line for the artist does not make the title larger, thus the
+        // artist keeps its two lines at the full size.
+        let s = scene("Low", "The Mary Wallopers, Radie Peat", Some("Low Tide"));
+        let b = TitleBlock::fit(&s, 812.0, 402.0, 160.0);
+        let artist = b.artist.as_ref().expect("an artist");
+        assert_eq!(artist.lines.len(), 2);
+        assert_eq!(artist.style.px, 66.0);
+        assert!(b.height() <= 402.0);
+    }
+
+    #[test]
+    fn a_title_that_is_too_long_keeps_the_artist_and_the_next_track() {
+        // No step can show this title. The smaller steps would only
+        // remove the second artist line and the next track.
+        let title = "The Night We Drove All the Way to the Coast and Back Again \
+            and Then Did It All Over Again the Next Night and the Night \
+            After That Until the Summer Was Over and the Ferries Stopped";
+        for (w, h, max_px) in [(812.0, 402.0, 160.0), (556.0, 728.0, 120.0)] {
+            let s = scene(title, ARTISTS[1], Some("Low Tide"));
+            let b = TitleBlock::fit(&s, w, h, max_px);
+            assert!(b.title.lines.last().unwrap().ends_with('…'));
+            assert_eq!(b.artist.as_ref().map(|a| a.lines.len()), Some(2));
+            assert!(b.next.is_some());
+            assert!(b.height() <= h);
+        }
+    }
+
+    #[test]
+    fn a_usual_track_keeps_the_large_title_and_the_next_track() {
+        let s = scene("Harbour Lights", "The Quiet Weather", Some("Low Tide"));
+        let b = TitleBlock::fit(&s, 812.0, 402.0, 160.0);
+        // The title has the size of the rule with no limit: 62 % of the
+        // height.
+        let free = fit_box(
+            display(160.0),
+            "HARBOUR LIGHTS",
+            812.0,
+            402.0 * 0.62,
+            3,
+            0.9,
+            56.0,
+        );
+        assert_eq!(b.title.style.px, free.style.px);
+        assert!(b.next.is_some());
+        assert_eq!(b.artist.as_ref().map(|a| a.lines.len()), Some(1));
+    }
 }

@@ -8,6 +8,7 @@
 //! - `--size=WxH@INCHES`: a panel of this size with the Spectra 6 inks, for
 //!   a size that has no profile yet. Example: `--size=800x480@7.3`.
 //! - `--media=spoken` or `--media=video`: the kind of item.
+//! - `--next=TITLE` and `--next-artist=NAME`: the next track.
 //! - `--dither=gatefold`: the Gatefold dither method for the cover. The
 //!   default is the Pimoroni method.
 //!
@@ -73,8 +74,8 @@ fn main() {
             album: Some(opt("album").unwrap_or_else(|| "Songs for an Empty Pier".into())),
         },
         next: (!flags.iter().any(|f| *f == "--no-next")).then(|| Track {
-            title: "Low Tide".into(),
-            artist: Some("The Quiet Weather".into()),
+            title: opt("next").unwrap_or_else(|| "Low Tide".into()),
+            artist: Some(opt("next-artist").unwrap_or_else(|| "The Quiet Weather".into())),
             album: None,
         }),
         then: (!flags.iter().any(|f| *f == "--no-next")).then(|| Track {

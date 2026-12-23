@@ -61,6 +61,37 @@ and gave one more: text on coloured dots on the 4" and 7.3" panels. That
 fix and its two minor notes are in the build, with a test. Review renders: `.impeccable/review/panel/small`
 and `.impeccable/review/small-panel-web`.
 
+### Cassette and case: the text column has a limit (2026-12-22)
+
+The owner saw text behind the tape on the 13.3" panel ("text overrunning
+on the next up text, its behind the cassette"). The column of the title,
+the artist and NEXT is above the tape (812 × 402 in landscape). It had no
+limit for its height. The photo of the owner (2026-12-23) shows the
+fault: "Frost Is All Over" by "The Mary Wallopers, Radie Peat", next
+"Crowns Of England". The title has two lines at the full size, and the
+artist has two lines. The block went 46 px below the column, and the tape
+hid the lower part of NEXT. The render with the code of 1.5.0 shows the same picture.
+
+Rule: the block is never higher than its column. The title has 62 % of
+the height, and less when the artist and NEXT need more than the
+remainder. The title is the hero, thus the artist gives way first. An
+artist of two lines goes on one line, not more than 15 % smaller, if the
+title is then larger. If the title then loses letters, the artist gets
+one line at a smaller size (34 px at minimum), and then NEXT goes away. A
+step applies only if it shows the full title. If no step does, the block
+of the first step stays. A track that fitted before shows the same
+pixels. For the track of the owner, the title keeps 152 px and the artist
+has one line of 60 px. Evidence:
+`.impeccable/review/panel/cassette-column/` (`frost-l-before-after.png`
+is the track of the owner). First finish review: one fix for the steps,
+applied. Second finish review (2026-12-23): ship, no necessary fix.
+
+Open, from the second review: the one-line rule applies to an artist of
+about 29 to 32 letters. A longer artist keeps two lines at 66 px, and the
+title goes from 152 px to 118 px. A lower limit than 85 %, or a smaller
+artist of two lines, can make that step smaller. A title that ends with
+"…" gets the rules of a title that lost letters.
+
 ### More music layouts for small panels (2026-12-22)
 
 Decision of the owner: "lets work on some of the other layouts, they do
