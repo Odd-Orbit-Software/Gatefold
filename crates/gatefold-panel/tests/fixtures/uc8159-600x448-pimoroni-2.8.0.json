@@ -1,0 +1,521 @@
+{
+ "source": "pimoroni/inky inky_uc8159.py",
+ "inky_version": "2.8.0",
+ "model": "uc8159-600x448",
+ "frame_pattern": "codes[(x//7 + y//13 + x*y//977) % 7], codes = [0, 1, 2, 3, 4, 5, 6]",
+ "frame_sha256": "ed3e25ed9f0aab4c8b56188406302a62eb7f653a4896f8320b2e109656552836",
+ "speeds": {
+  "NORMAL": [
+   {
+    "op": "gpio",
+    "pin": "reset",
+    "level": 0
+   },
+   {
+    "op": "sleep",
+    "ms": 100
+   },
+   {
+    "op": "gpio",
+    "pin": "reset",
+    "level": 1
+   },
+   {
+    "op": "sleep",
+    "ms": 100
+   },
+   {
+    "op": "busy_wait",
+    "ms": 1000
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "61"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "data": "025801c0"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "00"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "data": "ef08"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "01"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "data": "37002323"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "30"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "data": "3c"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "41"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "data": "00"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "50"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "data": "37"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "60"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "data": "22"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "65"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "data": "00"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "e3"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "data": "aa"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "03"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "data": "00"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "10"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 1
+   },
+   {
+    "op": "spi",
+    "len": 134400,
+    "sha256": "38012a5f4341cbc7ce0c4250a88515c9bdef518a08b84daea0dcbf67bdfda40a"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "04"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "busy_wait",
+    "ms": 200
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "12"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "busy_wait",
+    "ms": 32000
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 0
+   },
+   {
+    "op": "gpio",
+    "pin": "dc",
+    "level": 0
+   },
+   {
+    "op": "spi",
+    "data": "02"
+   },
+   {
+    "op": "gpio",
+    "pin": "cs0",
+    "level": 1
+   },
+   {
+    "op": "busy_wait",
+    "ms": 200
+   }
+  ]
+ }
+}

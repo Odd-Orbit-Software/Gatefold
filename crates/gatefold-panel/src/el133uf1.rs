@@ -240,7 +240,8 @@ impl<H: Hal + Send> Panel for El133uf1<H> {
                 want_h: HEIGHT,
             });
         }
-        if let Some(code) = frame.first_invalid_code() {
+        // The Gatefold codes of the Spectra 6 inks are the native codes.
+        if let Some(code) = frame.first_code_outside(&Colour::SPECTRA6) {
             return Err(PanelError::BadColour(code));
         }
         let [a, b] = pack(frame);

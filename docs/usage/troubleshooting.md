@@ -89,6 +89,14 @@ Gatefold cannot read the file. Delete it, then upload a JPEG, PNG, WebP or
 HEIC file. If a HEIC photo fails, run the install script again. The script
 installs `heif-dec`, and this needs a network connection.
 
+## A cover or a photo has a white area
+
+The **Pimoroni** colour method shows a light pink, a magenta or a cyan area
+as white on a panel with six inks. Open **Settings** and set the **Colour
+method** to **Auto** or to **Gatefold**. For one photo, set the method on
+the page of the photo. The panel has no magenta ink, so a pink area then
+shows darker and more purple.
+
 ## A server works on my laptop but not on the frame
 
 Your router can block DNS answers that point to local addresses. Read

@@ -4,7 +4,7 @@
 import { api, sentence, type DitherMode, type Orientation, type Photo } from './api';
 import { data, removePhoto, updatePhoto } from './data';
 import { h, replace, svg } from './dom';
-import { DITHER, agoText, catNo } from './format';
+import { DITHER, agoText, catNo, inkCount } from './format';
 import { icons } from './icons';
 import { thumbUrl } from './photos';
 import { busy, button, mark, segmented, toast, type Screen } from './ui';
@@ -12,7 +12,9 @@ import { busy, button, mark, segmented, toast, type Screen } from './ui';
 /** The part of the source that the frame shows, as fractions of the source.
  * The same as `Fit::Cover` in crates/gatefold-render/src/fit.rs. */
 export function cropWindow(iw: number, ih: number, o: Orientation, focus: [number, number]) {
-  const [tw, th] = o === 'landscape' ? [4, 3] : [3, 4];
+  const pw = data.state?.panel.width ?? 4;
+  const ph = data.state?.panel.height ?? 3;
+  const [tw, th] = o === 'landscape' ? [pw, ph] : [ph, pw];
   const scale = Math.max(tw / iw, th / ih);
   const cw = Math.min(iw, tw / scale);
   const ch = Math.min(ih, th / scale);
@@ -105,6 +107,9 @@ function methodReason(p: Photo, used: string, setting: DitherMode): string {
   if (p.dither) return `This photo uses ${used}, because you chose it for this photo.`;
   if (setting !== 'auto' || p.colourfulness === null) return `This photo uses ${used}, from the setting.`;
   const c = Math.round(p.colourfulness);
+  if (p.dither_used === 'gatefold' && c >= AUTO_LIMIT) {
+    return `Auto chose ${used}: Pimoroni shows some colours of this photo as white.`;
+  }
   return p.dither_used === 'gatefold'
     ? `Auto chose ${used}: this photo is muted (colourfulness ${c}, below ${AUTO_LIMIT}).`
     : `Auto chose ${used}: this photo is colourful (colourfulness ${c}, ${AUTO_LIMIT} or more).`;
@@ -153,7 +158,7 @@ export function photoScreen(id: string): Screen {
     const frames = h(
       'section',
       { class: 'panel-section', 'aria-labelledby': 'frames-h' },
-      h('header', null, h('h2', { id: 'frames-h' }, 'On the frame'), h('p', null, 'The photo in the six panel colours, for each orientation.')),
+      h('header', null, h('h2', { id: 'frames-h' }, 'On the frame'), h('p', null, `The photo in the ${inkCount()} panel colours, for each orientation.`)),
       h('div', { class: 'previews' }, fig('landscape'), fig('portrait')),
     );
 

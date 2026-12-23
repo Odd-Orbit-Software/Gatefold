@@ -234,21 +234,26 @@ fn track(item: &MediaItem) -> Track {
 /// Standard or Riso Print for a film, a TV episode, an audiobook or a
 /// podcast, if the owner selected one of them. These are the music
 /// layouts, with the words of the other kind.
-fn flat_layout(kind: MediaKind, settings: &Settings) -> Option<nowplaying::Layout> {
+fn flat_layout(
+    kind: MediaKind,
+    settings: &Settings,
+    profile: &PanelProfile,
+) -> Option<nowplaying::Layout> {
     use nowplaying::Layout::{RisoPrint, Standard};
     let np = &settings.now_playing;
+    // A panel shows Standard for a layout that it does not have.
     match kind {
-        MediaKind::Movie | MediaKind::TvEpisode => match np.video_for(kind) {
+        MediaKind::Movie | MediaKind::TvEpisode => match np.video_for(kind).on(profile) {
             VideoLayout::Standard => Some(Standard),
             VideoLayout::RisoPrint => Some(RisoPrint),
             _ => None,
         },
-        MediaKind::Audiobook => match np.audiobook {
+        MediaKind::Audiobook => match np.audiobook.on(profile) {
             AudiobookLayout::Standard => Some(Standard),
             AudiobookLayout::RisoPrint => Some(RisoPrint),
             _ => None,
         },
-        MediaKind::PodcastEpisode => match np.podcast {
+        MediaKind::PodcastEpisode => match np.podcast.on(profile) {
             PodcastLayout::Standard => Some(Standard),
             PodcastLayout::RisoPrint => Some(RisoPrint),
             _ => None,
@@ -328,15 +333,7 @@ fn flat_track(i: &MediaItem, series: bool) -> Track {
 }
 
 pub fn layout(l: Layout) -> nowplaying::Layout {
-    match l {
-        Layout::TourBill => nowplaying::Layout::TourBill,
-        Layout::CentreLabel => nowplaying::Layout::CentreLabel,
-        Layout::RisoPrint => nowplaying::Layout::RisoPrint,
-        Layout::Standard => nowplaying::Layout::Standard,
-        Layout::Cassette => nowplaying::Layout::Cassette,
-        Layout::Mixtape => nowplaying::Layout::Mixtape,
-        Layout::TapeDeck => nowplaying::Layout::TapeDeck,
-    }
+    l.render()
 }
 
 /// Draw the scene. This is slow (about 1 s on a Pi Zero 2 W): call it from a
@@ -359,9 +356,10 @@ pub fn render(
     });
     let tone = match &art {
         Some(img) => {
-            let method = settings
-                .dither
-                .resolve(gatefold_render::tone::colourfulness(img));
+            let method = settings.dither.resolve(
+                gatefold_render::tone::colourfulness(img),
+                gatefold_render::dither::pimoroni_colour_loss(img, &profile.palette),
+            );
             ArtTone {
                 method: method.render(),
                 lift: method.shadow_lift(),
@@ -376,7 +374,7 @@ pub fn render(
         _ => None,
     };
     let shown = current_view(np, settings);
-    if let Some(flat) = flat_layout(np.item.kind, settings) {
+    if let Some(flat) = flat_layout(np.item.kind, settings, profile) {
         let scene = Scene {
             now: flat_track(&np.item, shown == View::Series),
             next: None,
@@ -422,7 +420,7 @@ pub fn render(
             service: np.provider_name.to_string(),
             paused: np.paused,
         };
-        let layout = match settings.now_playing.video_for(np.item.kind) {
+        let layout = match settings.now_playing.video_for(np.item.kind).on(profile) {
             VideoLayout::Tube => video::Layout::Tube,
             VideoLayout::OneSheet => video::Layout::OneSheet,
             VideoLayout::Rental => video::Layout::Rental,
@@ -462,7 +460,7 @@ pub fn render(
             )),
         };
         let layout = match kind {
-            spoken::Kind::Audiobook => match settings.now_playing.audiobook {
+            spoken::Kind::Audiobook => match settings.now_playing.audiobook.on(profile) {
                 AudiobookLayout::Listing => spoken::Layout::Listing,
                 AudiobookLayout::Shelf => spoken::Layout::Shelf,
                 AudiobookLayout::Library => spoken::Layout::Library,
@@ -470,7 +468,7 @@ pub fn render(
                 AudiobookLayout::OpenBook => spoken::Layout::OpenBook,
                 AudiobookLayout::Standard | AudiobookLayout::RisoPrint => spoken::Layout::Listing,
             },
-            spoken::Kind::Podcast => match settings.now_playing.podcast {
+            spoken::Kind::Podcast => match settings.now_playing.podcast.on(profile) {
                 PodcastLayout::Ticket => spoken::Layout::Ticket,
                 PodcastLayout::Listing => spoken::Layout::Listing,
                 PodcastLayout::OnAir => spoken::Layout::OnAir,
@@ -726,6 +724,37 @@ mod tests {
     }
 
     #[test]
+    fn a_pink_cover_shows_on_the_spectra_panel() {
+        use crate::store::DitherMode;
+        use gatefold_panel::Colour;
+        // Pink art on a pink ground: the Pimoroni method makes it white.
+        let cover = image::RgbImage::from_fn(300, 300, |x, y| {
+            if (100..200).contains(&x) && (100..200).contains(&y) {
+                image::Rgb([200, 80, 190])
+            } else {
+                image::Rgb([223, 142, 218])
+            }
+        });
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgb8(cover)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let profile = PanelProfile::inky_impression_13();
+        let red = |dither: DitherMode| {
+            let s = Settings {
+                dither,
+                ..Settings::default()
+            };
+            let np = playing(item("t", 200_000), vec![], None);
+            let f = render(&np, Some(&png), &s, &profile).unwrap();
+            let n = f.pixels().iter().filter(|&&c| c == Colour::Red.code());
+            n.count() as f32 / f.pixels().len() as f32
+        };
+        assert!(red(DitherMode::Auto) > 0.05);
+        assert!(red(DitherMode::Pimoroni) < 0.02);
+    }
+
+    #[test]
     fn standard_and_riso_print_show_each_kind() {
         use gatefold_providers::Credits;
         let film = MediaItem {
@@ -780,28 +809,158 @@ mod tests {
         // The two layouts draw for each kind. No other layout is flat.
         let profile = PanelProfile::inky_impression_13();
         let mut s = Settings::default();
-        assert_eq!(flat_layout(MediaKind::Movie, &s), None);
-        assert_eq!(flat_layout(MediaKind::Track, &s), None);
+        assert_eq!(flat_layout(MediaKind::Movie, &s, &profile), None);
+        assert_eq!(flat_layout(MediaKind::Track, &s, &profile), None);
         s.now_playing.video = VideoLayout::Standard;
         s.now_playing.tv = VideoLayout::RisoPrint;
         s.now_playing.audiobook = AudiobookLayout::RisoPrint;
         s.now_playing.podcast = PodcastLayout::Standard;
         assert_eq!(
-            flat_layout(MediaKind::Movie, &s),
+            flat_layout(MediaKind::Movie, &s, &profile),
             Some(nowplaying::Layout::Standard)
         );
         assert_eq!(
-            flat_layout(MediaKind::TvEpisode, &s),
+            flat_layout(MediaKind::TvEpisode, &s, &profile),
             Some(nowplaying::Layout::RisoPrint)
         );
+        // A small panel has the same layouts. Riso Print is flat there
+        // too, and a layout of the kind is not.
+        let small = PanelProfile::inky_impression_57();
+        assert_eq!(
+            flat_layout(MediaKind::TvEpisode, &s, &small),
+            Some(nowplaying::Layout::RisoPrint)
+        );
+        let mut t = Settings::default();
+        assert_eq!(flat_layout(MediaKind::Movie, &t, &small), None);
+        assert_eq!(flat_layout(MediaKind::Audiobook, &t, &small), None);
+        assert_eq!(flat_layout(MediaKind::PodcastEpisode, &t, &small), None);
+        t.now_playing.video = VideoLayout::Rental;
+        t.now_playing.audiobook = AudiobookLayout::Shelf;
+        t.now_playing.podcast = PodcastLayout::OnAir;
+        for kind in [
+            MediaKind::Movie,
+            MediaKind::Audiobook,
+            MediaKind::PodcastEpisode,
+        ] {
+            assert_eq!(flat_layout(kind, &t, &small), None);
+        }
         let pod = MediaItem {
             kind: MediaKind::PodcastEpisode,
             ..item("p", 1)
         };
-        for i in [film, episode, book, pod] {
-            assert!(flat_layout(i.kind, &s).is_some());
+        for i in [film.clone(), episode.clone(), book.clone(), pod.clone()] {
+            assert!(flat_layout(i.kind, &s, &profile).is_some());
             let f = render(&playing(i, vec![], None), None, &s, &profile).unwrap();
             assert_eq!((f.width(), f.height()), (profile.width, profile.height));
+        }
+
+        // A small panel draws each kind with the default settings, in the
+        // two orientations, with only the inks that it has.
+        for profile in [
+            PanelProfile::inky_impression_57(),
+            PanelProfile::inky_impression_4(),
+        ] {
+            for orientation in [
+                crate::store::Orientation::Landscape,
+                crate::store::Orientation::Portrait,
+            ] {
+                let s = Settings {
+                    orientation,
+                    ..Settings::default()
+                };
+                for i in [
+                    item("t", 1),
+                    film.clone(),
+                    episode.clone(),
+                    book.clone(),
+                    pod.clone(),
+                ] {
+                    let f = render(&playing(i, vec![], None), None, &s, &profile).unwrap();
+                    assert_eq!((f.width(), f.height()), (profile.width, profile.height));
+                    assert_eq!(f.first_code_outside(&profile.colours()), None);
+                }
+            }
+        }
+    }
+
+    /// A small panel draws each layout of each kind. Two layouts of a
+    /// kind do not give the same picture, so no layout is a second name
+    /// for Standard.
+    #[test]
+    fn a_small_panel_draws_each_layout_of_each_kind() {
+        let film = MediaItem {
+            kind: MediaKind::Movie,
+            title: "The Long Harbour".into(),
+            ..item("f", 1)
+        };
+        let episode = MediaItem {
+            kind: MediaKind::TvEpisode,
+            subtitle: Some("Marlow Fen".into()),
+            ..item("e", 1)
+        };
+        let book = MediaItem {
+            kind: MediaKind::Audiobook,
+            subtitle: Some("Imogen Hale".into()),
+            ..item("b", 1)
+        };
+        let pod = MediaItem {
+            kind: MediaKind::PodcastEpisode,
+            subtitle: Some("Fen Radio".into()),
+            ..item("p", 1)
+        };
+        for profile in PanelProfile::all()
+            .into_iter()
+            .filter(gatefold_render::is_small)
+        {
+            for orientation in [
+                crate::store::Orientation::Landscape,
+                crate::store::Orientation::Portrait,
+            ] {
+                let mut s = Settings {
+                    orientation,
+                    ..Settings::default()
+                };
+                let draw = |s: &Settings, i: &MediaItem| {
+                    let f = render(&playing(i.clone(), vec![], None), None, s, &profile).unwrap();
+                    assert_eq!((f.width(), f.height()), (profile.width, profile.height));
+                    assert_eq!(f.first_code_outside(&profile.colours()), None);
+                    f.pixels().to_vec()
+                };
+                let different = |frames: Vec<Vec<u8>>, what: &str| {
+                    for (n, a) in frames.iter().enumerate() {
+                        for b in &frames[n + 1..] {
+                            assert!(a != b, "{} {what}: two layouts are equal", profile.name);
+                        }
+                    }
+                };
+                let mut frames = Vec::new();
+                for l in Layout::ALL {
+                    s.layout = l;
+                    frames.push(draw(&s, &item("t", 1)));
+                }
+                different(frames, "music");
+                for i in [&film, &episode] {
+                    let mut frames = Vec::new();
+                    for &l in VideoLayout::ALL {
+                        s.now_playing.video = l;
+                        s.now_playing.tv = l;
+                        frames.push(draw(&s, i));
+                    }
+                    different(frames, "video");
+                }
+                let mut frames = Vec::new();
+                for &l in AudiobookLayout::ALL {
+                    s.now_playing.audiobook = l;
+                    frames.push(draw(&s, &book));
+                }
+                different(frames, "audiobook");
+                let mut frames = Vec::new();
+                for &l in PodcastLayout::ALL {
+                    s.now_playing.podcast = l;
+                    frames.push(draw(&s, &pod));
+                }
+                different(frames, "podcast");
+            }
         }
     }
 }

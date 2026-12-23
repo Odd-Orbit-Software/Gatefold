@@ -87,15 +87,27 @@ impl IndexedFrame {
         }
     }
 
+    /// The first code that is not one of `colours`, if any. A driver uses
+    /// this to refuse an ink that its panel does not have.
+    pub fn first_code_outside(&self, colours: &[Colour]) -> Option<u8> {
+        let mut ok = [false; 256];
+        for c in colours {
+            ok[c.code() as usize] = true;
+        }
+        self.pixels.iter().copied().find(|&c| !ok[c as usize])
+    }
+
     /// The reference test frame. It is not symmetric, so a wrong rotation or
     /// split changes its hash. Pimoroni driver captures use the same pattern:
-    /// `codes[(x/7 + y/13 + x*y/977) % 6]`, `codes = [0, 1, 2, 3, 5, 6]`.
-    pub fn reference_pattern(width: u32, height: u32) -> Self {
-        let codes = Colour::ALL.map(Colour::code);
+    /// `codes[(x/7 + y/13 + x*y/977) % n]`, where `codes` are the `n` native
+    /// codes of the panel in ascending order. Give `colours` in that order:
+    /// [`Colour::SPECTRA6`] or [`Colour::ACEP7`].
+    pub fn reference_pattern(width: u32, height: u32, colours: &[Colour]) -> Self {
+        let n = colours.len() as u64;
         let mut pixels = Vec::with_capacity((width * height) as usize);
         for y in 0..height as u64 {
             for x in 0..width as u64 {
-                pixels.push(codes[((x / 7 + y / 13 + x * y / 977) % 6) as usize]);
+                pixels.push(colours[((x / 7 + y / 13 + x * y / 977) % n) as usize].code());
             }
         }
         Self {
@@ -105,13 +117,18 @@ impl IndexedFrame {
         }
     }
 
-    /// Six vertical bands, one for each colour, in [`Colour::ALL`] order.
-    pub fn colour_bands(width: u32, height: u32) -> Self {
+    /// Vertical bands, one for each of `colours`, from left to right. A white
+    /// square marks the top-left corner and a red square the bottom-right
+    /// corner, so a wrong orientation shows.
+    pub fn colour_bands(width: u32, height: u32, colours: &[Colour]) -> Self {
         let mut frame = Self::filled(width, height, Colour::White);
-        let band = width.div_ceil(6);
-        for (i, colour) in Colour::ALL.into_iter().enumerate() {
-            frame.fill_rect(i as u32 * band, 0, band, height, colour);
+        let band = width.div_ceil(colours.len() as u32);
+        for (i, colour) in colours.iter().enumerate() {
+            frame.fill_rect(i as u32 * band, 0, band, height, *colour);
         }
+        let mark = (width.min(height) / 8).max(1);
+        frame.fill_rect(0, 0, mark, mark, Colour::White);
+        frame.fill_rect(width - mark, height - mark, mark, mark, Colour::Red);
         frame
     }
 }
@@ -133,7 +150,7 @@ mod tests {
 
     #[test]
     fn four_rotations_are_identity() {
-        let f = IndexedFrame::reference_pattern(40, 30);
+        let f = IndexedFrame::reference_pattern(40, 30, &Colour::SPECTRA6);
         let r = f
             .rotated_clockwise()
             .rotated_clockwise()
@@ -144,10 +161,25 @@ mod tests {
 
     #[test]
     fn bands_cover_all_colours() {
-        let f = IndexedFrame::colour_bands(1600, 1200);
-        assert_eq!(f.first_invalid_code(), None);
-        for (i, c) in Colour::ALL.into_iter().enumerate() {
-            assert_eq!(f.get(i as u32 * 267 + 10, 600), c.code());
+        for colours in [&Colour::SPECTRA6[..], &Colour::ACEP7[..]] {
+            let f = IndexedFrame::colour_bands(1600, 1200, colours);
+            assert_eq!(f.first_code_outside(colours), None);
+            let band = 1600u32.div_ceil(colours.len() as u32);
+            for (i, c) in colours.iter().enumerate() {
+                assert_eq!(f.get(i as u32 * band + 10, 600), c.code());
+            }
+            // The corner marks.
+            assert_eq!(f.get(5, 5), Colour::White.code());
+            assert_eq!(f.get(1595, 1195), Colour::Red.code());
         }
+    }
+
+    #[test]
+    fn finds_an_ink_that_the_panel_does_not_have() {
+        let mut f = IndexedFrame::filled(4, 4, Colour::White);
+        assert_eq!(f.first_code_outside(&Colour::SPECTRA6), None);
+        f.set(2, 2, Colour::Orange);
+        assert_eq!(f.first_code_outside(&Colour::SPECTRA6), Some(4));
+        assert_eq!(f.first_code_outside(&Colour::ACEP7), None);
     }
 }

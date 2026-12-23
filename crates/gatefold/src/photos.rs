@@ -227,10 +227,10 @@ fn process(store: &Store, profile: &PanelProfile, id: &str) -> Result<bool> {
     }
     let settings = store.settings();
     let colourfulness = gatefold_render::tone::colourfulness(&image);
-    let method = meta
-        .dither
-        .unwrap_or(settings.dither)
-        .resolve(colourfulness);
+    let method = meta.dither.unwrap_or(settings.dither).resolve(
+        colourfulness,
+        gatefold_render::dither::pimoroni_colour_loss(&image, &profile.palette),
+    );
     let mut image = image;
     gatefold_render::tone::lift_shadows(&mut image, method.shadow_lift());
     for o in [Orientation::Landscape, Orientation::Portrait] {

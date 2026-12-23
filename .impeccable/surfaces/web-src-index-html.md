@@ -17,7 +17,8 @@ refresh speed, checks what is on the frame.
 
 Constraints: small bundle (Pi Zero 2 W); plain TypeScript and esbuild; drag
 reorder with up and down buttons for keyboard users; the UI must not clash
-with a panel preview in any of the four layouts.
+with a panel preview in any layout, at the shape of any supported panel
+(4:3 for the 13.3" and 5.7" panels, 3:2 to 5:3 for the 4" and 7.3" panels).
 
 ## Direction contract
 

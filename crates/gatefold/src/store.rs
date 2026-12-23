@@ -93,7 +93,8 @@ impl Speed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum DitherMode {
-    /// Choose for each photo from its colourfulness.
+    /// Choose for each photo from its colourfulness, and from the colours
+    /// that the Pimoroni method cannot show.
     #[default]
     Auto,
     Pimoroni,
@@ -104,15 +105,24 @@ pub enum DitherMode {
 /// photos on the panel in daylight (2026-12-19): muted 26 (Gatefold better),
 /// 33 and 52 (Pimoroni better). Read docs/design/render.md.
 pub const AUTO_MUTED_BELOW: f32 = 30.0;
+/// From this colour loss, `Auto` uses the Gatefold method also for a
+/// colourful picture. The Pimoroni method makes a light pink, a magenta or a
+/// cyan area flat white on a Spectra 6 panel. Read
+/// `gatefold_render::dither::pimoroni_colour_loss`. The limit is from desktop
+/// measurements (a pink cover gave 1.0, usual covers gave 0.0), not from the
+/// panel.
+pub const AUTO_LOSS_FROM: f32 = 0.15;
 /// The shadow lift for the Pimoroni method. The Gatefold method keeps the
 /// shadows without it.
 pub const PIMORONI_SHADOW_LIFT: f32 = 0.6;
 
 impl DitherMode {
-    /// The method for a photo with this colourfulness: never `Auto`.
-    pub fn resolve(self, colourfulness: f32) -> DitherMode {
+    /// The method for a picture with this colourfulness and this colour
+    /// loss of the Pimoroni method: never `Auto`.
+    pub fn resolve(self, colourfulness: f32, colour_loss: f32) -> DitherMode {
         match self {
             Self::Auto if colourfulness < AUTO_MUTED_BELOW => Self::Gatefold,
+            Self::Auto if colour_loss >= AUTO_LOSS_FROM => Self::Gatefold,
             Self::Auto => Self::Pimoroni,
             m => m,
         }
@@ -144,6 +154,32 @@ pub enum Layout {
     Cassette,
     Mixtape,
     TapeDeck,
+}
+
+impl Layout {
+    pub const ALL: [Layout; 7] = [
+        Self::TourBill,
+        Self::CentreLabel,
+        Self::RisoPrint,
+        Self::Standard,
+        Self::Cassette,
+        Self::Mixtape,
+        Self::TapeDeck,
+    ];
+
+    /// The layout of the render crate for this setting.
+    pub fn render(self) -> gatefold_render::nowplaying::Layout {
+        use gatefold_render::nowplaying::Layout as L;
+        match self {
+            Self::TourBill => L::TourBill,
+            Self::CentreLabel => L::CentreLabel,
+            Self::RisoPrint => L::RisoPrint,
+            Self::Standard => L::Standard,
+            Self::Cassette => L::Cassette,
+            Self::Mixtape => L::Mixtape,
+            Self::TapeDeck => L::TapeDeck,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -514,6 +550,57 @@ pub enum VideoLayout {
     RisoPrint,
 }
 
+/// The layouts that a panel has for one kind of item. A panel shows
+/// Standard for a layout that it does not have. From 1.6.0, a small
+/// panel has each layout, in an arrangement for its size.
+macro_rules! layouts_for_panel {
+    ($kind:ident, [$($all:ident),+], [$($small:ident),+]) => {
+        impl $kind {
+            pub const ALL: &'static [$kind] = &[$($kind::$all),+];
+            /// The layouts that a small panel has (7.3" and smaller).
+            pub const SMALL: &'static [$kind] = &[$($kind::$small),+];
+
+            /// The layouts that this panel has.
+            pub fn for_panel(profile: &gatefold_panel::PanelProfile) -> &'static [$kind] {
+                if gatefold_render::is_small(profile) {
+                    Self::SMALL
+                } else {
+                    Self::ALL
+                }
+            }
+
+            /// The layout that this panel shows for this setting.
+            pub fn on(self, profile: &gatefold_panel::PanelProfile) -> $kind {
+                if Self::for_panel(profile).contains(&self) {
+                    self
+                } else {
+                    $kind::Standard
+                }
+            }
+        }
+    };
+}
+
+layouts_for_panel!(
+    AudiobookLayout,
+    [
+        Listing, Shelf, Library, Paperback, OpenBook, Standard, RisoPrint
+    ],
+    [
+        Listing, Shelf, Library, Paperback, OpenBook, Standard, RisoPrint
+    ]
+);
+layouts_for_panel!(
+    PodcastLayout,
+    [Ticket, Listing, OnAir, ArchiveTape, Standard, RisoPrint],
+    [Ticket, Listing, OnAir, ArchiveTape, Standard, RisoPrint]
+);
+layouts_for_panel!(
+    VideoLayout,
+    [Tube, OneSheet, Rental, Standard, RisoPrint],
+    [Tube, OneSheet, Rental, Standard, RisoPrint]
+);
+
 /// The value after `v` in `all`, from the start after the end.
 fn after<T: Copy + PartialEq>(all: &[T], v: T) -> T {
     let i = all.iter().position(|x| *x == v).unwrap_or(0);
@@ -521,67 +608,46 @@ fn after<T: Copy + PartialEq>(all: &[T], v: T) -> T {
 }
 
 impl Settings {
-    /// Change to the next layout for this kind of item (a button).
-    pub fn next_layout(&mut self, kind: gatefold_providers::MediaKind) {
+    /// Change to the next layout for this kind of item (a button). The
+    /// layouts are those that the panel has, and the button starts from
+    /// the layout that is on the panel.
+    pub fn next_layout(
+        &mut self,
+        kind: gatefold_providers::MediaKind,
+        profile: &gatefold_panel::PanelProfile,
+    ) -> bool {
         use gatefold_providers::MediaKind as K;
+        use gatefold_render::nowplaying::Layout as Shown;
         let np = &mut self.now_playing;
         match kind {
             K::Audiobook => {
-                np.audiobook = after(
-                    &[
-                        AudiobookLayout::Listing,
-                        AudiobookLayout::Shelf,
-                        AudiobookLayout::Library,
-                        AudiobookLayout::Paperback,
-                        AudiobookLayout::OpenBook,
-                        AudiobookLayout::Standard,
-                        AudiobookLayout::RisoPrint,
-                    ],
-                    np.audiobook,
-                )
+                let all = AudiobookLayout::for_panel(profile);
+                np.audiobook = after(all, np.audiobook.on(profile));
             }
             K::PodcastEpisode => {
-                np.podcast = after(
-                    &[
-                        PodcastLayout::Ticket,
-                        PodcastLayout::Listing,
-                        PodcastLayout::OnAir,
-                        PodcastLayout::ArchiveTape,
-                        PodcastLayout::Standard,
-                        PodcastLayout::RisoPrint,
-                    ],
-                    np.podcast,
-                )
+                let all = PodcastLayout::for_panel(profile);
+                np.podcast = after(all, np.podcast.on(profile));
             }
             K::Movie | K::TvEpisode => {
-                let all = [
-                    VideoLayout::Tube,
-                    VideoLayout::OneSheet,
-                    VideoLayout::Rental,
-                    VideoLayout::Standard,
-                    VideoLayout::RisoPrint,
-                ];
+                let all = VideoLayout::for_panel(profile);
                 if kind == K::TvEpisode {
-                    np.tv = after(&all, np.tv);
+                    np.tv = after(all, np.tv.on(profile));
                 } else {
-                    np.video = after(&all, np.video);
+                    np.video = after(all, np.video.on(profile));
                 }
             }
             K::Track | K::Other => {
-                self.layout = after(
-                    &[
-                        Layout::TourBill,
-                        Layout::CentreLabel,
-                        Layout::RisoPrint,
-                        Layout::Standard,
-                        Layout::Cassette,
-                        Layout::Mixtape,
-                        Layout::TapeDeck,
-                    ],
-                    self.layout,
-                )
+                // Start from the layout that is on the panel. A small
+                // panel shows Standard for a layout that it does not have.
+                let all = Shown::for_panel(profile);
+                let next = after(all, self.layout.render().on(profile));
+                self.layout = Layout::ALL
+                    .into_iter()
+                    .find(|l| l.render() == next)
+                    .unwrap_or_default();
             }
         }
+        true
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -689,6 +755,11 @@ pub struct PhotoMeta {
     /// URLs, so a browser can keep an image until the photo changes.
     #[serde(default)]
     pub prepared: u64,
+    /// The SHA-256 of the uploaded file, in hexadecimal. `None` for a photo
+    /// from before version 1.6: `find_duplicate` adds the value when it
+    /// needs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
 }
 
 // ------------------------------------------------------------------- store
@@ -707,6 +778,29 @@ struct State {
 }
 
 const LAST_NUMBER_FILE: &str = "last-number";
+
+/// The SHA-256 of a file, in hexadecimal. The function reads the file in
+/// parts, so a large photo does not go into memory.
+fn file_sha256(path: &Path) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = fs::File::open(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buffer[..n]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+/// Lower-case hexadecimal.
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
 
 impl Store {
     pub fn open(root: &Path) -> Result<Self> {
@@ -845,7 +939,7 @@ impl Store {
         Ok((id, dir))
     }
 
-    pub fn add_photo(&self, id: &str, name: &str) -> Result<PhotoMeta> {
+    pub fn add_photo(&self, id: &str, name: &str, sha256: Option<String>) -> Result<PhotoMeta> {
         let meta = PhotoMeta {
             id: id.to_string(),
             number: self.next_number()?,
@@ -862,10 +956,41 @@ impl Store {
             colourfulness: None,
             dither_used: None,
             prepared: 0,
+            sha256,
         };
         self.save_meta(&meta)?;
         self.lock().photos.insert(meta.id.clone(), meta.clone());
         Ok(meta)
+    }
+
+    /// The photo in the crate that has the same file as a new upload.
+    /// `sha256` and `size` are those of the new file.
+    ///
+    /// A photo from before version 1.6 has no saved SHA-256. For such a
+    /// photo, the function reads the file only if it has the same size as
+    /// the new file, and then saves the value.
+    pub fn find_duplicate(&self, sha256: &str, size: u64) -> Result<Option<PhotoMeta>> {
+        let mut unknown = Vec::new();
+        for meta in self.photos() {
+            match &meta.sha256 {
+                Some(known) if known == sha256 => return Ok(Some(meta)),
+                Some(_) => {}
+                None => unknown.push(meta),
+            }
+        }
+        for meta in unknown {
+            let original = self.photo_dir(&meta.id).join("original");
+            if fs::metadata(&original).map(|m| m.len()).ok() != Some(size) {
+                continue;
+            }
+            let found = file_sha256(&original)?;
+            let same = found == sha256;
+            let saved = self.update_photo(&meta.id, |m| m.sha256 = Some(found))?;
+            if same && let Some(saved) = saved {
+                return Ok(Some(saved));
+            }
+        }
+        Ok(None)
     }
 
     /// Change a photo's metadata. Returns the new metadata, or `None` if the
@@ -958,21 +1083,36 @@ mod tests {
     }
 
     #[test]
+    fn auto_selects_the_method_that_can_show_the_picture() {
+        use DitherMode::{Auto, Gatefold, Pimoroni};
+        assert_eq!(Auto.resolve(20.0, 0.0), Gatefold);
+        assert_eq!(Auto.resolve(50.0, 0.0), Pimoroni);
+        // A colourful picture that the Pimoroni method makes white.
+        assert_eq!(Auto.resolve(50.0, 1.0), Gatefold);
+        assert_eq!(Auto.resolve(50.0, AUTO_LOSS_FROM), Gatefold);
+        assert_eq!(Auto.resolve(50.0, 0.1), Pimoroni);
+        // The owner's selection stays.
+        assert_eq!(Pimoroni.resolve(50.0, 1.0), Pimoroni);
+        assert_eq!(Gatefold.resolve(50.0, 0.0), Gatefold);
+    }
+
+    #[test]
     fn next_layout_cycles_for_each_kind() {
         use gatefold_providers::MediaKind as K;
         let mut s = Settings::default();
-        s.next_layout(K::Track);
+        let large = &gatefold_panel::PanelProfile::inky_impression_13();
+        assert!(s.next_layout(K::Track, large));
         assert_eq!(s.layout, Layout::CentreLabel);
         for _ in 0..6 {
-            s.next_layout(K::Track);
+            s.next_layout(K::Track, large);
         }
         assert_eq!(s.layout, Layout::TourBill);
-        s.next_layout(K::TvEpisode);
+        s.next_layout(K::TvEpisode, large);
         assert_eq!(s.now_playing.tv, VideoLayout::OneSheet);
         // The button changes the layout of the kind that plays only.
         assert_eq!(s.now_playing.video, VideoLayout::Tube);
-        s.next_layout(K::Movie);
-        s.next_layout(K::Movie);
+        s.next_layout(K::Movie, large);
+        s.next_layout(K::Movie, large);
         assert_eq!(s.now_playing.video, VideoLayout::Rental);
         // Settings from before 1.5.0 have one layout for the two kinds.
         let old: NowPlayingConfig = serde_json::from_str(r#"{"video": "rental"}"#).unwrap();
@@ -996,13 +1136,47 @@ mod tests {
             serde_json::to_string(&VideoLayout::Tube).unwrap(),
             "\"tube\""
         );
-        s.next_layout(K::Audiobook);
-        s.next_layout(K::Audiobook);
+        s.next_layout(K::Audiobook, large);
+        s.next_layout(K::Audiobook, large);
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Library);
         for _ in 0..5 {
-            s.next_layout(K::Audiobook);
+            s.next_layout(K::Audiobook, large);
         }
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);
+        // A small panel has the same layouts, and the button goes
+        // through them in the same order.
+        let small = &gatefold_panel::PanelProfile::inky_impression_57();
+        let mut s = Settings::default();
+        let mut seen = vec![s.layout];
+        for _ in 0..7 {
+            assert!(s.next_layout(K::Track, small));
+            seen.push(s.layout);
+        }
+        assert_eq!(seen[..7], Layout::ALL);
+        assert_eq!(seen[7], Layout::TourBill);
+        let mut s = Settings::default();
+        assert!(s.next_layout(K::Movie, small));
+        assert_eq!(s.now_playing.video, VideoLayout::OneSheet);
+        assert_eq!(s.now_playing.tv, VideoLayout::Tube);
+        s.now_playing.tv = VideoLayout::Rental;
+        assert!(s.next_layout(K::TvEpisode, small));
+        assert_eq!(s.now_playing.tv, VideoLayout::Standard);
+        assert!(s.next_layout(K::Audiobook, small));
+        assert_eq!(s.now_playing.audiobook, AudiobookLayout::Shelf);
+        let mut seen = vec![s.now_playing.podcast];
+        for _ in 0..PodcastLayout::ALL.len() {
+            assert!(s.next_layout(K::PodcastEpisode, small));
+            seen.push(s.now_playing.podcast);
+        }
+        assert_eq!(seen[..6], *PodcastLayout::ALL);
+        assert_eq!(seen[6], PodcastLayout::Ticket);
+        for p in [small, large] {
+            assert_eq!(PodcastLayout::OnAir.on(p), PodcastLayout::OnAir);
+            assert_eq!(VideoLayout::for_panel(p), VideoLayout::ALL);
+            assert_eq!(AudiobookLayout::for_panel(p), AudiobookLayout::ALL);
+            assert_eq!(PodcastLayout::for_panel(p), PodcastLayout::ALL);
+        }
+        let s = Settings::default();
         assert_eq!(
             s.buttons.action(gatefold_panel::buttons::Button::C),
             ButtonAction::None
@@ -1077,12 +1251,60 @@ mod tests {
     }
 
     #[test]
+    fn finds_a_file_that_is_already_in_the_crate() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let sha = |data: &[u8]| {
+            use sha2::{Digest, Sha256};
+            hex(&Sha256::digest(data))
+        };
+        // A photo with a saved SHA-256.
+        let (new, new_dir) = store.new_photo_dir().unwrap();
+        fs::write(new_dir.join("original"), b"new photo").unwrap();
+        store
+            .add_photo(&new, "new.jpg", Some(sha(b"new photo")))
+            .unwrap();
+        // A photo from before version 1.6: no saved SHA-256.
+        let (old, old_dir) = store.new_photo_dir().unwrap();
+        fs::write(old_dir.join("original"), b"old photo").unwrap();
+        store.add_photo(&old, "old.jpg", None).unwrap();
+
+        let found = store.find_duplicate(&sha(b"new photo"), 9).unwrap();
+        assert_eq!(found.unwrap().id, new);
+        // The same size but different bytes: not a duplicate. The check
+        // saves the SHA-256 of the old photo.
+        assert!(
+            store
+                .find_duplicate(&sha(b"abc photo"), 9)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(store.photo(&old).unwrap().sha256, Some(sha(b"old photo")));
+        let found = store.find_duplicate(&sha(b"old photo"), 9).unwrap();
+        assert_eq!(found.unwrap().id, old);
+        // A different size: the function does not read the old file.
+        let (older, older_dir) = store.new_photo_dir().unwrap();
+        fs::write(older_dir.join("original"), b"an older photo").unwrap();
+        store.add_photo(&older, "older.jpg", None).unwrap();
+        assert!(store.find_duplicate(&sha(b"x"), 1).unwrap().is_none());
+        assert_eq!(store.photo(&older).unwrap().sha256, None);
+        // After a delete, the same file is new again.
+        assert!(store.delete_photo(&new).unwrap());
+        assert!(
+            store
+                .find_duplicate(&sha(b"new photo"), 9)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
     fn photo_lifecycle() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
         let (id, _) = store.new_photo_dir().unwrap();
         assert!(valid_id(&id));
-        store.add_photo(&id, "beach.jpg").unwrap();
+        store.add_photo(&id, "beach.jpg", None).unwrap();
         assert!(store.showable().is_empty(), "queued photos do not show");
         store
             .update_photo(&id, |m| m.status = PhotoStatus::Ready)
@@ -1110,7 +1332,7 @@ mod tests {
         let store = Store::open(dir.path()).unwrap();
         let add = |store: &Store| {
             let (id, _) = store.new_photo_dir().unwrap();
-            store.add_photo(&id, "x.jpg").unwrap()
+            store.add_photo(&id, "x.jpg", None).unwrap()
         };
         assert_eq!(add(&store).number, 1);
         let second = add(&store);

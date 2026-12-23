@@ -130,6 +130,17 @@ export interface State {
     name: string;
     width: number;
     height: number;
+    /** The number of inks: 6 or 7. */
+    colours: number;
+    /** A small panel, 7.3" and smaller. It has fewer layouts. */
+    small: boolean;
+    /** The music layouts that the panel has. It shows Standard for the others. */
+    music_layouts: Layout[];
+    /** The same for films and TV episodes, for audiobooks and for podcasts. */
+    video_layouts: VideoLayout[];
+    audiobook_layouts: AudiobookLayout[];
+    podcast_layouts: PodcastLayout[];
+    /** One entry for each speed that the panel has. */
     refresh_times: { speed: Speed; cold: number; warm: number }[];
   };
   orientation: Orientation;
@@ -249,19 +260,40 @@ export interface UploadProgress {
   total: number;
 }
 
-/** Upload files with progress. Resolves with the new photos. */
-export function upload(files: File[], progress: (p: UploadProgress) => void): Promise<Photo[]> {
+/** A photo in the answer to an upload. `duplicate`: the file was already in
+ * the crate, and the upload added nothing. */
+export type UploadedPhoto = Photo & { duplicate: boolean };
+
+/** Upload files with progress. Resolves with one photo for each file.
+ *
+ * Each file goes in its own request, one after the other. A request with
+ * many photos is large and slow. If it stops, some browsers send all of it
+ * again. */
+export async function upload(files: File[], progress: (p: UploadProgress) => void): Promise<UploadedPhoto[]> {
+  const total = files.reduce((n, f) => n + f.size, 0);
+  const photos: UploadedPhoto[] = [];
+  let done = 0;
+  for (const f of files) {
+    // The browser counts the bytes of the request, which has more than the file.
+    photos.push(...(await uploadOne(f, loaded => progress({ loaded: done + Math.min(loaded, f.size), total }))));
+    done += f.size;
+    progress({ loaded: done, total });
+  }
+  return photos;
+}
+
+function uploadOne(file: File, progress: (loaded: number) => void): Promise<UploadedPhoto[]> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
-    for (const f of files) form.append('file', f, f.name);
+    form.append('file', file, file.name);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/v1/photos');
     xhr.responseType = 'json';
-    xhr.upload.onprogress = e => progress({ loaded: e.loaded, total: e.total });
+    xhr.upload.onprogress = e => progress(e.loaded);
     xhr.onload = () => {
       if (xhr.status === 401) onUnauthorized();
       if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(xhr.response as Photo[]);
+        resolve(xhr.response as UploadedPhoto[]);
       } else {
         const msg = (xhr.response as { error?: string } | null)?.error;
         reject(new ApiError(xhr.status, msg ? sentence(msg) : `The upload failed (${xhr.status}).`));

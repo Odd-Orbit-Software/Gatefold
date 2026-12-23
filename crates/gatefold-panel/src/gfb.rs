@@ -111,7 +111,8 @@ mod tests {
     #[test]
     fn round_trip() {
         let profile = PanelProfile::inky_impression_13();
-        let frame = IndexedFrame::reference_pattern(profile.width, profile.height);
+        let frame =
+            IndexedFrame::reference_pattern(profile.width, profile.height, &profile.colours());
         let bytes = encode(&frame, &profile);
         assert_eq!(bytes.len(), 17 + profile.id.len() + 1600 * 1200 / 2);
         let (header, back) = decode(&bytes).unwrap();
@@ -138,8 +139,8 @@ mod tests {
             GfbError::Truncated
         );
         let mut bad = bytes.clone();
-        *bad.last_mut().unwrap() = 0x44;
-        assert_eq!(decode(&bad).unwrap_err(), GfbError::BadCode(4));
+        *bad.last_mut().unwrap() = 0x77;
+        assert_eq!(decode(&bad).unwrap_err(), GfbError::BadCode(7));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Write a preview PNG of each film and TV layout, in both orientations.
 //!
-//! cargo run --release -p gatefold-render --example video -- OUT_DIR [POSTER] [--paused] [--bare] [--long]
+//! cargo run --release -p gatefold-render --example video -- OUT_DIR [POSTER] [--paused] [--bare] [--long] [--panel=ID]
 //!
 //! The data is synthetic.
 
@@ -15,7 +15,13 @@ fn main() {
     let pos: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let out = std::path::Path::new(pos.first().expect("OUT_DIR"));
     std::fs::create_dir_all(out).expect("out dir");
-    let profile = PanelProfile::inky_impression_13();
+    // `--panel=ID` selects a panel model. The default is the 13.3" panel.
+    let profile = args
+        .iter()
+        .find_map(|a| a.strip_prefix("--panel="))
+        .map_or_else(PanelProfile::inky_impression_13, |id| {
+            PanelProfile::by_id(id).expect("a panel model")
+        });
     let art = pos.get(1).map(|p| {
         let bytes = std::fs::read(p).expect("poster");
         decode(

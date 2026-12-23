@@ -40,6 +40,9 @@ During this time, the photo shows "Preparing". Gatefold prepares the
 landscape and the portrait version together, so a change of orientation
 shows at once.
 
+Gatefold does not add a file that is already in the crate. The message
+after the upload tells you how many photos are new.
+
 The panel has six inks: black, white, red, yellow, green and blue.
 Gatefold mixes them in small dots (a "dither") to make the colours of your
 photo.

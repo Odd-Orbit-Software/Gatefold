@@ -95,6 +95,29 @@ impl Layout {
         Self::TapeDeck,
     ];
 
+    /// The layouts that a small panel has (see [`crate::is_small`]): all
+    /// of them, each in an arrangement for the size.
+    pub const SMALL: [Layout; 7] = Self::ALL;
+
+    /// The layouts that this panel has.
+    pub fn for_panel(profile: &PanelProfile) -> &'static [Layout] {
+        if crate::is_small(profile) {
+            &Self::SMALL
+        } else {
+            &Self::ALL
+        }
+    }
+
+    /// The layout that this panel shows for this layout. A panel shows
+    /// Standard for a layout that it does not have.
+    pub fn on(self, profile: &PanelProfile) -> Layout {
+        if Self::for_panel(profile).contains(&self) {
+            self
+        } else {
+            Self::Standard
+        }
+    }
+
     pub fn slug(self) -> &'static str {
         match self {
             Self::TourBill => "tour-bill",
@@ -123,6 +146,20 @@ pub fn render(
         tone,
         portrait: matches!(orientation, Orientation::Portrait),
     };
+    if crate::is_small(profile) {
+        // The small layouts have the spirit of the 13.3" layouts, but
+        // they are not copies at a smaller scale.
+        match layout.on(profile) {
+            Layout::TourBill => crate::small_music::tour_bill(&mut d, scene),
+            Layout::CentreLabel => crate::small_music::centre_label(&mut d, scene),
+            Layout::RisoPrint => crate::small_music::riso_print(&mut d, scene),
+            Layout::Cassette => crate::small_tapes::cassette_case(&mut d, scene),
+            Layout::Mixtape => crate::small_tapes::mixtape(&mut d, scene),
+            Layout::TapeDeck => crate::small_tapes::tape_deck(&mut d, scene),
+            Layout::Standard => crate::small::standard(&mut d, scene),
+        }
+        return d.canvas.into_frame(orientation);
+    }
     match layout {
         Layout::TourBill => tour_bill(&mut d, scene),
         Layout::CentreLabel => centre_label(&mut d, scene),
@@ -158,6 +195,11 @@ impl Draw<'_> {
 
     pub(crate) fn h(&self) -> i32 {
         self.canvas.height() as i32
+    }
+
+    /// A real length on this panel, in pixels.
+    pub(crate) fn mm(&self, mm: f32) -> f32 {
+        mm * self.profile.ppi() / 25.4
     }
 
     /// The cover in `r`, cropped to fill it. Without art, a plain record.
@@ -197,10 +239,14 @@ impl Draw<'_> {
             return self.art(art, r, ink);
         }
         self.canvas.fill(r, ink);
-        let inset = (r.w.min(r.h) as i32 / 12).clamp(30, 60);
+        // A small field (on a small panel) has a smaller inset and smaller
+        // letters.
+        let side = r.w.min(r.h) as i32;
+        let inset = (side / 12).clamp(30, 60).min(side / 9);
         let w = r.w as i32 - 2 * inset;
         let h = r.h as f32 * 0.7;
-        let max = (r.w.min(r.h) as f32 * 0.24).min(200.0);
+        let max = (side as f32 * 0.24).min(200.0);
+        let min = (side as f32 * 0.13).min(40.0);
         let f = fit_box(
             Style::new(Font::Display, max).tracked(0.005),
             &caps(title),
@@ -208,7 +254,7 @@ impl Draw<'_> {
             h,
             3,
             0.9,
-            40.0,
+            min,
         );
         let fg = crate::ink::text_on(ink);
         self.lines_up(
@@ -298,8 +344,50 @@ impl Draw<'_> {
             Align::Centre => x as f32 + (w as f32 - run.width) / 2.0,
             Align::Right => (x + w) as f32 - run.width,
         };
+        #[cfg(test)]
+        DRAWN.with(|l| {
+            l.borrow_mut().push(Drawn {
+                text: text.to_string(),
+                px: s.px,
+                left,
+                top: base - s.cap_height(),
+                width: run.width,
+                base,
+            })
+        });
         run.draw(&mut self.canvas, left, base, c);
     }
+
+    /// A drawing that no text can be on: the cover, a tape, a key. The
+    /// tests make sure that no line of text is on it.
+    pub(crate) fn keep(&mut self, r: Rect) {
+        #[cfg(test)]
+        KEPT.with(|l| l.borrow_mut().push(r));
+        let _ = r;
+    }
+}
+
+/// One line of text that a layout drew, for the tests.
+#[cfg(test)]
+#[derive(Clone, Debug)]
+pub(crate) struct Drawn {
+    pub text: String,
+    pub px: f32,
+    pub left: f32,
+    /// The top of the capitals.
+    pub top: f32,
+    pub width: f32,
+    pub base: f32,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The lines that `Draw::line` drew in this thread.
+    pub(crate) static DRAWN: std::cell::RefCell<Vec<Drawn>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// The boxes that `Draw::keep` got in this thread.
+    pub(crate) static KEPT: std::cell::RefCell<Vec<Rect>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The ink of the cover, or `fallback` for a cover with no strong colour.
@@ -315,7 +403,7 @@ pub(crate) fn cover_ink(scene: &Scene, fallback: Colour) -> Colour {
 /// a poster or a book keeps the height and is narrower, and a wide picture
 /// keeps the width and is lower. `centre` puts a narrow cover in the
 /// middle of the slot. If not, it is at the left.
-fn cover_in(scene: &Scene, slot: Rect, centre: bool) -> Rect {
+pub(crate) fn cover_in(scene: &Scene, slot: Rect, centre: bool) -> Rect {
     let shape = scene
         .art
         .as_ref()
@@ -747,6 +835,13 @@ fn centre_label(d: &mut Draw, scene: &Scene) {
 /// sits behind the cover, a small distance out of register. The title is in
 /// both inks, also out of register.
 fn riso_print(d: &mut Draw, scene: &Scene) {
+    let (main, second) = riso_inks(scene);
+    riso_print_with(d, scene, main, second);
+}
+
+/// The two inks of a riso print, from the cover: the main ink for text and
+/// the second ink for the frame.
+pub(crate) fn riso_inks(scene: &Scene) -> (Colour, Colour) {
     let ranked: Vec<Colour> = scene
         .art
         .as_ref()
@@ -775,6 +870,10 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
             Colour::Green => Colour::Yellow,
             _ => Colour::Yellow,
         });
+    (main, second)
+}
+
+fn riso_print_with(d: &mut Draw, scene: &Scene, main: Colour, second: Colour) {
     let m = 72;
     let off = 22;
     let head = Style::new(Font::Bold, 30.0).tracked(0.14);
@@ -875,7 +974,15 @@ fn riso_print(d: &mut Draw, scene: &Scene) {
 /// The title in two inks, one ink to a line: the main ink, then the
 /// second ink, as two passes of a riso print. Yellow is too light for text
 /// on white, and a title of one line stays in the main ink.
-fn two_ink_lines(d: &mut Draw, f: &Fitted, x: i32, w: i32, top: f32, main: Colour, second: Colour) {
+pub(crate) fn two_ink_lines(
+    d: &mut Draw,
+    f: &Fitted,
+    x: i32,
+    w: i32,
+    top: f32,
+    main: Colour,
+    second: Colour,
+) {
     if second == Colour::Yellow || f.lines.len() < 2 {
         d.lines(f, x, w, top, 0.9, Align::Left, main);
         return;

@@ -1,6 +1,6 @@
 //! Write a preview PNG of each spoken-word layout, in both orientations.
 //!
-//! cargo run --release -p gatefold-render --example spoken -- OUT_DIR [COVER] [--paused] [--bare] [--long]
+//! cargo run --release -p gatefold-render --example spoken -- OUT_DIR [COVER] [--paused] [--bare] [--long] [--panel=ID]
 //!
 //! `--bare` leaves out the credits that a service can leave out. The data is
 //! synthetic.
@@ -16,7 +16,13 @@ fn main() {
     let pos: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let out = std::path::Path::new(pos.first().expect("OUT_DIR"));
     std::fs::create_dir_all(out).expect("out dir");
-    let profile = PanelProfile::inky_impression_13();
+    // `--panel=ID` selects a panel model. The default is the 13.3" panel.
+    let profile = args
+        .iter()
+        .find_map(|a| a.strip_prefix("--panel="))
+        .map_or_else(PanelProfile::inky_impression_13, |id| {
+            PanelProfile::by_id(id).expect("a panel model")
+        });
     let art = pos.get(1).map(|p| {
         let bytes = std::fs::read(p).expect("cover");
         decode(
@@ -51,7 +57,24 @@ fn main() {
         service: "Audiobookshelf".into(),
         paused: has("--paused"),
         due: Some("27 DEC 2026".into()),
-        shelf: Vec::new(),
+        shelf: if bare {
+            Vec::new()
+        } else {
+            [
+                ("Salt Road", "Okoro"),
+                ("The Glass Orchard", "J. Vance"),
+                ("North of Nowhere", "Lindqvist"),
+                ("A Short Winter", "Abara"),
+                ("The Clockmakers", "Tanaka"),
+                ("Quiet Water", "Duarte"),
+            ]
+            .into_iter()
+            .map(|(t, a)| gatefold_render::spoken::Neighbour {
+                title: t.into(),
+                author: Some(a.into()),
+            })
+            .collect()
+        },
     };
     let episode = Spoken {
         kind: Kind::Podcast,
@@ -76,8 +99,13 @@ fn main() {
     let sets = [
         (&book, Layout::Listing, "book-listing"),
         (&book, Layout::Shelf, "book-shelf"),
+        (&book, Layout::Library, "book-library"),
+        (&book, Layout::Paperback, "book-paperback"),
+        (&book, Layout::OpenBook, "book-open-book"),
         (&episode, Layout::Ticket, "pod-ticket"),
         (&episode, Layout::Listing, "pod-listing"),
+        (&episode, Layout::OnAir, "pod-on-air"),
+        (&episode, Layout::ArchiveTape, "pod-archive-tape"),
     ];
     for (s, layout, slug) in sets {
         for (o, name) in [(Orientation::Landscape, "l"), (Orientation::Portrait, "p")] {

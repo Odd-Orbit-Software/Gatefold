@@ -6,13 +6,33 @@ It takes about 20 minutes, most of it spent waiting for the Pi.
 ## What you need
 
 - A Raspberry Pi Zero 2 W. We test Gatefold on this model only.
-- A Pimoroni Inky Impression 13.3" (Spectra 6). The HAT sits on the GPIO
-  header of the Pi.
+- A Pimoroni Inky Impression panel (the table below). The HAT sits on the
+  GPIO header of the Pi.
 - A microSD card of 8 GB or more, and a power supply for the Pi.
 - A phone or computer on the same Wi-Fi network.
 
 Gatefold needs Raspberry Pi OS based on Debian 13 ("trixie"), 64-bit. The
 release binary does not run on older versions of Raspberry Pi OS.
+
+### Panels
+
+| Panel | Pixels | Inks | Refresh speeds | Tested on a panel |
+|---|---|---|---|---|
+| Inky Impression 13.3" | 1600 × 1200 | Spectra 6 | 3 | Yes |
+| Inky Impression 5.7" | 600 × 448 | 7 colours | 1 | Yes |
+| Inky Impression 7.3" (2025) | 800 × 480 | Spectra 6 | 3 | No |
+| Inky Impression 7.3" (first model) | 800 × 480 | 7 colours | 1 | No |
+| Inky Impression 4.0" (2025) | 600 × 400 | Spectra 6 | 3 | No |
+| Inky Impression 4" (first model) | 640 × 400 | 7 colours | 1 | No |
+
+- Gatefold reads the EEPROM of the HAT and selects the panel. You do not
+  set the panel model.
+- We have a 13.3" panel and a 5.7" panel. For the other panels, Gatefold
+  sends the same data as the Pimoroni driver. Nobody saw the result on a
+  panel, so problems are possible.
+- Each panel has all the now-playing layouts. A smaller panel shows each
+  layout in an arrangement for its size.
+- A refresh of the 5.7" panel takes about 40 seconds.
 
 ## 1. Write the SD card
 
@@ -44,8 +64,8 @@ sudo reboot
 ```
 
 The `spi0-0cs` line stops the kernel from using the chip-select pins.
-Gatefold controls the two chip selects of the 13.3" panel itself (BCM 26
-and BCM 16).
+Gatefold controls the chip selects of the panel itself: BCM 26 and BCM 16
+on the 13.3" panel, and BCM 8 on a smaller panel.
 
 ## 3. Install the latest release
 

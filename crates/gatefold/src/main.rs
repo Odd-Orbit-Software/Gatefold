@@ -47,6 +47,11 @@ enum Command {
         /// With --simulator: wait for the expected refresh time of the panel.
         #[arg(long, requires = "simulator")]
         realistic_timing: bool,
+        /// The panel model. The default is the panel that the HAT EEPROM
+        /// names, or with --simulator the 13.3" panel. `gatefold panel list`
+        /// shows the models.
+        #[arg(long, value_name = "MODEL")]
+        panel: Option<String>,
     },
     /// Inspect and test the panel.
     Panel {
@@ -117,6 +122,11 @@ enum PhotoCommand {
         /// Write a PNG to this file instead of using the panel.
         #[arg(long)]
         simulator: Option<PathBuf>,
+        /// The panel model. The default is the panel that the HAT EEPROM
+        /// names, or with --simulator the 13.3" panel. `gatefold panel list`
+        /// shows the models.
+        #[arg(long, value_name = "MODEL")]
+        panel: Option<String>,
     },
 }
 
@@ -160,6 +170,8 @@ enum PanelCommand {
         #[arg(long, default_value = "/dev/i2c-1")]
         i2c: String,
     },
+    /// Show the panel models that Gatefold supports.
+    List,
     /// Show a test pattern and report the refresh times.
     Test {
         #[arg(long, value_enum, default_value_t = Pattern::Bands)]
@@ -169,12 +181,18 @@ enum PanelCommand {
         /// Write a PNG to this file instead of using the panel.
         #[arg(long)]
         simulator: Option<PathBuf>,
+        /// The panel model. The default is the panel that the HAT EEPROM
+        /// names, or with --simulator the 13.3" panel. `gatefold panel list`
+        /// shows the models.
+        #[arg(long, value_name = "MODEL")]
+        panel: Option<String>,
     },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Pattern {
-    /// Six vertical colour bands.
+    /// One vertical band for each colour of the panel, with a white square
+    /// in the top-left corner and a red square in the bottom-right corner.
     Bands,
     /// The pattern used by the driver transcript test.
     Reference,
@@ -251,6 +269,7 @@ fn main() -> Result<()> {
             listen,
             simulator,
             realistic_timing,
+            panel,
         } => {
             tracing_subscriber::fmt()
                 .with_env_filter(
@@ -261,11 +280,11 @@ fn main() -> Result<()> {
             let buttons = simulator.is_none();
             let panel: Box<dyn Panel> = match simulator {
                 Some(path) => {
-                    let mut sim = Simulator::new(PanelProfile::inky_impression_13(), path);
+                    let mut sim = Simulator::new(select_profile(panel.as_deref(), true)?, path);
                     sim.realistic_timing = realistic_timing;
                     Box::new(sim)
                 }
-                None => open_detected_panel()?,
+                None => open_panel(None, panel.as_deref())?,
             };
             tracing::info!("panel: {}", panel.profile().name);
             let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -285,13 +304,20 @@ fn main() -> Result<()> {
             command: PanelCommand::Info { i2c },
         } => panel_info(&i2c),
         Command::Panel {
+            command: PanelCommand::List,
+        } => {
+            panel_list();
+            Ok(())
+        }
+        Command::Panel {
             command:
                 PanelCommand::Test {
                     pattern,
                     speed,
                     simulator,
+                    panel,
                 },
-        } => panel_test(pattern, speed, simulator),
+        } => panel_test(pattern, speed, simulator, panel.as_deref()),
         Command::Photo {
             command:
                 PhotoCommand::Show {
@@ -303,6 +329,7 @@ fn main() -> Result<()> {
                     shadow_lift,
                     speed,
                     simulator,
+                    panel,
                 },
         } => {
             let orientation = match orientation {
@@ -328,7 +355,7 @@ fn main() -> Result<()> {
                 dither,
                 shadow_lift,
                 speed,
-                simulator,
+                open_panel(simulator, panel.as_deref())?,
             )
         }
     }
@@ -341,9 +368,9 @@ fn photo_show(
     dither: Dither,
     shadow_lift: f32,
     speed: RefreshSpeed,
-    simulator: Option<PathBuf>,
+    mut panel: Box<dyn Panel>,
 ) -> Result<()> {
-    let profile = PanelProfile::inky_impression_13();
+    let profile = panel.profile().clone();
     let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
     let started = std::time::Instant::now();
     let mut image = gatefold_render::prepare(&bytes, &profile)?;
@@ -351,10 +378,6 @@ fn photo_show(
     let frame = gatefold_render::render_view(&image, &profile, orientation, fit, dither);
     println!("render {:.2} s", started.elapsed().as_secs_f32());
     drop(bytes);
-    let mut panel: Box<dyn Panel> = match simulator {
-        Some(path) => Box::new(Simulator::new(profile, path)),
-        None => open_hardware()?,
-    };
     forget_panel_frame();
     let stats = panel.show(&frame, speed)?;
     println!(
@@ -382,9 +405,15 @@ fn panel_info(i2c: &str) -> Result<()> {
     match PanelProfile::for_display_variant(e.display_variant) {
         Some(p) => {
             println!("profile:  {} [{}]", p.name, p.id);
+            println!(
+                "size:     {} × {}, {} colours",
+                p.width,
+                p.height,
+                p.palette.len()
+            );
             let b = p.buttons;
             println!("buttons:  A={} B={} C={} D={} (BCM)", b.a, b.b, b.c, b.d);
-            for s in RefreshSpeed::ALL {
+            for s in p.speeds() {
                 let t = p.refresh_times(s);
                 println!(
                     "speed:    {:<6} ~{:.1} s warm, ~{:.1} s cold (idle > {} s)",
@@ -405,24 +434,51 @@ fn panel_info(_i2c: &str) -> Result<()> {
     anyhow::bail!("reading the EEPROM needs Linux")
 }
 
-fn panel_test(pattern: Pattern, speed: RefreshSpeed, simulator: Option<PathBuf>) -> Result<()> {
-    let profile = PanelProfile::inky_impression_13();
+fn panel_list() {
+    for p in PanelProfile::all() {
+        println!(
+            "{:<30} {} ({} × {}, {} colours)",
+            p.id,
+            p.name,
+            p.width,
+            p.height,
+            p.palette.len()
+        );
+    }
+}
+
+fn panel_test(
+    pattern: Pattern,
+    speed: RefreshSpeed,
+    simulator: Option<PathBuf>,
+    model: Option<&str>,
+) -> Result<()> {
+    let mut panel = open_panel(simulator, model)?;
+    let profile = panel.profile().clone();
+    let colours = profile.colours();
     let frame = match pattern {
-        Pattern::Bands => IndexedFrame::colour_bands(profile.width, profile.height),
-        Pattern::Reference => IndexedFrame::reference_pattern(profile.width, profile.height),
+        Pattern::Bands => IndexedFrame::colour_bands(profile.width, profile.height, &colours),
+        Pattern::Reference => {
+            IndexedFrame::reference_pattern(profile.width, profile.height, &colours)
+        }
         Pattern::White => {
             IndexedFrame::filled(profile.width, profile.height, gatefold_panel::Colour::White)
         }
     };
-    let mut panel: Box<dyn Panel> = match simulator {
-        Some(path) => Box::new(Simulator::new(profile, path)),
-        None => open_hardware()?,
-    };
-    println!(
-        "showing the {} pattern at {} speed",
-        pattern_name(pattern),
-        speed.name()
-    );
+    if profile.speeds().len() > 1 {
+        println!(
+            "{}: showing the {} pattern at {} speed",
+            profile.name,
+            pattern_name(pattern),
+            speed.name()
+        );
+    } else {
+        println!(
+            "{}: showing the {} pattern (the panel has one speed)",
+            profile.name,
+            pattern_name(pattern)
+        );
+    }
     forget_panel_frame();
     let stats = panel.show(&frame, speed)?;
     println!(
@@ -446,9 +502,31 @@ fn pattern_name(p: Pattern) -> &'static str {
     }
 }
 
-/// Read the HAT EEPROM, select the profile and open the driver.
+/// The profile for `--panel MODEL`. With no model: the 13.3" panel for the
+/// simulator, and the panel that the HAT EEPROM names for hardware.
+fn select_profile(model: Option<&str>, simulator: bool) -> Result<PanelProfile> {
+    match model {
+        Some(id) => PanelProfile::by_id(id).with_context(|| {
+            let ids: Vec<&str> = PanelProfile::all().iter().map(|p| p.id).collect();
+            format!("unknown panel model '{id}'. Use one of: {}", ids.join(", "))
+        }),
+        None if simulator => Ok(PanelProfile::inky_impression_13()),
+        None => detect_profile(),
+    }
+}
+
+/// The simulator, or the driver for the panel on this computer.
+fn open_panel(simulator: Option<PathBuf>, model: Option<&str>) -> Result<Box<dyn Panel>> {
+    let profile = select_profile(model, simulator.is_some())?;
+    match simulator {
+        Some(path) => Ok(Box::new(Simulator::new(profile, path))),
+        None => open_hardware(profile),
+    }
+}
+
+/// Read the HAT EEPROM and select the profile.
 #[cfg(target_os = "linux")]
-fn open_detected_panel() -> Result<Box<dyn Panel>> {
+fn detect_profile() -> Result<PanelProfile> {
     let e = gatefold_panel::eeprom::read("/dev/i2c-1").context("reading the HAT EEPROM")?;
     let profile = PanelProfile::for_display_variant(e.display_variant).with_context(|| {
         format!(
@@ -458,23 +536,21 @@ fn open_detected_panel() -> Result<Box<dyn Panel>> {
         )
     })?;
     tracing::info!(variant = e.display_variant, "detected {}", profile.name);
-    open_hardware()
+    Ok(profile)
 }
 
 #[cfg(not(target_os = "linux"))]
-fn open_detected_panel() -> Result<Box<dyn Panel>> {
+fn detect_profile() -> Result<PanelProfile> {
     anyhow::bail!("the panel driver needs Linux. Use --simulator FILE.png")
 }
 
 #[cfg(target_os = "linux")]
-fn open_hardware() -> Result<Box<dyn Panel>> {
-    use gatefold_panel::hal::{LinuxHal, Wiring};
-    let hal = LinuxHal::open(Wiring::default()).context("opening the panel GPIO and SPI")?;
-    Ok(Box::new(gatefold_panel::El133uf1::new(hal)))
+fn open_hardware(profile: PanelProfile) -> Result<Box<dyn Panel>> {
+    gatefold_panel::open(profile).context("opening the panel GPIO and SPI")
 }
 
 #[cfg(not(target_os = "linux"))]
-fn open_hardware() -> Result<Box<dyn Panel>> {
+fn open_hardware(_profile: PanelProfile) -> Result<Box<dyn Panel>> {
     anyhow::bail!("the panel driver needs Linux. Use --simulator FILE.png")
 }
 

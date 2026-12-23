@@ -99,7 +99,7 @@ curl -X POST http://127.0.0.1:8080/api/v1/actions/button/b
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/v1/state` | Panel, orientation, photo on the panel, last refresh, photo counts, quiet state, last button push |
+| `GET /api/v1/state` | Panel, orientation, photo on the panel, last refresh, photo counts, quiet state, last button push. `panel` has the model, the size, the number of inks (`colours`), `small`, the four layout lists and `refresh_times`. `small` is `true` for a panel of 7.3" or less: each layout has an arrangement for the size. From 1.6.0, a small panel has each layout, so each list has all the values. `music_layouts` has the values of the `layout` setting that the panel has. `video_layouts`, `audiobook_layouts` and `podcast_layouts` do the same for the layout settings of films and TV, audiobooks and podcasts. The panel shows Standard for a value that is not in its list. `refresh_times` has one entry for each speed of the panel |
 | `GET /api/v1/events` | Server-sent events. Gatefold sends a `change` event after each change. Then read the state again |
 | `GET /api/v1/settings` | All settings |
 | `PATCH /api/v1/settings` | Change settings. Send a partial JSON object |
@@ -128,6 +128,21 @@ Read [Updates from the web UI](updates.md) for the install steps.
 | `GET /api/v1/photos/{id}/thumb.png` | Preview. Add `?orientation=portrait` for the other orientation |
 | `GET /api/v1/photos/{id}/source.jpg` | The photo for the crop editor |
 | `GET /api/v1/preview/current.png` | The frame on the panel, in the palette colours |
+
+An upload has a limit of 50 MB for each file. A request has no limit, so
+one request can have many files. The web UI sends each file in its own
+request.
+
+The answer to an upload is a list with one photo for each file. The status
+is `201`. Each photo has a `duplicate` field. If a file is already in the
+crate, the upload adds nothing for that file: the list has the photo in
+the crate, with `duplicate: true`. If all the files are already in the
+crate, the status is `200`. Gatefold compares the SHA-256 of the files. A
+photo has this value in its `sha256` field.
+
+Thus a request that the browser sends two times does not make copies. A
+browser can send a request again by itself when it does not get the
+answer.
 
 ### Actions
 

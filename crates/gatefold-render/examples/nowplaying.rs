@@ -2,10 +2,20 @@
 //!
 //! cargo run --release -p gatefold-render --example nowplaying -- OUT_DIR [COVER] [--paused] [--no-next]
 //!
-//! Without COVER, the layouts draw the item with no art.
+//! Without COVER, the layouts draw the item with no art. More options:
+//!
+//! - `--panel=MODEL`: a panel profile, for example `inky-impression-57-7colour`.
+//! - `--size=WxH@INCHES`: a panel of this size with the Spectra 6 inks, for
+//!   a size that has no profile yet. Example: `--size=800x480@7.3`.
+//! - `--media=spoken` or `--media=video`: the kind of item.
+//! - `--next=TITLE` and `--next-artist=NAME`: the next track.
+//! - `--dither=gatefold`: the Gatefold dither method for the cover. The
+//!   default is the Pimoroni method.
+//!
+//! A small panel has four layouts, so the example writes those four.
 
 use gatefold_panel::PanelProfile;
-use gatefold_render::nowplaying::{ArtTone, Layout, Scene, Track, render};
+use gatefold_render::nowplaying::{ArtTone, Layout, Media, Scene, Track, render};
 use gatefold_render::{Orientation, decode, preview};
 
 fn main() {
@@ -14,7 +24,22 @@ fn main() {
     let pos: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let out = std::path::Path::new(pos.first().expect("OUT_DIR"));
     std::fs::create_dir_all(out).expect("out dir");
-    let profile = PanelProfile::inky_impression_13();
+    let opt = |name: &str| {
+        flags
+            .iter()
+            .find_map(|f| f.strip_prefix(&format!("--{name}=")).map(str::to_string))
+    };
+    let mut profile = match opt("panel") {
+        Some(id) => PanelProfile::by_id(&id).expect("a panel model"),
+        None => PanelProfile::inky_impression_13(),
+    };
+    if let Some(size) = opt("size") {
+        let (wh, inches) = size.split_once('@').expect("WxH@INCHES");
+        let (w, h) = wh.split_once('x').expect("WxH@INCHES");
+        profile.width = w.parse().expect("width");
+        profile.height = h.parse().expect("height");
+        profile.diagonal_in = inches.parse().expect("inches");
+    }
     let art = pos.get(1).map(|p| {
         let bytes = std::fs::read(p).expect("cover");
         decode(
@@ -29,11 +54,6 @@ fn main() {
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "noart".into());
     let long = flags.iter().any(|f| *f == "--long");
-    let opt = |name: &str| {
-        flags
-            .iter()
-            .find_map(|f| f.strip_prefix(&format!("--{name}=")).map(str::to_string))
-    };
     let tag = opt("tag").map(|t| format!("{tag}-{t}")).unwrap_or(tag);
     let scene = Scene {
         now: Track {
@@ -54,8 +74,8 @@ fn main() {
             album: Some(opt("album").unwrap_or_else(|| "Songs for an Empty Pier".into())),
         },
         next: (!flags.iter().any(|f| *f == "--no-next")).then(|| Track {
-            title: "Low Tide".into(),
-            artist: Some("The Quiet Weather".into()),
+            title: opt("next").unwrap_or_else(|| "Low Tide".into()),
+            artist: Some(opt("next-artist").unwrap_or_else(|| "The Quiet Weather".into())),
             album: None,
         }),
         then: (!flags.iter().any(|f| *f == "--no-next")).then(|| Track {
@@ -64,14 +84,34 @@ fn main() {
             album: None,
         }),
         art,
-        service: "Navidrome".into(),
+        service: opt("service").unwrap_or_else(|| "Navidrome".into()),
         paused: flags.iter().any(|f| *f == "--paused"),
-        media: Default::default(),
+        media: match opt("media").as_deref() {
+            Some("spoken") => Media::Spoken,
+            Some("video") => Media::Video,
+            _ => Media::Music,
+        },
     };
-    for layout in Layout::ALL {
+    let only = opt("layout");
+    let layouts: Vec<Layout> = Layout::for_panel(&profile)
+        .iter()
+        .copied()
+        .filter(|l| {
+            only.as_deref()
+                .is_none_or(|o| o.split(',').any(|s| s == l.slug()))
+        })
+        .collect();
+    for layout in layouts {
         for (o, name) in [(Orientation::Landscape, "l"), (Orientation::Portrait, "p")] {
             let t = std::time::Instant::now();
-            let frame = render(&scene, layout, &profile, o, ArtTone::default());
+            let tone = match opt("dither").as_deref() {
+                Some("gatefold") => ArtTone {
+                    method: gatefold_render::Dither::FloydSteinberg,
+                    lift: 0.0,
+                },
+                _ => ArtTone::default(),
+            };
+            let frame = render(&scene, layout, &profile, o, tone);
             let ms = t.elapsed().as_millis();
             let img = preview(&frame, &profile, o);
             let path = out.join(format!("{tag}-{}-{name}.png", layout.slug()));
