@@ -461,7 +461,7 @@ on the desktop:
       4" panels.
 - `sh scripts/check.sh` completes with no error: 227 tests pass.
 - The build for the Pi (`scripts/build-pi.sh`, aarch64) completes with
-  no error. This binary did not run on a Pi.
+  no error.
 
 Checks on the Pi with the 13.3" panel (2026-12-23), with the build of
 Tube, Listing and Admit One (not the eleven layouts above):
@@ -481,7 +481,16 @@ Tube, Listing and Admit One (not the eleven layouts above):
   gave an answer.
 - We did not look at these layouts on the panel.
 
-The eleven layouts above did not run on a Pi or on a panel.
+Checks on the Pi with the 5.7" panel (2026-12-23), with the build that
+has the eleven layouts above:
+
+- The binary of the build for the Pi became the service. The service
+  started and found the panel.
+- The owner looked at the layouts on the panel and accepted them. We do
+  not have a record of the layouts and the orientations that the owner
+  looked at.
+
+The eleven layouts above did not run on the Pi with the 13.3" panel.
 
 Checks on the Pi with the 5.7" panel (2026-12-22):
 
