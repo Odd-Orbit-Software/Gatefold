@@ -61,21 +61,12 @@ panels.
    address screen and the buttons. The web UI uses the size of the panel
    for its previews. It hides the speed setting on a panel with one
    speed.
-3. **Layouts for small panels.** Standard is complete on the branch, for
-   each kind (music, film, TV, audiobook and podcast), landscape and
-   portrait. Tour Bill, Centre Label and Riso Print are complete on the
-   branch for music. Tube (films and TV), Listing (audiobooks and
-   podcasts) and Admit One (podcasts) are complete on the branch.
-   Settings shows only the layouts that a small panel has.
-   `docs/design/render.md` gives the sizes and the arrangements. The
-   layouts that remain are:
-   - Music: Cassette, Mixtape and Tape deck.
-   - Films and TV: Lobby one-sheet and Rental tape.
-   - Audiobooks: Off the shelf, Library book, Paperback and Open book.
-   - Podcasts: On air and Archive tape.
-   - Riso Print for films, TV, audiobooks and podcasts.
-
-   Add them later, one design round for each.
+3. **Layouts for small panels.** Complete on the branch. A small panel
+   has each layout of the 13.3" panel, for each kind (music, film, TV,
+   audiobook and podcast), landscape and portrait. Each one is a design
+   for the size. `docs/design/render.md` gives the sizes, the
+   arrangements and the tests. The owner saw Standard on the 5.7" panel.
+   The owner did not see the other layouts on a panel.
 4. **The other three controllers.** Complete on the branch, but not
    tested on a panel. AC073TC1A, E640 and E673, each with a transcript
    test. `docs/design/panel.md` gives the sequences and the busy waits.
@@ -96,6 +87,13 @@ review before it is complete.
   the artist and the state.
 - A small layout keeps the one idea of its 13.3" layout. It can have a
   different arrangement.
+- The title is the most important item. A drawing becomes smaller and a
+  row goes away before the title loses letters.
+- A name or a fact does not show as a part. A shorter form comes first
+  ("by" for "Written by", a short month). If no form has room, the item
+  goes away. "…" is the last step, and only for the title.
+- PAUSED is a word, and it does not go away.
+- An empty place in a layout is a fault.
 
 ## Open items
 

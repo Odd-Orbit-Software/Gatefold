@@ -550,9 +550,9 @@ pub enum VideoLayout {
     RisoPrint,
 }
 
-/// The layouts that a panel has for one kind of item. A small panel has
-/// fewer layouts, and it shows Standard for a layout that it does not
-/// have.
+/// The layouts that a panel has for one kind of item. A panel shows
+/// Standard for a layout that it does not have. From 1.6.0, a small
+/// panel has each layout, in an arrangement for its size.
 macro_rules! layouts_for_panel {
     ($kind:ident, [$($all:ident),+], [$($small:ident),+]) => {
         impl $kind {
@@ -586,17 +586,19 @@ layouts_for_panel!(
     [
         Listing, Shelf, Library, Paperback, OpenBook, Standard, RisoPrint
     ],
-    [Listing, Standard]
+    [
+        Listing, Shelf, Library, Paperback, OpenBook, Standard, RisoPrint
+    ]
 );
 layouts_for_panel!(
     PodcastLayout,
     [Ticket, Listing, OnAir, ArchiveTape, Standard, RisoPrint],
-    [Ticket, Listing, Standard]
+    [Ticket, Listing, OnAir, ArchiveTape, Standard, RisoPrint]
 );
 layouts_for_panel!(
     VideoLayout,
     [Tube, OneSheet, Rental, Standard, RisoPrint],
-    [Tube, Standard]
+    [Tube, OneSheet, Rental, Standard, RisoPrint]
 );
 
 /// The value after `v` in `all`, from the start after the end.
@@ -1141,60 +1143,39 @@ mod tests {
             s.next_layout(K::Audiobook, large);
         }
         assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);
-        // A small panel has four music layouts. It shows Standard for a
-        // layout that it does not have, and the button starts from there.
+        // A small panel has the same layouts, and the button goes
+        // through them in the same order.
         let small = &gatefold_panel::PanelProfile::inky_impression_57();
         let mut s = Settings::default();
         let mut seen = vec![s.layout];
-        for _ in 0..4 {
+        for _ in 0..7 {
             assert!(s.next_layout(K::Track, small));
             seen.push(s.layout);
         }
-        assert_eq!(
-            seen,
-            [
-                Layout::TourBill,
-                Layout::CentreLabel,
-                Layout::RisoPrint,
-                Layout::Standard,
-                Layout::TourBill
-            ]
-        );
-        s.layout = Layout::Mixtape;
-        assert!(s.next_layout(K::Track, small));
-        assert_eq!(s.layout, Layout::TourBill);
-        // It has two layouts for a film, a TV episode and an audiobook, and
-        // three for a podcast. A layout that it does not have counts as
-        // Standard.
+        assert_eq!(seen[..7], Layout::ALL);
+        assert_eq!(seen[7], Layout::TourBill);
         let mut s = Settings::default();
         assert!(s.next_layout(K::Movie, small));
-        assert_eq!(s.now_playing.video, VideoLayout::Standard);
+        assert_eq!(s.now_playing.video, VideoLayout::OneSheet);
         assert_eq!(s.now_playing.tv, VideoLayout::Tube);
-        assert!(s.next_layout(K::Movie, small));
-        assert_eq!(s.now_playing.video, VideoLayout::Tube);
         s.now_playing.tv = VideoLayout::Rental;
         assert!(s.next_layout(K::TvEpisode, small));
-        assert_eq!(s.now_playing.tv, VideoLayout::Tube);
+        assert_eq!(s.now_playing.tv, VideoLayout::Standard);
         assert!(s.next_layout(K::Audiobook, small));
-        assert_eq!(s.now_playing.audiobook, AudiobookLayout::Standard);
-        assert!(s.next_layout(K::Audiobook, small));
-        assert_eq!(s.now_playing.audiobook, AudiobookLayout::Listing);
+        assert_eq!(s.now_playing.audiobook, AudiobookLayout::Shelf);
         let mut seen = vec![s.now_playing.podcast];
-        for _ in 0..3 {
+        for _ in 0..PodcastLayout::ALL.len() {
             assert!(s.next_layout(K::PodcastEpisode, small));
             seen.push(s.now_playing.podcast);
         }
-        assert_eq!(
-            seen,
-            [
-                PodcastLayout::Ticket,
-                PodcastLayout::Listing,
-                PodcastLayout::Standard,
-                PodcastLayout::Ticket
-            ]
-        );
-        assert_eq!(PodcastLayout::OnAir.on(small), PodcastLayout::Standard);
-        assert_eq!(PodcastLayout::OnAir.on(large), PodcastLayout::OnAir);
+        assert_eq!(seen[..6], *PodcastLayout::ALL);
+        assert_eq!(seen[6], PodcastLayout::Ticket);
+        for p in [small, large] {
+            assert_eq!(PodcastLayout::OnAir.on(p), PodcastLayout::OnAir);
+            assert_eq!(VideoLayout::for_panel(p), VideoLayout::ALL);
+            assert_eq!(AudiobookLayout::for_panel(p), AudiobookLayout::ALL);
+            assert_eq!(PodcastLayout::for_panel(p), PodcastLayout::ALL);
+        }
         let s = Settings::default();
         assert_eq!(
             s.buttons.action(gatefold_panel::buttons::Button::C),

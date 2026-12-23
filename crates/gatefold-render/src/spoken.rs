@@ -104,6 +104,12 @@ pub fn render(
         // an episode.
         match (layout, s.kind) {
             (Layout::Ticket, Kind::Podcast) => crate::small_spoken::ticket(&mut d, s),
+            (Layout::Shelf, Kind::Audiobook) => crate::small_books::shelf(&mut d, s),
+            (Layout::Library, Kind::Audiobook) => crate::small_books::library(&mut d, s),
+            (Layout::Paperback, Kind::Audiobook) => crate::small_books::paperback(&mut d, s),
+            (Layout::OpenBook, Kind::Audiobook) => crate::small_books::open_book(&mut d, s),
+            (Layout::OnAir, Kind::Podcast) => crate::small_shows::on_air(&mut d, s),
+            (Layout::ArchiveTape, Kind::Podcast) => crate::small_shows::archive_tape(&mut d, s),
             _ => crate::small_spoken::listing(&mut d, s),
         }
         return d.canvas.into_frame(orientation);

@@ -5,7 +5,7 @@ the artist. Audiobooks, podcasts, films and TV episodes have their own
 layouts. Select the layouts in **Settings**. Each layout has a landscape
 version and a portrait version.
 
-A small panel (7.3" and smaller) has fewer layouts, and each one has an
+A small panel (7.3" and smaller) has the same layouts. Each one has an
 arrangement for the size of the panel. Refer to
 [Music on a small panel](#music-on-a-small-panel) and to
 [The other kinds on a small panel](#the-other-kinds-on-a-small-panel).
@@ -87,7 +87,7 @@ starts.
 
 ### Music on a small panel
 
-A small panel (7.3" and smaller) has four of the music layouts. Each one
+A small panel (7.3" and smaller) has the seven music layouts. Each one
 has an arrangement for the size of the panel. Select a layout in
 **Settings → Now-playing layout**.
 
@@ -97,45 +97,88 @@ has an arrangement for the size of the panel. Select a layout in
 | **Centre Label** | A record half out of its sleeve, on one ink from the cover. The cover is on the sleeve. Two labels show the service and NOW PLAYING or PAUSED. PAUSED is on a solid label. The title is in very large capitals below the record, with the artist under a rule. NEXT is at the right of the record. |
 | **Riso Print** | Two inks on white. A frame in the second ink is a small distance out of register with the cover. The service is at the top of the text. The lines of the title change between the two inks. The artist, the album and NEXT are below the title. |
 | **Standard** | The cover on a dark blur of the cover. The title, the artist and the service are below it or beside it. It does not show the next track. |
+| **Cassette and case** | The card of a cassette case, on one ink from the cover. The card has the cover, the artist and the album. Two labels show NOW PLAYING or PAUSED, and the service. The title is in large capitals, with NEXT below it. A cassette is below the text. |
+| **Mixtape** | A home-made tape, on one ink from the cover. The cover and the title are at the left, with the artist after the word "by". A card of ruled paper shows the track that plays and the next two tracks as a numbered list. A red arrow shows the track that plays. The card also shows NOW PLAYING or PAUSED, and the service. |
+| **Tape deck** | The cover and the title on one ink from the cover, above the keys of a tape deck. The keys are REWIND, PLAY, PAUSE, FORWARD and STOP. The PLAY key is green while the track plays. The PAUSE key is yellow after you pause the player. The artist, NEXT and the service are below the title. |
 
-![The four music layouts on a 5.7" panel](../images/panel-small-music.jpg)
+![Tour Bill, Centre Label, Riso Print and Standard on a 5.7" panel](../images/panel-small-music.jpg)
+
+![Cassette and case, Mixtape and Tape deck on a 5.7" panel](../images/panel-small-tapes.jpg)
 
 - In portrait, each layout shows the cover, the title, the artist, the
-  service and PAUSED. On the 5.7" panel, portrait does not show the album
-  and the next track. The 4" and 7.3" panels are taller: Tour Bill, Riso
-  Print and Centre Label show the next track there when they have room.
+  service and PAUSED. Cassette and case, Mixtape and Tape deck also show
+  the next track in portrait. On the 5.7" panel, the other layouts do not
+  show the album and the next track in portrait. The 4" and 7.3" panels
+  are taller: Tour Bill, Riso Print and Centre Label show the next track
+  there when they have room.
+- In portrait, Riso Print gives a long artist two lines before the
+  artist loses letters.
 - For a very long title, Riso Print removes smaller items before the
   title loses letters. The album goes away first.
-- If the layout setting is Cassette and case, Mixtape or Tape deck, a
-  small panel shows Standard.
+- In Cassette and case, the cassette becomes smaller before NEXT goes
+  away or the title loses letters.
+- In Mixtape, the card shows the artist of each track only if all the
+  tracks then have room. In portrait, the card shows fewer tracks if the
+  cover would become too small.
+- In Mixtape, all the tracks have one text size. A long title uses two
+  lines of the card if a line is free. In portrait, the labels are on
+  the line of the word MIXTAPE. If they have no room there, they are at
+  the foot of the card.
+- In Cassette and case and in Tape deck, an album with the same name as
+  the artist shows one time. In Cassette and case, an album that is too
+  long for the card does not show.
 - Series mode and album mode work as on the 13.3" panel.
-- The button action **Next now-playing layout** goes through the four
+- The button action **Next now-playing layout** goes through the seven
   layouts while music plays.
 
 ### The other kinds on a small panel
 
-A small panel has these layouts for audiobooks, podcasts, films and TV
-episodes. Select them in **Settings → Audiobook and podcast layout** and
-in **Settings → Film and TV layout**.
+A small panel has each layout for audiobooks, podcasts, films and TV
+episodes, in an arrangement for its size. Select them in **Settings →
+Audiobook and podcast layout** and in **Settings → Film and TV layout**.
 
 | Layout | For | What it shows on a small panel |
 |---|---|---|
 | **Tube** | Films and TV episodes | A portable television with the picture on its screen, on a red floor. The name of the show or the film is in tall capitals beside it. A TV episode shows SERIES and EPISODE in a yellow box, with the episode title below it. A film shows the year, the runtime and the rating. Two labels on the floor show NOW WATCHING or PAUSED, and the service. This is the default. |
 | **Listing** | Audiobooks and podcasts | A radio-guide listing. The cover is at the left. A slab of one ink from the cover shows the series and the part, or the show and the episode number. The title is in large capitals. READ BY and WRITTEN BY, or FROM and OUT, are under a rule. A black band at the foot shows AUDIOBOOK or PODCAST, and the service. This is the default for audiobooks. |
 | **Admit One** | Podcasts | An admission ticket on one ink from the cover. The stub shows the episode number. If the show has no numbers, the stub shows the date. The main part shows the show art, the show and the episode title. A line at the foot shows PODCAST and the service. This is the default for podcasts. |
+| **Lobby one-sheet** | Films and TV episodes | The poster in a black frame with a row of cinema lamps, on one ink from the poster. The lamps are yellow while the item plays. After you pause the player, they are white rings. A plate below the poster shows NOW SHOWING or PAUSED. The name is in large capitals, with the episode title and the facts below it. The service is on a black label. A wide picture is at the top left, with the name across the frame below it. |
+| **Rental tape** | Films and TV episodes | The poster as the sleeve of a rental tape, on one ink from the poster. A yellow shop sticker on the sleeve shows the service. The name is in large capitals, with the episode title and the facts below it. A video tape is below the text. Its label shows NOW WATCHING, or PAUSED in red. A wide picture is at the top left, with the tape beside it and the text below it. |
+| **Off the shelf** | Audiobooks | A shelf of books, on one ink from the cover. The title is across the top in very large capitals. The book that plays has its cover to the front. The other books are spines with titles from your library. Two labels show NOW LISTENING or PAUSED, and the service. The author is at the left of the labels. In portrait, the reader and the author are above the labels. |
+| **Library book** | Audiobooks | The cover with a red DUE stamp below it, on one ink from the cover. The date on the stamp is decoration: it is one week after today. A white card shows the title, the series and the credits. Two labels show NOW LISTENING or PAUSED, and the service. |
+| **Paperback** | Audiobooks | A paperback on white. The author is on a black band of the cover. A red disc shows the number of the book in its series. The title is in large capitals beside the book. READ BY and SERIES are rows between rules. Two labels show NOW LISTENING or PAUSED, and the service. |
+| **Open book** | Audiobooks | An open book with a red ribbon, on one ink from the cover. The cover is on the left page. The right page shows the series, the title and the credits. In portrait, the book shows one page, with the cover above the title. Two labels below the book show NOW LISTENING or PAUSED, and the service. |
+| **On air** | Podcasts | The show art above a studio sign, on one ink from the art. The sign shows ON AIR in red on yellow while the episode plays. After you pause the player, the sign shows PAUSED in white on black. The episode title is in large capitals, with the show, the episode number, the date and the service below it. |
+| **Archive tape** | Podcasts | The episode title is across the top on white. An open-reel tape is behind a yellow card, on one ink from the art. The card shows the show art and the typed rows PROGRAMME, NUMBER and DATE. If the card is too small for three rows, one row with the name EPISODE shows the number and the date. A label shows NOW LISTENING or PAUSED, and a green label shows the service. |
+| **Riso Print** | All four kinds | The music layout of this name. Two inks on white, with the cover or the poster in a frame that is a small distance out of register. The title is large and its lines change between the two inks. The author, the show or the facts are below the title. |
 | **Standard** | All four kinds | The cover or the poster on a dark blur of the picture. The title, the author or the show, and the service are below it or beside it. |
 
 ![Tube, Listing and Admit One on a 5.7" panel](../images/panel-small-media.jpg)
+
+![Lobby one-sheet, Rental tape, Off the shelf, Library book, Paperback, Open book, On air and Archive tape on a 5.7" panel](../images/panel-small-more.jpg)
 
 - In portrait, the television, the cover or the stub is at the top, and
   the title is below it.
 - The title is the most important item. For a long title, a layout
   removes smaller items before the title loses letters. In Listing, the
   second credit goes away first, then the first credit.
-- After you pause the player, the label or the foot line shows PAUSED.
-- A small panel does not have each layout of the 13.3" panel. Examples
-  are Rental tape, Off the shelf and On air. If a layout setting is one
-  of these, the panel shows Standard.
+- A drawing becomes smaller before the title loses letters. Examples are
+  the video tape of Rental tape and the spines of Off the shelf.
+- A drawing also becomes smaller before a row goes away. For example,
+  the show art of On air becomes smaller in portrait.
+- If a label has no room, NOW LISTENING or NOW WATCHING goes away before
+  the author or a typed row goes away. PAUSED always shows.
+- In Open book, a long series shows only the number of the book. The
+  series goes away before a credit goes away.
+- A row of facts loses its last fact first. For example, a narrow frame
+  shows "Series 2 · Episode 5" and not the year and the runtime.
+- A credit that is too long for its place does not show as a part of a
+  name. "Written by" becomes "by" first.
+- In Off the shelf, a spine shows a title only if all the title has room.
+- After you pause the player, the label, the sign, the plate or the foot
+  line shows PAUSED.
+- A panel with only four inks has no layout that needs a missing ink.
+  Each layout uses the inks that the panel has.
 - The button action **Next now-playing layout** goes through the layouts
   of the kind of item that plays.
 

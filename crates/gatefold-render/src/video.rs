@@ -82,8 +82,13 @@ pub fn render(
         portrait: matches!(orientation, Orientation::Portrait),
     };
     if crate::is_small(profile) {
-        // A small panel has one layout for a film or an episode.
-        crate::small_video::tube(&mut d, v);
+        // The small layouts have the spirit of the 13.3" layouts, but
+        // they are not copies at a smaller scale.
+        match layout {
+            Layout::Tube => crate::small_video::tube(&mut d, v),
+            Layout::OneSheet => crate::small_films::one_sheet(&mut d, v),
+            Layout::Rental => crate::small_films::rental(&mut d, v),
+        }
         return d.canvas.into_frame(orientation);
     }
     match layout {

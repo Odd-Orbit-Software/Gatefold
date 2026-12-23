@@ -84,32 +84,19 @@ const SMALL_LAYOUTS: Partial<Record<Layout, { desc: string; art: string }>> = {
     desc: 'The cover on a dark blur of the cover. The title and the artist are below it, or beside it on a wide frame.',
     art: STANDARD_ART,
   },
+  cassette: {
+    desc: 'The cover as the card of a cassette case, with the artist and the album on the card. The title is beside it, above a cassette.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#c3312d"/><rect x="5" y="5" width="28" height="50" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="5" y="5" width="28" height="28" fill="#2747b3" stroke="#141414" stroke-width="1"/><rect x="8" y="38" width="18" height="3" fill="#141414"/><rect x="8" y="45" width="13" height="2.5" fill="#141414"/><rect x="38" y="5" width="15" height="4.5" fill="#e6c02a" stroke="#141414" stroke-width="0.6"/><rect x="55" y="5" width="12" height="4.5" fill="#141414"/><rect x="38" y="14" width="34" height="7" fill="#fff"/><rect x="38" y="24" width="24" height="2.5" fill="#fff"/><rect x="38" y="33" width="36" height="22" rx="2" fill="#fff" stroke="#141414" stroke-width="1.2"/><rect x="41" y="36" width="30" height="4" fill="#e6c02a"/><rect x="46" y="43" width="20" height="7" rx="1" fill="#141414"/><circle cx="51" cy="46.5" r="2" fill="#2747b3"/><circle cx="61" cy="46.5" r="2" fill="#2747b3"/></svg>`,
+  },
+  mixtape: {
+    desc: 'A home-made tape: the cover and the title, and the queue as a numbered track list on ruled paper.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#e6c02a"/><rect x="5" y="5" width="27" height="27" fill="#2747b3" stroke="#141414" stroke-width="1"/><rect x="5" y="37" width="27" height="6" fill="#141414"/><rect x="5" y="47" width="18" height="3" fill="#141414"/><rect x="37" y="5" width="38" height="50" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="41" y="9" width="16" height="3" fill="#141414"/><path d="M37 23 H75 M37 31 H75 M37 39 H75 M37 47 H75" stroke="#2747b3" stroke-width="0.6"/><path d="M46 15 V47" stroke="#c3312d" stroke-width="0.6"/><path d="M40 17.500 L43 19.500 L40 21.500 Z" fill="#c3312d"/><rect x="49" y="18" width="20" height="3" fill="#141414"/><rect x="49" y="26" width="14" height="3" fill="#141414"/><rect x="49" y="34" width="17" height="3" fill="#141414"/><rect x="60" y="49" width="12" height="4" fill="#2c7a41"/></svg>`,
+  },
+  'tape-deck': {
+    desc: 'The cover and the title above the keys of a tape deck. The lit key shows play or pause.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect x="5" y="5" width="32" height="32" fill="#e6c02a" stroke="#141414" stroke-width="1"/><rect x="42" y="7" width="32" height="7" fill="#fff"/><rect x="42" y="17" width="24" height="7" fill="#fff"/><rect x="42" y="28" width="20" height="3" fill="#fff"/><rect x="42" y="34" width="13" height="2.5" fill="#fff"/><rect y="42" width="80" height="18" fill="#141414"/><rect x="5" y="48" width="12" height="8" rx="1" fill="none" stroke="#fff" stroke-width="1"/><rect x="19.500" y="48" width="12" height="8" rx="1" fill="#2c7a41"/><rect x="34" y="48" width="12" height="8" rx="1" fill="none" stroke="#fff" stroke-width="1"/><rect x="48.500" y="48" width="12" height="8" rx="1" fill="none" stroke="#fff" stroke-width="1"/><rect x="63" y="48" width="12" height="8" rx="1" fill="none" stroke="#fff" stroke-width="1"/></svg>`,
+  },
 };
-
-/**
- * The same for the layouts of the other kinds: the description for a small
- * panel, where the arrangement or the content is different.
- */
-const SMALL_AUDIOBOOK: Partial<Record<AudiobookLayout, string>> = {
-  listing: 'A radio-guide listing: the series and part, a large title, and who reads it. The writer shows too if the title leaves room.',
-  standard: 'The cover on a dark blur of the cover. The title and the author are below it, or beside it on a wide frame.',
-};
-const SMALL_PODCAST: Partial<Record<PodcastLayout, string>> = {
-  listing: 'The same listing as for audiobooks: the show and the episode number, a large title, and the publisher. The date shows too if the title leaves room.',
-  standard: 'The cover on a dark blur of the cover. The title and the show are below it, or beside it on a wide frame.',
-};
-const SMALL_VIDEO_ART: Partial<Record<VideoLayout, () => string>> = {
-  tube: () => TUBE_ART(50, -4),
-};
-const SMALL_VIDEO: Partial<Record<VideoLayout, string>> = {
-  tube: 'A portable television with a picture of the film or the episode on its screen. The title is in tall capitals. A TV episode has its series and its episode number in a yellow box.',
-  standard: 'The poster on a dark blur of the poster. The title is below it, or beside it on a wide frame.',
-};
-
-/** The layouts of `all` that the panel has, with the descriptions for a small panel. */
-function forPanel<T extends string, O extends { value: T; desc: string }>(all: O[], has: T[] | undefined, small: Partial<Record<T, string>> | null): O[] {
-  return all.filter(l => !has || has.includes(l.value)).map(l => (small && small[l.value] ? { ...l, desc: small[l.value] as string } : l));
-}
 
 /**
  * The Tube. On a small panel, the labels are on the floor and the text is
@@ -238,6 +225,69 @@ const VIDEO_LAYOUTS: { value: VideoLayout; name: string; desc: string; art: stri
     art: STANDARD_ART,
   },
 ];
+
+/**
+ * A small panel (7.3" and smaller) draws the layouts of the other kinds in
+ * a different arrangement too. Each has its own description, and its own
+ * drawing where the arrangement is different.
+ */
+type SmallLayout = { desc: string; art?: string };
+const SMALL_RISO_ART = (SMALL_LAYOUTS['riso-print'] as { art: string }).art;
+const SMALL_AUDIOBOOK: Partial<Record<AudiobookLayout, SmallLayout>> = {
+  listing: { desc: 'A radio-guide listing: the series and part, a large title, and who reads it. The writer shows too if the title leaves room.' },
+  shelf: {
+    desc: 'The book with its cover to the front, on a shelf with other books from your library. The title is across the top.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect x="5" y="5" width="52" height="8" fill="#fff"/><rect y="47" width="80" height="2.500" fill="#141414"/><rect x="5" y="23" width="8" height="24" fill="#e6c02a" stroke="#141414" stroke-width="0.800"/><rect x="13" y="19" width="8" height="28" fill="#c3312d" stroke="#141414" stroke-width="0.800"/><rect x="21" y="24" width="8" height="23" fill="#fff" stroke="#141414" stroke-width="0.800"/><rect x="29" y="21" width="8" height="26" fill="#2c7a41" stroke="#141414" stroke-width="0.800"/><rect x="37" y="23" width="8" height="24" fill="#141414"/><rect x="49" y="20" width="26" height="27" fill="#2c7a41" stroke="#fff" stroke-width="1.200"/><rect x="45" y="52" width="16" height="4.500" fill="#e6c02a" stroke="#141414" stroke-width="0.600"/><rect x="63" y="52" width="12" height="4.500" fill="#141414"/></svg>`,
+  },
+  library: {
+    desc: 'A library book: the cover with a due date stamp below it, and the card with the title and the credits.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#e6c02a"/><rect x="5" y="5" width="28" height="28" fill="#2747b3" stroke="#fff" stroke-width="1"/><rect x="5" y="39" width="28" height="16" fill="#fff" stroke="#c3312d" stroke-width="1.200"/><rect x="9" y="43" width="12" height="2" fill="#c3312d"/><rect x="9" y="48" width="20" height="4" fill="#c3312d"/><rect x="38" y="5" width="16" height="4.500" fill="#fff" stroke="#141414" stroke-width="0.600"/><rect x="56" y="5" width="14" height="4.500" fill="#141414"/><rect x="38" y="14" width="37" height="41" fill="#fff" stroke="#141414" stroke-width="1"/><rect x="38" y="14" width="37" height="3" fill="#c3312d"/><rect x="42" y="22" width="26" height="6" fill="#141414"/><rect x="42" y="31" width="18" height="6" fill="#141414"/><rect x="42" y="42" width="24" height="2" fill="#141414"/><rect x="42" y="47" width="20" height="2" fill="#141414"/></svg>`,
+  },
+  paperback: {
+    desc: 'A paperback with the author on its cover and the number of the book on a red disc. The title and the credits are beside it.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="5" y="5" width="30" height="50" fill="#141414"/><rect x="5" y="5" width="30" height="38" fill="#2c7a41" stroke="#141414" stroke-width="1"/><rect x="8" y="47" width="18" height="3" fill="#fff"/><circle cx="31" cy="38" r="5.500" fill="#c3312d" stroke="#fff" stroke-width="0.800"/><rect x="41" y="5" width="16" height="4.500" fill="#e6c02a" stroke="#141414" stroke-width="0.600"/><rect x="59" y="5" width="14" height="4.500" fill="#141414"/><rect x="41" y="14" width="30" height="6" fill="#141414"/><rect x="41" y="23" width="20" height="6" fill="#141414"/><rect x="41" y="36" width="34" height="1" fill="#141414"/><rect x="41" y="40" width="18" height="3" fill="#141414"/><rect x="41" y="47" width="34" height="1" fill="#141414"/><rect x="41" y="51" width="20" height="3" fill="#141414"/></svg>`,
+  },
+  'open-book': {
+    desc: 'An open book with a ribbon. The cover is on the left page, and the series, the title and the credits are on the right page. An upright frame shows one page, with the cover above the title.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2c7a41"/><rect x="5" y="5" width="70" height="40" rx="1" fill="#fff" stroke="#141414" stroke-width="1.200"/><rect x="10" y="9" width="27" height="32" fill="#2747b3"/><path d="M40 5 H43.500 V49 L41.750 47 L40 49 Z" fill="#c3312d"/><rect x="50" y="10" width="18" height="1.800" fill="#141414"/><rect x="48" y="16" width="22" height="5.500" fill="#141414"/><rect x="51" y="24" width="16" height="5.500" fill="#141414"/><rect x="50" y="34" width="18" height="2" fill="#141414"/><rect x="42" y="51" width="16" height="4.500" fill="#fff" stroke="#141414" stroke-width="0.600"/><rect x="60" y="51" width="15" height="4.500" fill="#141414"/></svg>`,
+  },
+  'riso-print': { desc: 'Spot inks on white. The cover frame is a little out of register, and the title changes ink at each line. The author is below the title.', art: SMALL_RISO_ART },
+  standard: { desc: 'The cover on a dark blur of the cover. The title and the author are below it, or beside it on a wide frame.' },
+};
+const SMALL_PODCAST: Partial<Record<PodcastLayout, SmallLayout>> = {
+  listing: { desc: 'The same listing as for audiobooks: the show and the episode number, a large title, and the publisher. The date shows too if the title leaves room.' },
+  'on-air': {
+    desc: 'The show art above a studio sign. The sign shows ON AIR when the episode plays, and PAUSED when it does not.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect x="5" y="5" width="32" height="32" fill="#2c7a41" stroke="#fff" stroke-width="1"/><rect x="5" y="42" width="32" height="13" rx="1.500" fill="#141414" stroke="#fff" stroke-width="0.800"/><rect x="8" y="45" width="26" height="7" fill="#e6c02a" stroke="#c3312d" stroke-width="1"/><rect x="14" y="47" width="14" height="3" fill="#c3312d"/><rect x="42" y="14" width="30" height="7" fill="#fff"/><rect x="42" y="24" width="24" height="7" fill="#fff"/><rect x="42" y="35" width="16" height="3" fill="#fff"/><rect x="42" y="42" width="28" height="2" fill="#fff"/><rect x="42" y="48" width="14" height="2" fill="#fff"/></svg>`,
+  },
+  'archive-tape': {
+    desc: 'An open-reel tape behind the card of its box. The title is across the top. The card has the show, the number and the date.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#fff"/><rect x="5" y="4" width="56" height="8" fill="#141414"/><rect y="16" width="80" height="44" fill="#c3312d"/><circle cx="22" cy="38" r="18" fill="#fff" stroke="#141414" stroke-width="1"/><circle cx="12" cy="36" r="4.500" fill="#c3312d"/><circle cx="14" cy="49" r="4.500" fill="#c3312d"/><rect x="24" y="21" width="51" height="34" fill="#e6c02a" stroke="#141414" stroke-width="1"/><rect x="27" y="24" width="24" height="24" fill="#2c7a41"/><rect x="55" y="24" width="17" height="4.500" fill="#141414"/><rect x="55" y="32" width="14" height="2" fill="#c3312d"/><rect x="55" y="36" width="12" height="2" fill="#141414"/><rect x="55" y="41" width="10" height="2" fill="#c3312d"/><rect x="55" y="48" width="13" height="4.500" fill="#2c7a41" stroke="#141414" stroke-width="0.600"/></svg>`,
+  },
+  'riso-print': { desc: 'Spot inks on white. The cover frame is a little out of register, and the episode title changes ink at each line. The show is below the title.', art: SMALL_RISO_ART },
+  standard: { desc: 'The cover on a dark blur of the cover. The title and the show are below it, or beside it on a wide frame.' },
+};
+const SMALL_VIDEO: Partial<Record<VideoLayout, SmallLayout>> = {
+  tube: {
+    desc: 'A portable television with a picture of the film or the episode on its screen. The title is in tall capitals. A TV episode has its series and its episode number in a yellow box.',
+    art: TUBE_ART(50, -4),
+  },
+  'one-sheet': {
+    desc: 'The poster in a frame of cinema lamps, on one ink from the poster. The lamps are lit when the film plays. The title, year, runtime and rating are beside it.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#c3312d"/><rect x="5" y="5" width="28" height="50" fill="#141414"/><rect x="9" y="9" width="20" height="32" fill="#2747b3"/><circle cx="19" cy="20" r="5" fill="#e6c02a"/><g fill="#e6c02a"><circle cx="7" cy="7" r="0.900"/><circle cx="12" cy="7" r="0.900"/><circle cx="17" cy="7" r="0.900"/><circle cx="22" cy="7" r="0.900"/><circle cx="27" cy="7" r="0.900"/><circle cx="31" cy="7" r="0.900"/><circle cx="7" cy="43" r="0.900"/><circle cx="12" cy="43" r="0.900"/><circle cx="17" cy="43" r="0.900"/><circle cx="22" cy="43" r="0.900"/><circle cx="27" cy="43" r="0.900"/><circle cx="31" cy="43" r="0.900"/><circle cx="7" cy="13" r="0.900"/><circle cx="7" cy="19" r="0.900"/><circle cx="7" cy="25" r="0.900"/><circle cx="7" cy="31" r="0.900"/><circle cx="7" cy="37" r="0.900"/><circle cx="31" cy="13" r="0.900"/><circle cx="31" cy="19" r="0.900"/><circle cx="31" cy="25" r="0.900"/><circle cx="31" cy="31" r="0.900"/><circle cx="31" cy="37" r="0.900"/></g><rect x="9" y="47" width="20" height="3" fill="#fff"/><rect x="61" y="5" width="14" height="5" fill="#141414"/><rect x="38" y="19" width="34" height="8" fill="#fff"/><rect x="38" y="30" width="26" height="8" fill="#fff"/><rect x="38" y="42" width="18" height="3" fill="#fff"/><rect x="38" y="48" width="24" height="2" fill="#fff"/></svg>`,
+  },
+  rental: {
+    desc: 'The poster as the sleeve of a rental tape, with a shop sticker. The tape is below the title, and its label shows play or pause.',
+    art: `<svg viewBox="0 0 80 60"><rect width="80" height="60" fill="#2747b3"/><rect x="5" y="5" width="30" height="50" fill="#c3312d" stroke="#fff" stroke-width="1.500"/><circle cx="20" cy="24" r="8" fill="#e6c02a"/><rect x="5" y="9" width="13" height="5" fill="#e6c02a" stroke="#141414" stroke-width="0.600"/><rect x="40" y="5" width="34" height="8" fill="#fff"/><rect x="40" y="16" width="22" height="8" fill="#fff"/><rect x="40" y="28" width="20" height="2.500" fill="#fff"/><rect x="40" y="35" width="35" height="20" rx="1.500" fill="#141414" stroke="#fff" stroke-width="0.800"/><rect x="43" y="38" width="29" height="8" rx="1" fill="none" stroke="#fff" stroke-width="1"/><circle cx="51" cy="42" r="2.500" fill="#fff"/><circle cx="64" cy="42" r="2.500" fill="#fff"/><rect x="56.500" y="38" width="2" height="8" fill="#fff"/><rect x="43" y="48.500" width="29" height="4" fill="#fff"/></svg>`,
+  },
+  'riso-print': { desc: 'Spot inks on white. The poster frame is a little out of register, and the title changes ink at each line. The episode or the year is below the title.', art: SMALL_RISO_ART },
+  standard: { desc: 'The poster on a dark blur of the poster. The title is below it, or beside it on a wide frame.' },
+};
+
+/** The layouts of `all` that the panel has, with the descriptions and the drawings for a small panel. */
+function forPanel<T extends string, O extends { value: T; desc: string; art: string }>(all: O[], has: T[] | undefined, small: Partial<Record<T, SmallLayout>> | null): O[] {
+  return all.filter(l => !has || has.includes(l.value)).map(l => (small && small[l.value] ? { ...l, ...small[l.value] } : l));
+}
 
 function layoutChoice<T extends string>(name: string, label: string, opts: { value: T; name: string; desc: string; art: string }[], current: T, onChange: (v: T) => void): HTMLElement {
   return h(
@@ -583,7 +633,7 @@ export function settingsScreen(section?: string): Screen {
 
   function renderLive(s: Settings): void {
     // Frame
-    // A small panel has fewer layouts for each kind of item.
+    // A small panel has its own arrangement of each layout.
     const small = data.state?.panel.small ?? false;
     const has = data.state?.panel.music_layouts;
     const layouts = LAYOUTS.filter(l => !has || has.includes(l.value)).map(l => (small ? { ...l, ...SMALL_LAYOUTS[l.value] } : l));
@@ -772,9 +822,7 @@ export function settingsScreen(section?: string): Screen {
     );
 
     // Layout
-    const layout = small
-      ? group('Now-playing layout', `What the frame shows when music plays. A panel of this size has ${layouts.length} layouts for music. Link a service in Services.`)
-      : group('Now-playing layout', 'What the frame shows when music plays. Link a service in Services.');
+    const layout = group('Now-playing layout', 'What the frame shows when music plays. Link a service in Services.');
     const picker = [
       h(
         'div',
@@ -823,10 +871,7 @@ export function settingsScreen(section?: string): Screen {
     const panel = data.state?.panel;
     const audiobookLayouts = forPanel(AUDIOBOOK_LAYOUTS, panel?.audiobook_layouts, small ? SMALL_AUDIOBOOK : null);
     const podcastLayouts = forPanel(PODCAST_LAYOUTS, panel?.podcast_layouts, small ? SMALL_PODCAST : null);
-    const videoLayouts = forPanel(VIDEO_LAYOUTS, panel?.video_layouts, small ? SMALL_VIDEO : null).map(l => {
-      const art = small ? SMALL_VIDEO_ART[l.value] : undefined;
-      return art ? { ...l, art: art() } : l;
-    });
+    const videoLayouts = forPanel(VIDEO_LAYOUTS, panel?.video_layouts, small ? SMALL_VIDEO : null);
     const shown = <T extends string>(opts: { value: T }[], v: T): T => (opts.some(l => l.value === v) ? v : ('standard' as T));
 
     // Spoken word

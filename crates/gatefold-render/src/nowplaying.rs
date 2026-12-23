@@ -95,13 +95,9 @@ impl Layout {
         Self::TapeDeck,
     ];
 
-    /// The layouts that a small panel has (see [`crate::is_small`]).
-    pub const SMALL: [Layout; 4] = [
-        Self::TourBill,
-        Self::CentreLabel,
-        Self::RisoPrint,
-        Self::Standard,
-    ];
+    /// The layouts that a small panel has (see [`crate::is_small`]): all
+    /// of them, each in an arrangement for the size.
+    pub const SMALL: [Layout; 7] = Self::ALL;
 
     /// The layouts that this panel has.
     pub fn for_panel(profile: &PanelProfile) -> &'static [Layout] {
@@ -151,13 +147,16 @@ pub fn render(
         portrait: matches!(orientation, Orientation::Portrait),
     };
     if crate::is_small(profile) {
-        // A small panel has four layouts. They have the spirit of the
-        // 13.3" layouts, but they are not copies at a smaller scale.
+        // The small layouts have the spirit of the 13.3" layouts, but
+        // they are not copies at a smaller scale.
         match layout.on(profile) {
             Layout::TourBill => crate::small_music::tour_bill(&mut d, scene),
             Layout::CentreLabel => crate::small_music::centre_label(&mut d, scene),
             Layout::RisoPrint => crate::small_music::riso_print(&mut d, scene),
-            _ => crate::small::standard(&mut d, scene),
+            Layout::Cassette => crate::small_tapes::cassette_case(&mut d, scene),
+            Layout::Mixtape => crate::small_tapes::mixtape(&mut d, scene),
+            Layout::TapeDeck => crate::small_tapes::tape_deck(&mut d, scene),
+            Layout::Standard => crate::small::standard(&mut d, scene),
         }
         return d.canvas.into_frame(orientation);
     }
@@ -345,8 +344,50 @@ impl Draw<'_> {
             Align::Centre => x as f32 + (w as f32 - run.width) / 2.0,
             Align::Right => (x + w) as f32 - run.width,
         };
+        #[cfg(test)]
+        DRAWN.with(|l| {
+            l.borrow_mut().push(Drawn {
+                text: text.to_string(),
+                px: s.px,
+                left,
+                top: base - s.cap_height(),
+                width: run.width,
+                base,
+            })
+        });
         run.draw(&mut self.canvas, left, base, c);
     }
+
+    /// A drawing that no text can be on: the cover, a tape, a key. The
+    /// tests make sure that no line of text is on it.
+    pub(crate) fn keep(&mut self, r: Rect) {
+        #[cfg(test)]
+        KEPT.with(|l| l.borrow_mut().push(r));
+        let _ = r;
+    }
+}
+
+/// One line of text that a layout drew, for the tests.
+#[cfg(test)]
+#[derive(Clone, Debug)]
+pub(crate) struct Drawn {
+    pub text: String,
+    pub px: f32,
+    pub left: f32,
+    /// The top of the capitals.
+    pub top: f32,
+    pub width: f32,
+    pub base: f32,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The lines that `Draw::line` drew in this thread.
+    pub(crate) static DRAWN: std::cell::RefCell<Vec<Drawn>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// The boxes that `Draw::keep` got in this thread.
+    pub(crate) static KEPT: std::cell::RefCell<Vec<Rect>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The ink of the cover, or `fallback` for a cover with no strong colour.

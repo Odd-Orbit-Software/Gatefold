@@ -41,7 +41,7 @@ action. In **Buttons**, select an action for each button. The default is
 | Next photo or track | During now playing, the next track or episode. Else, the next photo |
 | Previous photo or track | During now playing, the previous track. Else, the photo before the current photo. Gatefold goes back up to 50 photos |
 | Show photos for 30 minutes | Now playing stops for 30 minutes, and the frame shows photos. Push the button again to end this early |
-| Next now-playing layout | Changes to the next layout for what plays now: music, audiobooks, podcasts, or films and TV. Films and TV episodes each have their own layout, and the button changes the layout of the one that plays. Gatefold saves the layout in Settings. A small panel (7.3" and smaller) has fewer layouts for each kind, and the button goes through those layouts only |
+| Next now-playing layout | Changes to the next layout for what plays now: music, audiobooks, podcasts, or films and TV. Films and TV episodes each have their own layout, and the button changes the layout of the one that plays. Gatefold saves the layout in Settings. A small panel (7.3" and smaller) has the same layouts, each in an arrangement for its size |
 | Refresh the screen | Draws the current picture again, for example to clear a ghost image |
 | Change the orientation | Changes between landscape and portrait. Turn the frame first |
 | Show the web address and QR code | Shows the web address of the frame and a QR code for 5 minutes |

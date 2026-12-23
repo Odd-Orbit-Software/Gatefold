@@ -92,17 +92,16 @@ fn main() {
             _ => Media::Music,
         },
     };
-    let layouts: &[Layout] = if gatefold_render::is_small(&profile) {
-        &[
-            Layout::TourBill,
-            Layout::CentreLabel,
-            Layout::RisoPrint,
-            Layout::Standard,
-        ]
-    } else {
-        &Layout::ALL
-    };
-    for &layout in layouts {
+    let only = opt("layout");
+    let layouts: Vec<Layout> = Layout::for_panel(&profile)
+        .iter()
+        .copied()
+        .filter(|l| {
+            only.as_deref()
+                .is_none_or(|o| o.split(',').any(|s| s == l.slug()))
+        })
+        .collect();
+    for layout in layouts {
         for (o, name) in [(Orientation::Landscape, "l"), (Orientation::Portrait, "p")] {
             let t = std::time::Instant::now();
             let tone = match opt("dither").as_deref() {

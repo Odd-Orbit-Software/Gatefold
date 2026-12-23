@@ -30,9 +30,8 @@ release binary does not run on older versions of Raspberry Pi OS.
 - We have a 13.3" panel and a 5.7" panel. For the other panels, Gatefold
   sends the same data as the Pimoroni driver. Nobody saw the result on a
   panel, so problems are possible.
-- The 13.3" panel has all the now-playing layouts. A smaller panel has
-  four layouts for music: Tour Bill, Centre Label, Riso Print and
-  Standard. It shows audiobooks, podcasts, films and TV in Standard.
+- Each panel has all the now-playing layouts. A smaller panel shows each
+  layout in an arrangement for its size.
 - A refresh of the 5.7" panel takes about 40 seconds.
 
 ## 1. Write the SD card

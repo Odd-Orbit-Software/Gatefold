@@ -712,7 +712,22 @@ pub(crate) fn riso_print(d: &mut Draw, scene: &Scene) {
         let full = tw - off;
         // The title has room for two lines of this height or more.
         let side_for = |title_bottom: f32| (title_bottom - s.title * 3.2) as i32 - gap - top - off;
-        let artist_h = artist_style.cap_height() + after_title;
+        // A long artist, or a long episode title, gets a second line
+        // before it loses letters.
+        let artist = scene.now.artist.as_ref().map(|a| {
+            let one = fit(artist_style, a, tw as f32, 1, s.artist_min);
+            if cut(&one) {
+                let small = artist_style.with_px(s.artist_min);
+                let two = fit(small, a, tw as f32, 2, s.artist_min);
+                crate::small::balance(two, a, tw as f32)
+            } else {
+                one
+            }
+        });
+        let artist_h = artist
+            .as_ref()
+            .map_or(artist_style.cap_height(), |f| block_height(f, 1.15))
+            + after_title;
         // From the bottom: the next track, the album and the artist. A
         // tall panel has room for the first two with a cover of the full
         // width. The panel size gives this, not the text.
@@ -722,11 +737,6 @@ pub(crate) fn riso_print(d: &mut Draw, scene: &Scene) {
         let low_artist = album_base - small.cap_height() - album_gap;
         let extras = side_for(low_artist - artist_h) >= full;
         let artist_base = if extras { low_artist } else { foot };
-        let artist = scene
-            .now
-            .artist
-            .as_ref()
-            .map(|a| fit_line(artist_style, a, tw as f32, s.artist_min));
         let title_bottom = match &artist {
             Some(_) => artist_base - artist_h,
             None => artist_base,
@@ -745,12 +755,13 @@ pub(crate) fn riso_print(d: &mut Draw, scene: &Scene) {
         let tf = fit_title(&title, tw as f32, title_bottom - slot_top, lines, s.title);
         let title_top = title_bottom - block_height(&tf, 0.9);
         two_ink_lines(d, &tf, m, tw, title_top, main, line_ink);
-        if let Some((st, t)) = artist {
-            d.line(st, &t, m, tw, artist_base, Align::Left, Colour::Black);
+        if let Some(f) = &artist {
+            let top = artist_base - block_height(f, 1.15);
+            d.lines(f, m, tw, top, 1.15, Align::Left, Colour::Black);
         }
         if extras {
             if let Some(a) = album {
-                let t = text::ellipsize(small, a, tw as f32);
+                let t = whole_parts(small, a, tw as f32);
                 d.line(small, &t, m, tw, album_base, Align::Left, Colour::Black);
             }
             next_row(d, m, tw, next_base);
@@ -761,6 +772,14 @@ pub(crate) fn riso_print(d: &mut Draw, scene: &Scene) {
     // The cover at the left, in the middle of the height.
     let (slot, x, cw) = riso_landscape(w, h, &s);
     let cover = cover_in(scene, slot, false);
+    // A poster is narrower than the slot. The text starts beside the
+    // poster, so no empty band is between them.
+    let (x, cw) = if cover.right() < slot.right() {
+        let x = cover.right() + off + m;
+        (x, w - x - m)
+    } else {
+        (x, cw)
+    };
     d.cover(scene, cover, Colour::Black);
     d.canvas.outline(cover.offset(-off, -off), frame, second);
     // The text keeps the top of the frame and the bottom of the cover.
@@ -794,7 +813,7 @@ pub(crate) fn riso_print(d: &mut Draw, scene: &Scene) {
         y = d.lines(f, x, cw, y + after_title, 1.1, Align::Left, Colour::Black);
     }
     if let Some(a) = album.filter(|_| col.album) {
-        let t = text::ellipsize(small, a, cw as f32);
+        let t = whole_parts(small, a, cw as f32);
         y += album_gap + small.cap_height();
         d.line(small, &t, x, cw, y, Align::Left, Colour::Black);
     }
@@ -809,6 +828,18 @@ fn riso_landscape(w: i32, h: i32, s: &Sizes) -> (Rect, i32, i32) {
     let slot = Rect::new(m + off, (h - side + off) / 2, side as u32, side as u32);
     let x = slot.right() + m;
     (slot, x, w - x - m)
+}
+
+/// A row of facts with " · " between them, for a width of `w`. A film or
+/// a TV episode has its facts in this row ("Series 2 · Episode 5 · 2023 ·
+/// 52 min"). A fact that has no room goes away, from the last fact: a
+/// part of a fact has no use. A row with one part loses its end.
+fn whole_parts(style: Style, row: &str, w: f32) -> String {
+    let mut parts: Vec<&str> = row.split(" · ").collect();
+    while parts.len() > 1 && text::width(style, &parts.join(" · ")) > w {
+        parts.pop();
+    }
+    text::ellipsize(style, &parts.join(" · "), w)
 }
 
 /// The text column of Riso Print in landscape, below the state line.
@@ -973,25 +1004,35 @@ mod tests {
     }
 
     #[test]
-    fn a_small_panel_has_four_different_layouts() {
+    fn a_small_panel_has_seven_different_layouts() {
         let p = PanelProfile::inky_impression_57();
         let scene = short(Some(art()));
         let frame = |l| render(&scene, l, &p, Orientation::Landscape, ArtTone::default());
-        let four = Layout::SMALL.map(frame);
-        for (i, a) in four.iter().enumerate() {
-            for b in &four[i + 1..] {
+        let all = Layout::SMALL.map(frame);
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
                 assert!(a.pixels() != b.pixels());
             }
         }
-        // It shows Standard for a layout that it does not have.
-        assert_eq!(Layout::for_panel(&p), &Layout::SMALL);
-        for l in [Layout::Cassette, Layout::Mixtape, Layout::TapeDeck] {
-            assert_eq!(l.on(&p), Layout::Standard);
-            assert!(frame(l).pixels() == frame(Layout::Standard).pixels());
+        // A small panel has each layout of the 13.3" panel.
+        assert_eq!(Layout::for_panel(&p), &Layout::ALL);
+        for l in Layout::ALL {
+            assert_eq!(l.on(&p), l);
         }
-        // The 13.3" panel has all the layouts.
-        let large = PanelProfile::inky_impression_13();
-        assert_eq!(Layout::Cassette.on(&large), Layout::Cassette);
+    }
+
+    #[test]
+    fn a_row_of_facts_loses_whole_facts() {
+        let style = Style::new(Font::Text, 18.0);
+        let row = "Series 2 · Episode 5 · 2023 · 52 min";
+        let all = text::width(style, row);
+        assert_eq!(whole_parts(style, row, all + 1.0), row);
+        let less = whole_parts(style, row, all - 1.0);
+        assert_eq!(less, "Series 2 · Episode 5 · 2023");
+        assert_eq!(whole_parts(style, row, 30.0).chars().last(), Some('…'));
+        // An album has one part: it loses its end.
+        let album = whole_parts(style, "Songs for an Empty Pier", 90.0);
+        assert!(album.ends_with('…'));
     }
 
     /// With the longest texts, nothing is in the margin: each text stops at

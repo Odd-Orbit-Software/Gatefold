@@ -23,8 +23,15 @@ pub mod ink;
 pub mod nowplaying;
 pub mod shapes;
 pub mod small;
+mod small_books;
+#[cfg(test)]
+mod small_checks;
+mod small_films;
+mod small_kit;
 mod small_music;
+mod small_shows;
 mod small_spoken;
+mod small_tapes;
 mod small_video;
 pub mod spoken;
 pub mod text;

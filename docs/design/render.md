@@ -243,24 +243,33 @@ small panel has room for much less.
 | 4" (7 colours) | 640 × 400 | 189 |
 | 4.0" (Spectra 6) | 600 × 400 | 180 |
 
-A small panel has four layouts for music: Tour Bill, Centre Label, Riso
-Print and Standard (`Layout::SMALL`). `Layout::on(profile)` gives the
-layout that a panel shows. For a layout that the panel does not have, it
-gives Standard. Each layout is a new design for the size. It is not the
+A small panel has each layout of the 13.3" panel. `Layout::SMALL` is
+equal to `Layout::ALL`. `Layout::on(profile)` gives the layout that a
+panel shows. For a layout that the panel does not have, it gives
+Standard. Each small layout is a new design for the size. It is not the
 13.3" layout at a smaller scale.
 
 The other kinds have their lists in `store.rs`, each with `SMALL`,
-`for_panel(profile)` and `on(profile)`:
+`for_panel(profile)` and `on(profile)`. The `SMALL` lists also have each
+layout of their kind. `scene.rs` uses `on(profile)` before it selects the
+scene. The button action for the next layout goes through the list of
+the panel.
 
-| Setting | Layouts of a small panel |
+| Layouts | Module |
 |---|---|
-| `VideoLayout` (films and TV) | Tube, Standard |
-| `AudiobookLayout` | Listing, Standard |
-| `PodcastLayout` | Ticket (Admit One), Listing, Standard |
+| Standard | `small.rs` |
+| Tour Bill, Centre Label, Riso Print | `small_music.rs` |
+| Cassette and case, Mixtape, Tape deck | `small_tapes.rs` |
+| Tube | `small_video.rs` |
+| Lobby one-sheet, Rental tape | `small_films.rs` |
+| Listing, Admit One | `small_spoken.rs` |
+| Off the shelf, Library book, Paperback, Open book | `small_books.rs` |
+| On air, Archive tape | `small_shows.rs` |
+| Parts that the later layouts share | `small_kit.rs` |
 
-`scene.rs` uses `on(profile)` before it selects the scene. Thus a setting
-of Rental tape or On air gives Standard on a small panel. The button
-action for the next layout goes through the list of the panel.
+Standard and Riso Print draw each kind. For a film, a TV episode, an
+audiobook or a podcast, `scene::flat_track` gives the texts to the music
+layout.
 
 ### Standard on a small panel
 
@@ -499,6 +508,155 @@ is the last step.
 With no picture, `art_or_title` shows the name in capitals in the field.
 For a small field, the inset and the smallest text size are parts of the
 side of the field.
+
+### The later layouts on a small panel
+
+The layouts in `small_tapes.rs`, `small_films.rs`, `small_books.rs` and
+`small_shows.rs` share their parts in `small_kit.rs`:
+
+- `Column` is a title with one second line and a list of rows. The first
+  row goes away first. `Column::fit` tries first to keep the rows with a
+  title of 80 % of its largest size or more (`TITLE_KEEPS`). If the title
+  then loses letters, the rows go away one at a time. A second line that
+  is too long gets two balanced lines before it gets "…". The forms with
+  a complete second line come first. Thus a row goes away before the
+  second line loses letters.
+- `Labels` is the state and the service as two labels. They are in a row
+  if they have room, and one above the other if they do not. A usual
+  state (NOW PLAYING) goes away before the service loses letters. PAUSED
+  does not go away. `Labels::draw` gives the box of the labels, so a
+  layout can put text beside them.
+- `best_plan` selects the size of a drawing. The plans go from the
+  largest drawing to the smallest. The first plan with a complete title
+  applies. A later plan applies if it shows more: a complete second
+  line, then more rows. It also applies if it shows the same items with a
+  title that is 10 % larger or more (`TITLE_GAINS`).
+- `first_fit` gives the first form of a text that has room. A date has a
+  long month, then a short month. "EPISODE" becomes "EP". "Written by"
+  becomes "by".
+- `cassette` is a flat cassette for the music layouts.
+
+Each layout has a ground of one ink from the picture. It has a constant
+ground if the picture gives no ink:
+
+| Layout | Ground with no ink | The idea that stays |
+|---|---|---|
+| Cassette and case | Red | The cover is the card of the case. The cassette is out of the case. |
+| Mixtape | Yellow | The queue is a numbered track list on ruled paper. |
+| Tape deck | Blue | The lit key shows the state. |
+| Lobby one-sheet | Red | The poster is in a frame of cinema lamps. |
+| Rental tape | Blue | The poster is the sleeve. The tape has the state on its label. |
+| Off the shelf | Blue | The book is face-out on a shelf of your other books. |
+| Library book | Yellow | The card and the due date stamp. |
+| Paperback | White | The book as an object, with the title beside it. |
+| Open book | Green | The cover and the title page as two pages, with a ribbon. |
+| On air | Blue | The studio sign shows the state. |
+| Archive tape | Red | An open reel behind the typed card of its box. |
+
+Notes for each module:
+
+- **`small_tapes.rs`.** In Cassette and case, the cassette has three
+  sizes (`CASSETTE_SHARES`) and `best_plan` selects one. Thus the tape
+  does not hide NEXT, and it does not take room from the title. An album
+  with the name of the artist shows one time, here and in Tape deck. An
+  album that is too long for the card does not show. In Mixtape, the
+  labels have one place for each orientation (`card_labels`). In
+  landscape, the place is the foot of the card. In portrait, it is the
+  line of the word MIXTAPE. If the two labels do not fit there in a row,
+  the two go to the foot.
+  All the titles of the list have one size. A title that is too long for
+  one rule uses a second rule if a rule is free. The rules of
+  the card use all the height of the card. The distance between two rules
+  becomes larger for a short list, to a maximum of 1.5 times. The artist
+  of each track shows only if all the tracks then have room and no artist
+  loses letters. In portrait, Cassette and case and Tape deck give the
+  text more room before NEXT goes away (`best_plan`). The cover and the
+  cassette then become smaller. In Tape deck, the PLAY key is green and
+  the PAUSE key is yellow. The key words have short forms (REW, FWD) for a narrow panel.
+- **`small_films.rs`.** In Lobby one-sheet, the lamps are yellow discs
+  when the item plays and white rings when it does not. The plate below
+  the poster shows the state as a word, because a colour is not
+  sufficient. In Rental tape, the video tape has four sizes in landscape
+  and two in portrait, and `best_plan` selects one. The tape is not
+  narrower than its state word. Thus, on a panel with large text, the
+  last plans make the title smaller, and the row of facts stays. For a
+  picture that is wider than 1.3 times its height (`wide`), the two
+  layouts have a different arrangement in landscape. The picture is at
+  the top left, and `wide_text` puts the name below it across the frame.
+  `wide_text` gives the name one, two or three lines, and uses the
+  number of lines that gives the largest complete name. In Lobby
+  one-sheet, `Side` is a column beside the frame for the episode title
+  and the facts, one fact to a line. In Rental tape, the tape is at the
+  right of the sleeve.
+- **`small_books.rs`.** In Off the shelf, the spines are not higher than
+  1.25 times the cover, and the title gets the room that stays. A spine
+  shows the title of a book from the library only if all the title has
+  room (`spine_run` draws vertical text). In landscape, the author has a
+  place at the left of the labels ("Written by", then "by"). A usual
+  state goes away before the author goes away. In Open book, the series
+  goes on two lines (the name, then "BOOK 2") if one line is too long. If
+  the page then has no room for all the credits, the series shows only
+  "BOOK 2", and then the series goes away. A credit goes away only after
+  the series. In portrait, the cover has three sizes. The layout uses
+  the largest cover that shows the most items. The series goes away
+  before the title loses letters. A
+  reader that is too long for the page does not show. In Paperback, the
+  book and the text are one group, in the middle of the height.
+- **`small_shows.rs`.** In On air, the text and the service are one
+  group, in the middle of the height of the art and the sign. In
+  portrait, the art has three sizes and `best_plan` selects one. Thus the
+  art becomes smaller before the episode row goes away. In Archive tape,
+  the typed rows are PROGRAMME, NUMBER and DATE, in cells with a rule
+  between them (`typed_block`). If the card has no room for three rows,
+  `typed_for` gives two rows: PROGRAMME, and EPISODE with the number and
+  the date. A usual state goes away before a typed row goes away.
+  After a pause on a short card, the labels and the rows come nearer to
+  each other (`typed_tight`) before a row goes away. In portrait, the
+  card has the art, the typed rows and a row of labels, and
+  the reel gets the room that stays.
+
+A row of facts for Riso Print (`small_music::whole_parts`) loses its last
+fact first: "Series 2 · Episode 5 · 2023 · 52 min" becomes "Series 2 ·
+Episode 5 · 2023". A fact does not show as a part. In landscape, the text
+of Riso Print starts beside an upright poster, with no empty band between
+the two. In portrait, a long artist or a long episode title gets two
+balanced lines before it loses letters.
+
+#### Tests from earlier faults
+
+`small_checks.rs` has the tests for these layouts. `Draw::line` keeps
+each line of text that it draws (`DRAWN`), and `Draw::keep` keeps the box
+of each drawing (`KEPT`). The two lists are in test builds only. The
+tests draw each layout on each small panel, in landscape and in portrait,
+and they make sure of these conditions:
+
+- Each text has the smallest real size or more (`Sizes::small`).
+- Each text is on the panel.
+- No text is on a different text.
+- No text is on a drawing, unless the layout puts it there (a sticker on
+  a sleeve, a number on a disc).
+- The title has all its letters for a usual title.
+- PAUSED shows after a pause, and the service has all its letters.
+- Each frame has only the inks of the panel, with and without a picture.
+
+The scenes are the faults that the owner and the reviews found:
+
+| Scene | The earlier fault |
+|---|---|
+| "Frost Is All Over", two artists, NEXT "Crowns Of England", paused | On the 13.3" panel, the tape hid NEXT in Cassette and case. |
+| "Cod Liver Oil & the Orange Juice", a pink cover, an album with the name of the artist | A pink cover gave no ink and no picture. |
+| A title of 12 words, a long artist, "YouTube Music", paused | A title lost letters while a less important item kept its room. |
+| No artist, no album, no next track, "Audiobookshelf", paused | A service name lost letters, and PAUSED went away. |
+| A book with a long series and a long author | A row lost the end of a name. |
+| A book or an episode with no series, no number and no date | An empty place stayed in the layout. |
+| An episode with a long name of the show | The show was as large as the episode title. |
+| A podcast episode with a number and a date, in portrait | In Archive tape, the reel kept its size and the typed rows went away. |
+| A book with an author, playing and paused, in landscape | In Off the shelf, the author showed only after a pause. |
+| The music scenes in Mixtape | One list had three text sizes. |
+| A TV episode with a 16:9 still, in landscape | Half of the frame was empty in Lobby one-sheet and Rental tape. |
+| A book with a series, a reader and an author | In Open book, the series stayed and the author went away. |
+| The music scenes in portrait | In Cassette and case and Tape deck, NEXT went away while the cover kept its size. |
+| A paused podcast episode with a number and a date | In Archive tape on 640 × 400, the number and the date went away. |
 
 ### The address screen on a small panel
 

@@ -320,6 +320,165 @@ Review renders: `.impeccable/review/panel/small-media`.
 
 Settings: `.impeccable/review/small-panel-web`.
 
+### The other layouts on small panels (2026-12-23)
+
+Decision of the owner: "try and fit the layouts to the small screen if
+you think theyll work" and "feel free to rethink them for the small
+screen as well, they do not need to be identical, they just need to be
+similar in spirit". The owner also said: "use the previous issues weve
+found as extra tests as well". Scope of this round: the eleven layouts
+that a small panel did not have, on the five small panels, landscape and
+portrait. Riso Print now also draws films, TV episodes, audiobooks and
+podcasts on a small panel. After this round, a small panel has each
+layout of the 13.3" panel.
+
+The 13.3" layouts of this round are drawn objects in perspective, with
+small text on the objects. That does not work at 600 × 448. Each small
+layout keeps the one idea and draws it flat:
+
+- Cassette and case: the cover is the card of the case, with the artist
+  and the album on the card. The title is beside it. A flat cassette is
+  below the text.
+- Mixtape: the cover and the title at the left. The queue is a numbered
+  track list on a card of ruled paper, with a red arrow at the track
+  that plays.
+- Tape deck: the cover and the title above a black band with the five
+  keys of a deck. The PLAY key is green or the PAUSE key is yellow.
+- Lobby one-sheet: the poster in a black frame of lamps, with a plate
+  that shows NOW SHOWING or PAUSED. The lamps are yellow discs, or white
+  rings after a pause.
+- Rental tape: the poster is the sleeve, with the service on a yellow
+  shop sticker. A flat video tape has the state on its label.
+- Off the shelf: the title across the top. The book is face-out on a
+  shelf, beside spines with the titles of other books of the library.
+- Library book: the cover with a red DUE stamp below it, and a white
+  card with the title and the credits.
+- Paperback: the book on white, with the author on a black band and the
+  number of the book on a red disc. The title and ruled credits are
+  beside it.
+- Open book: the cover on the left page, the series, the title and the
+  credits on the right page, and a red ribbon.
+- On air: the show art above the studio sign. The sign shows ON AIR in
+  red on yellow, or PAUSED in white on black.
+- Archive tape: the episode title across the top on white. A flat reel
+  is behind a yellow card with the art and the typed rows PROGRAMME,
+  NUMBER and DATE.
+
+Rules of this round, added to the rules of the earlier rounds:
+
+- A drawing becomes smaller before a row goes away, and a row goes away
+  before the title loses letters.
+- A name or a fact does not show as a part. A shorter form comes first.
+  If no form has room, the item goes away.
+- A state is a word. A lamp, a key or a sign in a colour always has the
+  word with it.
+- Paper with rules has rules to its end. Empty rules are part of the
+  object. Empty paper with no rules is a hole.
+
+Tests from the earlier faults: `crates/gatefold-render/src/small_checks.rs`.
+The scenes are:
+
+- "Frost Is All Over" with NEXT. The tape hid NEXT on the 13.3" panel.
+- The pink cover, with an album that has the name of the artist.
+- A title of twelve words with "YouTube Music" and PAUSED.
+- An item with no artist and no next track.
+- A book with a long series and a long author.
+- An item with no series and no date.
+- An episode with a long name of the show.
+
+Review renders: `.impeccable/review/panel/small-all`.
+
+- `music-PANEL-l.png` and `music-PANEL-p.png`: the columns are Cassette
+  and case, Mixtape and Tape deck. The rows are usual, Frost (paused),
+  Cod Liver Oil (pink cover), long (paused, "YouTube Music") and bare
+  with no art (paused).
+- `video-PANEL-*.png`: the columns are TV in Lobby one-sheet, TV in
+  Rental tape, film in Lobby one-sheet and film in Rental tape. The rows
+  are usual, paused, long, bare, a 16:9 still and no art.
+- `spoken-PANEL-*.png`: the columns are Off the shelf, Library book,
+  Paperback, Open book, On air and Archive tape. The rows are usual,
+  long, paused, bare and no art.
+- PANEL is `57` (600 × 448), `4w` (640 × 400), `4s` (600 × 400) or `73`
+  (800 × 480).
+- `riso-other-kinds-*.png`: Riso Print with a book, a podcast, a film
+  and a TV episode on the 5.7" and the 640 × 400 panel.
+- `settings-pickers.png`: the layout pickers of Settings for a 5.7"
+  panel, with the small drawings.
+- `big-a.jpg` and `big-b.jpg`: the 13.3" layouts, for the idea of each
+  one.
+
+Finish review 1 (2026-12-23): disposition "ship with fixes", with eight
+material fixes. All eight are in the build:
+
+1. Archive tape. The typed rows are cells with rules. A small card shows
+   the number and the date in one row, EPISODE. A usual state goes away
+   before a typed row. In portrait, the card has a row of labels and the
+   reel gets the room that stays.
+2. Paperback. The book is wider, and the book and the text are one group
+   in the middle of the height.
+3. A 16:9 picture in landscape. Lobby one-sheet and Rental tape put the
+   picture at the top left and the name across the frame below it.
+4. Rows and drawings. In Rental tape, the title becomes smaller before
+   the row of facts goes away, because the tape cannot be narrower than
+   its word. In On air (portrait), the art becomes smaller before the
+   episode row goes away. A row goes away before a second line loses
+   letters (`Column::fit`, `best_plan`).
+5. The author. Off the shelf gives the author a place at the left of
+   the labels in landscape. Open book shows "BOOK 2" only, then no
+   series, before a credit goes away.
+6. Mixtape. The labels have one place for each orientation. All the
+   titles have one size. A long title uses a second rule if one is free.
+7. Tape deck and Cassette and case. An album with the name of the artist
+   shows one time. An album that is too long for the card does not show.
+8. Riso Print with other kinds. A row of facts loses complete facts. The
+   text starts beside an upright poster.
+
+Notes of review 1 that stay open:
+
+- Riso Print in portrait keeps a long episode title on one line.
+- Riso Print shows a date as "2026-12-18" for a podcast, and the rating
+  of a film alone on a line.
+- Library book loses the series row after a pause on the 4" panels.
+- Open book in portrait shows one page. It reads as a card.
+- Tape deck has no tape window.
+- In Cassette and case (landscape), the cassette is small on the 4"
+  panels and has an empty area at its right.
+- Lobby one-sheet with a 16:9 picture: a very long film title has three
+  lines on the 5.7" panel, with one word on the last line.
+
+Finish review 2 (2026-12-23): disposition "ship with fixes". Of the
+eight fixes of review 1, five were resolved and three were partly
+resolved (Archive tape, Open book, Mixtape). Five material fixes, all
+in the build:
+
+1. Open book. The sequence is the series, then "BOOK 2", then no series,
+   and only then a credit. In portrait, the cover becomes smaller first.
+2. NEXT in portrait. Cassette and case and Tape deck give the text more
+   room, and the cover and the cassette become smaller.
+3. Archive tape after a pause on 640 × 400. The labels and the typed
+   rows come nearer to each other before a row goes away.
+4. Mixtape labels in portrait. If the two do not fit beside MIXTAPE in a
+   row, the two go to the foot. No second header line.
+5. Riso Print in portrait. A long artist or episode title gets two
+   balanced lines.
+
+No review 3. The owner or a later review must look at the pictures
+after these five fixes. The renders in `small-all` are from the final
+code.
+
+Notes of review 2 that stay open:
+
+- Library book uses "HARBOUR TALES · 2" on 600 × 400, and other layouts
+  use "BOOK 2".
+- Mixtape cuts a very long title in the middle of a word.
+- Mixtape title can have one word on its last line.
+- Cassette and case on the 4" panels in landscape does not show the
+  album, and the cassette is small.
+- Lobby one-sheet in portrait with a 16:9 picture has an empty band
+  between the plate and the title.
+- Archive tape with no number has a short empty cell at the top of the
+  card.
+
 ## Direction contract
 
 THESIS: The frame is a printed object for each track, not a now-playing screen; it refuses the category default of a centred cover floating on a glowing blur (kept only as the Standard option, done honestly).

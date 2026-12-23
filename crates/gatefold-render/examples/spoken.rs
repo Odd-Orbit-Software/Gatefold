@@ -57,7 +57,24 @@ fn main() {
         service: "Audiobookshelf".into(),
         paused: has("--paused"),
         due: Some("27 DEC 2026".into()),
-        shelf: Vec::new(),
+        shelf: if bare {
+            Vec::new()
+        } else {
+            [
+                ("Salt Road", "Okoro"),
+                ("The Glass Orchard", "J. Vance"),
+                ("North of Nowhere", "Lindqvist"),
+                ("A Short Winter", "Abara"),
+                ("The Clockmakers", "Tanaka"),
+                ("Quiet Water", "Duarte"),
+            ]
+            .into_iter()
+            .map(|(t, a)| gatefold_render::spoken::Neighbour {
+                title: t.into(),
+                author: Some(a.into()),
+            })
+            .collect()
+        },
     };
     let episode = Spoken {
         kind: Kind::Podcast,
@@ -82,8 +99,13 @@ fn main() {
     let sets = [
         (&book, Layout::Listing, "book-listing"),
         (&book, Layout::Shelf, "book-shelf"),
+        (&book, Layout::Library, "book-library"),
+        (&book, Layout::Paperback, "book-paperback"),
+        (&book, Layout::OpenBook, "book-open-book"),
         (&episode, Layout::Ticket, "pod-ticket"),
         (&episode, Layout::Listing, "pod-listing"),
+        (&episode, Layout::OnAir, "pod-on-air"),
+        (&episode, Layout::ArchiveTape, "pod-archive-tape"),
     ];
     for (s, layout, slug) in sets {
         for (o, name) in [(Orientation::Landscape, "l"), (Orientation::Portrait, "p")] {

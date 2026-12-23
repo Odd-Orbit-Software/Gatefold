@@ -5,9 +5,8 @@
 Gatefold can use the smaller Inky Impression panels. We tested the 5.7"
 panel with 7 colours: the service shows photos, now playing and the
 address screen on it. The two 4" panels and the two 7.3" panels have
-drivers, but nobody tested them on a panel. A small panel has four
-layouts for music: Tour Bill, Centre Label, Riso Print and Standard. It
-shows the other kinds in Standard.
+drivers, but nobody tested them on a panel. A small panel has each
+now-playing layout of the 13.3" panel, in an arrangement for its size.
 
 - **New driver.** The UC8159 driver is for the Inky Impression 5.7"
   (600 × 448) and the first Inky Impression 4" (640 × 400). We tested it on a
@@ -54,8 +53,6 @@ shows the other kinds in Standard.
     space before it gets "…".
 - **Tour Bill, Centre Label and Riso Print for small panels.** Each one
   keeps the idea of its 13.3" layout in a new arrangement for the size.
-  A small panel shows Standard for Cassette and case, Mixtape and Tape
-  deck.
   - Tour Bill: the title is across the full width in very large capitals
     on one ink from the cover. The cover is below it, with the artist in
     a second ink. FROM and NEXT are rows beside the cover. Their form
@@ -95,25 +92,76 @@ shows the other kinds in Standard.
     the show art, the show and the episode title.
   - The title is the most important item. A credit or a row goes away
     before the title loses letters. The service name keeps its letters.
-  - The other layouts of these kinds (for example Rental tape, Off the
-    shelf and On air) show Standard on a small panel.
   - Settings shows the groups "Audiobook and podcast layout" and "Film
     and TV layout" on a small panel, with the layouts that the panel
     has. The button action "Next now-playing layout" goes through these
     layouts.
   - API: `panel` in `/api/v1/state` has `video_layouts`,
     `audiobook_layouts` and `podcast_layouts`.
+- **The other eleven layouts for small panels.** A small panel now has
+  each layout of the 13.3" panel. Before, it showed Standard for these
+  layouts. The 13.3" layouts are objects in perspective with small text
+  on them. On a small panel, each layout keeps its idea and is flat.
+  - Cassette and case (music): the cover is the card of a cassette case,
+    with the artist and the album. The title and NEXT are beside it,
+    above a cassette.
+  - Mixtape (music): the cover and the title, and a card of ruled paper
+    with the queue as a numbered track list.
+  - Tape deck (music): the cover and the title above the five keys of a
+    deck. The PLAY key is green, or the PAUSE key is yellow.
+  - Lobby one-sheet (films and TV): the poster in a frame of cinema
+    lamps, with NOW SHOWING or PAUSED on a plate. The lamps are yellow
+    when the item plays.
+  - Rental tape (films and TV): the poster is the sleeve, with the
+    service on a shop sticker. A video tape has the state on its label.
+  - Off the shelf (audiobooks): the title is across the top. The book
+    has its cover to the front, on a shelf of other books of the
+    library.
+  - Library book (audiobooks): the cover, a red DUE stamp, and a card
+    with the title and the credits.
+  - Paperback (audiobooks): the book with the author on its cover and
+    the number of the book on a red disc. The title and the credits are
+    beside it.
+  - Open book (audiobooks): the cover on the left page. The series, the
+    title and the credits are on the right page.
+  - On air (podcasts): the show art above a studio sign. The sign shows
+    ON AIR or PAUSED.
+  - Archive tape (podcasts): the title across the top, and an open reel
+    behind a card with the show, the number and the date.
+  - Riso Print now draws films, TV episodes, audiobooks and podcasts on
+    a small panel. A row of facts loses its last fact first: a fact does
+    not show as a part.
+  - A drawing becomes smaller before a row goes away, and a row goes
+    away before the title loses letters. A name that is too long for its
+    place gets a shorter form ("by" for "Written by", a short month). If
+    no form has room, the item does not show.
+  - A usual state (NOW LISTENING, NOW PLAYING) goes away before an
+    author or a typed row goes away. PAUSED always shows.
+  - A 16:9 picture in landscape gives Lobby one-sheet and Rental tape a
+    different arrangement. The picture is at the top left, and the name
+    is across the frame below it.
+  - In Archive tape, a card can be too small for three typed rows. It
+    then shows the number and the date in one row with the name EPISODE.
+  - In Mixtape, all the tracks have one text size, and a long title uses
+    two lines of the card if a line is free.
+  - In portrait, Cassette and case and Tape deck show the next track.
+    The cover and the cassette become smaller for it.
+  - In Open book, the series goes away before a credit goes away. In
+    portrait, the cover becomes smaller first.
+  - In portrait, Riso Print gives a long artist or a long episode title
+    two lines.
+  - Settings shows each layout on a small panel, with a drawing and a
+    description of the small arrangement. The four layout lists in
+    `/api/v1/state` have all the values for a small panel.
 - **The address screen on a small panel.** It has smaller text and a
   shorter help text. The address is always on one line with no "…". The
   code uses the room that the text does not use.
 - **Text.** A line does not break at a no-break space.
 - **Web UI.** The pictures of the frame and the crop window have the shape
   of the panel. On a panel with one speed, Settings does not show
-  **Refresh speed**. On a small panel, **Now-playing layout** shows the
-  four layouts that the panel has. Tour Bill and Centre Label have their
-  own drawing and description there, and Riso Print and Standard have
-  their own description. Settings does not show the layouts
-  for audiobooks, podcasts, films and TV. The text says "seven" for the
+  **Refresh speed**. On a small panel, a layout with a different
+  arrangement has its own drawing and its own description in the layout
+  pickers. The text says "seven" for the
   inks of a 7-colour panel. The names of the layouts are on one line
   across a row of cards.
 - **API.** `panel.refresh_times` in `/api/v1/state` has one entry for
@@ -316,11 +364,124 @@ all on the desktop:
 - `sh scripts/check.sh` completes with no error. The cross-build for
   the Pi completes.
 
-Checks on the Pi with the 5.7" panel (2026-12-23):
+Checks of the other eleven layouts for small panels (2026-12-23), all
+on the desktop:
 
-- The service started with this build and found the panel. The web UI
+- New tests draw each of the eleven layouts on the six small panel
+  profiles, in the two orientations. They use the faults that we found
+  in earlier layouts as their scenes:
+  - "Frost Is All Over" with two artists, NEXT and a paused player. On
+    the 13.3" panel, the tape hid NEXT in Cassette and case.
+  - "Cod Liver Oil & the Orange Juice" with a pink cover, and an album
+    with the name of the artist.
+  - A title of twelve words with a long artist, "YouTube Music" and a
+    paused player.
+  - An item with no artist, no album and no next track.
+  - A book with a long series and a long author.
+  - A book or an episode with no series, no number and no date.
+  - A long episode title, a long film title and a 16:9 still.
+- For each scene, the tests make sure of these conditions:
+  - Each text has the smallest real size or more.
+  - Each text is on the panel.
+  - No text is on a different text or on a drawing.
+  - A usual title has all its letters.
+  - PAUSED shows after a pause. The service has all its letters.
+  - The frame has only the inks of the panel, with and without a
+    picture.
+- More tests make sure of these points:
+  - The cassette does not hide NEXT, on each small panel.
+  - An album with the name of the artist shows one time.
+  - The deck has green in its keys when the track plays, and yellow
+    after a pause.
+  - The mixtape lists the tracks in their sequence, with their numbers.
+  - The studio sign, the plate and the tape label show the state.
+  - The show is smaller than the episode title in On air and Archive
+    tape.
+  - The number of the book stays when the series is too long.
+  - The stamp of Library book shows the date.
+  - A row of facts loses complete facts.
+  - Each layout of each kind gives a different picture on each small
+    panel. Thus no layout is a second name for Standard.
+  - The card of Archive tape shows the show, the number and the date in
+    the two orientations.
+  - Off the shelf shows the author in landscape, with and without a
+    pause.
+  - The tracks of Mixtape have one text size.
+  - A 16:9 picture in landscape has the name below it, and it is wider
+    than a third of the frame.
+  - Open book shows the author and the number of the book in the two
+    orientations.
+  - Cassette and case and Tape deck show NEXT in portrait.
+  - The card of Archive tape keeps the number and the date after a
+    pause.
+- The tests found two faults, and the fixes are in this version. On the
+  640 × 400 panel, NEXT went away in Cassette and case while the
+  cassette kept its size. In Archive tape, the words of the card were
+  1 pixel smaller than the smallest text size.
+- The tests of the settings now make sure that a small panel has each
+  layout, and that the button action goes through all of them.
+- We looked at pictures of the eleven layouts for four small panels, in
+  the two orientations, with the scenes of the tests. The panels were
+  600 × 448, 640 × 400, 600 × 400 and 800 × 480. We also looked at Riso
+  Print with a book, a podcast, a film and a TV episode on two panels.
+- The service ran in the simulator as a 5.7" panel. `/api/v1/state` gave
+  7 music layouts, 5 film and TV layouts, 7 audiobook layouts and 6
+  podcast layouts. Screenshots of the Settings page at 1280 and 390
+  pixels show the pickers with the new drawings, with no error in the
+  browser console.
+- The 13.3" layouts did not change. We drew 64 pictures of the 13.3"
+  panel with the build before this change and with this build. They
+  were music, films, TV, audiobooks and podcasts, with usual texts and
+  with long texts. Each picture had the same bytes. After this
+  comparison, only the source files for small panels changed.
+- The impeccable finish reviewer looked at the pictures two times.
+  - Review 1 gave "ship with fixes", with eight fixes. They were for
+    these items: Archive tape, Paperback, a 16:9 picture in landscape,
+    and rows that went away while a drawing kept its size. They were
+    also for a lost author, Mixtape, and Riso Print with other kinds.
+    One more was for a name that showed two times or as a part. All
+    eight are in this version.
+  - Review 2 gave "ship with fixes", with five fixes. They were for the
+    credits of Open book and for NEXT in portrait in two music layouts.
+    One was for Archive tape after a pause on the 640 × 400 panel. Two
+    were for the labels of Mixtape in portrait and for a long episode
+    title in Riso Print in portrait. All five are in this version. The first
+    three have a test each.
+  - The reviewer did not look at the pictures after the fixes of
+    review 2. We looked at them.
+  - These notes of the reviews stay open:
+    - Library book loses the series row on the 4" panels when the title
+      is large.
+    - Open book in portrait shows one page.
+    - Tape deck has no tape window.
+    - Riso Print shows the date of a podcast as "2026-12-18". It shows
+      the rating of a film alone on a line.
+    - Mixtape cuts a very long title in the middle of a word.
+    - In Cassette and case in landscape, the cassette is small on the
+      4" panels.
+- `sh scripts/check.sh` completes with no error: 227 tests pass.
+- The build for the Pi (`scripts/build-pi.sh`, aarch64) completes with
+  no error. This binary did not run on a Pi.
+
+Checks on the Pi with the 13.3" panel (2026-12-23), with the build of
+Tube, Listing and Admit One (not the eleven layouts above):
+
+- `panel info` read the EEPROM (variant 21) and selected the 13.3"
+  profile.
+- The service started and found the panel. The web UI gave an answer.
+- The first refresh of a photo was complete in 27.4 s, with no warning
+  in the log. The setup was 0.3 s, the transfer 0.8 s and the refresh
+  25.9 s.
+- Nobody looked at the panel during this check.
+
+Checks on the Pi with the 5.7" panel (2026-12-23), with the build of
+Tube, Listing and Admit One (not the eleven layouts above):
+
+- The service started with that build and found the panel. The web UI
   gave an answer.
 - We did not look at these layouts on the panel.
+
+The eleven layouts above did not run on a Pi or on a panel.
 
 Checks on the Pi with the 5.7" panel (2026-12-22):
 
